@@ -152,11 +152,12 @@ function display(value: unknown, fallback = '-') {
 
 function formatScore(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
-  return num(value).toFixed(2)
+  return String(value)
 }
 
 function formatHours(value: unknown) {
-  return `${num(value).toFixed(2)}h`
+  if (value === null || value === undefined || value === '') return '-'
+  return `${value}h`
 }
 
 function errorMessage(error: unknown) {
@@ -756,7 +757,6 @@ export default function StringAnalysisPage() {
   const kpiColumns = width >= 1280 ? 5 : width >= 768 ? 3 : 2
   const typeColumns = width >= 768 ? 3 : 1
   const inverterColumns = width >= 1536 ? 4 : width >= 1280 ? 3 : width >= 640 ? 2 : 1
-  const chipColumns = width >= 1536 ? 5 : width >= 1280 ? 4 : 3
 
   const kpiWidth =
     contentWidth > 0 ? (contentWidth - 12 * (kpiColumns - 1)) / kpiColumns : '100%'
@@ -766,9 +766,17 @@ export default function StringAnalysisPage() {
     contentWidth > 0
       ? (contentWidth - 16 * (inverterColumns - 1)) / inverterColumns
       : '100%'
+  const chipColumns =
+    typeof inverterWidth === 'number'
+      ? inverterWidth >= 360
+        ? 5
+        : inverterWidth >= 280
+          ? 4
+          : 3
+      : 3
   const chipWidth =
     typeof inverterWidth === 'number'
-      ? (inverterWidth - 24 - 2 * (chipColumns - 1)) / chipColumns
+      ? (inverterWidth - 26 - 2 * (chipColumns - 1)) / chipColumns
       : `${Math.floor(100 / chipColumns) - 2}%`
 
   return (
@@ -883,7 +891,7 @@ export default function StringAnalysisPage() {
 
           <XStack width="100%" flexWrap="wrap" columnGap={12} rowGap={12}>
             {kpis.map((item) => (
-              <YStack key={item.label} width={kpiWidth}>
+              <YStack key={item.label} width={kpiWidth} height={104}>
                 <Statistic
                   title={item.label}
                   value={
@@ -894,9 +902,12 @@ export default function StringAnalysisPage() {
                       color={item.danger ? '$red10' : '$color'}
                     >
                       {item.value}
+                      <Text fontSize={13} fontWeight="400" color="$gray10">
+                        {' '}
+                        {item.unit}
+                      </Text>
                     </Text>
                   }
-                  suffix={item.unit}
                 />
               </YStack>
             ))}
@@ -917,6 +928,7 @@ export default function StringAnalysisPage() {
                 >
                   <CardBox
                     width="100%"
+                    height="100%"
                     p={16}
                     gap={8}
                     borderColor={(active ? brandColor : '$borderColor') as never}

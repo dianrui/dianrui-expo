@@ -26,6 +26,8 @@ export function getUnusualStringPage(params: {
   pageSize: number
   siteName?: string
   unit: string
+  /** 参考页 `DatePicker.RangePicker`（YYYY-MM-DD）；未选择日期时不传 */
+  dateRange?: string[]
 }) {
   return requestBody<UnusualStringRow[]>(
     '/api/aofei-diagnostic-analysis/PowerStationAnalysis/v2/getUnusualString',

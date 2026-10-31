@@ -1,60 +1,132 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, useWindowDimensions } from 'react-native'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Text, XStack, YStack } from 'tamagui'
+import Svg, { Circle, Path } from 'react-native-svg'
+import {
+  Popover,
+  ScrollView,
+  Spinner,
+  Tabs,
+  Text,
+  XStack,
+  YStack,
+  useTheme,
+} from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
+import { SimpleBarChart } from '@/components/charts/SimpleBarChart'
 import { AppInput } from '@/components/form/Input'
+import { AppTextArea } from '@/components/form/TextArea'
+import { ChartCard } from '@/components/kit/ChartCard'
+import { DateField } from '@/components/kit/DateField'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { AppModal, ConfirmModal } from '@/components/kit/Modal'
+import { Statistic } from '@/components/kit/Statistic'
+import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { ColumnSettingIcon, RefreshIcon } from '@/components/kit/ToolbarIcons'
+import { Tooltip } from '@/components/kit/Tooltip'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { brandPresets, error as errorPalette, gray, success, warning } from '@/theme/colors'
+import { deleteStation, syncStationDeviceSn } from '@/lib/api/station'
 import {
+  getDashboardAbnormalTypes,
   getDashboardCleanLogs,
   getDashboardDayStat,
   getDashboardEnergyFlow,
+  getDashboardExceptionFactors,
   getDashboardForecast,
   getDashboardHistory,
+  getDashboardInverterPowerCurve,
   getDashboardPowerCurve,
   getDashboardStationDetail,
   getDashboardStations,
+  saveDashboardExceptionFactors,
+  syncDashboardStationHistory,
+  updateDashboardCleanLog,
   type DashboardCleanLog,
   type DashboardDayStat,
   type DashboardEnergyFlow,
+  type DashboardExceptionFactor,
   type DashboardForecastDay,
   type DashboardHistoryPoint,
+  type DashboardInverterPowerSeries,
   type DashboardPowerPoint,
   type DashboardStation,
   type DashboardStationDetail,
   type HistoryGranularity,
 } from '@/lib/api/station-dashboard'
 
-type TabKey = 'energy' | 'generation' | 'info'
-type HistoryPeriod = HistoryGranularity
+/**
+ * 电站看板 —— 对照 aofeine-yz `oam/powerstation/station-dashboard/index.vue`：
+ *
+ * 左侧「选择电站」树（省 → 市 → 电站 + 搜索 + 新增/固定/刷新）
+ * → 页头「电站信息 + 操作菜单（详情/编辑/情况说明/同步设备名称与SN号/
+ *   同步逆变器历史数据/删除）+ 今日天气」
+ * → 能量流动图（光伏板组件 / 逆变器 / 电网 / 用电 + 5 项当日指标）
+ * → 侧栏「天气预报」「清洗日志」（开始时间/完成时间 页签 + 清洗时间配置）
+ * → 「发电历史」（月/年/全部 + 月份 + 5 项汇总 + 柱状图）
+ * → 「发电功率」（日期 + 电站/逆变器 页签 + 曲线）
+ * → 情况说明 / 清洗时间配置 / 同步逆变器历史数据 / 同步SN / 删除 弹窗。
+ *
+ * 数据逻辑沿用 `@/lib/api/station-dashboard`：电站切换即重载，发电历史按
+ * 月/年/全部 + 月份查询，发电功率按日期 + 电站/逆变器查询，日期仍做
+ * YYYY-MM / YYYY-MM-DD 格式校验。
+ */
 
-const TABS: Array<{ label: string; value: TabKey }> = [
-  { label: '电站信息', value: 'info' },
-  { label: '发电量', value: 'generation' },
-  { label: '能量流', value: 'energy' },
+const DEFAULT_STATION_UUID = 'ps-0006'
+/** 参考页清洗日志固定 5 条/页（分页关闭） */
+const CLEAN_PAGE_SIZE = 5
+/** 品牌色底上的文字：与 kit/DateField、ui/Button 一致使用纯白 */
+const ON_BRAND = '#ffffff'
+const WEATHER_TEXT = '多云'
+
+type HistoryPeriod = HistoryGranularity
+type PowerTab = 'inverter' | 'station'
+type NoticeTone = 'error' | 'info' | 'success' | 'warning'
+type Notice = { text: string; tone: NoticeTone }
+
+/** 逆变器多曲线配色：取主题色板，避免页面里写死 hex（首条用品牌色） */
+const INVERTER_PALETTE = [
+  brandPresets.blue,
+  brandPresets.teal,
+  success[500],
+  warning[500],
+  gray[500],
+  brandPresets.indigo,
+  brandPresets.rose,
+  brandPresets.amber,
+  success[600],
+  errorPalette[500],
 ]
 
-const HISTORY_OPTIONS: Array<{ label: string; value: HistoryPeriod }> = [
+const HISTORY_TABS: ReadonlyArray<{ label: string; value: HistoryPeriod }> = [
   { label: '月', value: 'month' },
   { label: '年', value: 'year' },
   { label: '全部', value: 'all' },
 ]
 
-const STATION_TYPE_LABELS: Record<string, string> = {
-  Centralized: '集中式',
-  Distributed: '分布式',
-  Ground: '地面电站',
-  Rooftop: '屋顶电站',
-}
+const POWER_TABS: ReadonlyArray<{ label: string; value: PowerTab }> = [
+  { label: '电站', value: 'station' },
+  { label: '逆变器', value: 'inverter' },
+]
+
+/** 清洗日志页签：与参考页一致，仅切换高亮，不改变查询参数 */
+const CLEAN_TABS: ReadonlyArray<{ label: string; value: 'end' | 'start' }> = [
+  { label: '开始时间', value: 'start' },
+  { label: '完成时间', value: 'end' },
+]
+
+type CityNode = { city: string; key: string; stations: DashboardStation[] }
+type ProvinceNode = { cities: CityNode[]; key: string; province: string }
 
 function pad2(value: number) {
   return String(value).padStart(2, '0')
 }
 
+/** 本地时区的今天（yyyy-MM-dd）；toISOString 是 UTC，凌晨会算成前一天 */
 function todayString() {
   const now = new Date()
   return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
@@ -69,34 +141,45 @@ function display(value: unknown, fallback = '-') {
   return String(value)
 }
 
-function amount(value: number | undefined | null, digits = 2) {
+/** 参考页 `(value ?? 0).toFixed(2)`：指标缺失时显示 0.00 而不是空 */
+function fixed(value: unknown, digits = 2) {
   const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return '-'
-  return parsed.toLocaleString('zh-CN', {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: digits,
-  })
+  return (Number.isFinite(parsed) ? parsed : 0).toFixed(digits)
 }
 
-function stationTypeLabel(value?: string) {
-  if (!value) return ''
-  return STATION_TYPE_LABELS[value] ?? value
+/** 源站电站名做了两处简写（列表/看板一致） */
+function stationLabel(name: string) {
+  if (name.includes('不冻河')) return '不冻河净水厂光伏'
+  if (name.includes('三大倾')) return '三大倾污水厂'
+  return name
 }
 
+/** 天气文案去掉「（白天）」「(夜间)」等括号后缀 */
 function weatherText(value?: string) {
   return String(value ?? '')
     .replace(/[（(][^）)]*[）)]/g, '')
     .trim()
 }
 
+function weatherEmoji(value?: string) {
+  const text = String(value ?? '')
+  if (text.includes('雨')) return '🌧️'
+  if (text.includes('雪')) return '❄️'
+  if (text.includes('阴')) return '☁️'
+  if (text.includes('云')) return '⛅'
+  return '☀️'
+}
+
 function forecastLabel(day: DashboardForecastDay, index: number) {
   if (index === 0) return '今天'
   if (index === 1) return '明天'
-  return day.weekday || day.date.slice(5)
+  return day.weekday || String(day.date ?? '').slice(5)
 }
 
-type CityNode = { city: string; key: string; stations: DashboardStation[] }
-type ProvinceNode = { cities: CityNode[]; key: string; province: string }
+/** 曲线横轴：'YYYY-MM-DD HH:mm:ss' → 'HH:mm' */
+function timeLabel(value: string) {
+  return value.length >= 16 ? value.slice(11, 16) : value
+}
 
 function buildTree(stations: DashboardStation[]): ProvinceNode[] {
   const provinces = new Map<string, Map<string, DashboardStation[]>>()
@@ -125,227 +208,304 @@ function buildTree(stations: DashboardStation[]): ProvinceNode[] {
     .sort((a, b) => a.province.localeCompare(b.province, 'zh-CN'))
 }
 
-function KpiCard({
-  hint,
+/** 参考页 onMounted 会展开全部省/市节点 */
+function collectKeys(nodes: ProvinceNode[]) {
+  const keys: string[] = []
+  for (const province of nodes) {
+    keys.push(province.key)
+    for (const city of province.cities) keys.push(city.key)
+  }
+  return keys
+}
+
+/* -------------------------------------------------------------------------- */
+/* 图标（装饰用，与 kit/DateField 一致用 react-native-svg）                     */
+/* -------------------------------------------------------------------------- */
+
+function PlusIcon({ color, size = 16 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 5v14M5 12h14" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+    </Svg>
+  )
+}
+
+function PinIcon({ color, size = 16 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M14.5 3.5h-5l.8 5.4-2.8 2.9v1.4h3.7V20h1.6v-6.8h3.7v-1.4l-2.8-2.9.8-5.4Z"
+        stroke={color}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
+function SearchIcon({ color, size = 14 }: { color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx={11} cy={11} r={6.4} stroke={color} strokeWidth={1.75} />
+      <Path d="m16 16 4.2 4.2" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+    </Svg>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* 局部构件                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function IconAction({
+  children,
   label,
-  unit,
-  value,
+  onPress,
 }: {
-  hint?: string
+  children: ReactNode
   label: string
-  unit: string
-  value: string
+  onPress: () => void
 }) {
   return (
-    <YStack
-      flex={1}
-      minW={150}
-      rounded={12}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$backgroundStrong"
-      p={14}
-      gap={5}
-    >
-      <Text fontSize={12} color="$gray10">
-        {label}
-      </Text>
-      <XStack items="baseline" gap={4}>
-        <Text fontSize={22} fontWeight="700" color="$color">
-          {value}
-        </Text>
-        <Text fontSize={11} color="$gray9">
-          {unit}
-        </Text>
-      </XStack>
-      {hint ? (
-        <Text fontSize={10} color="$gray9" numberOfLines={2}>
-          {hint}
-        </Text>
-      ) : null}
-    </YStack>
-  )
-}
-
-function StatCard({ label, unit, value }: { label: string; unit: string; value: string }) {
-  return (
-    <YStack
-      flex={1}
-      minW={130}
-      rounded={10}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$background"
-      p={12}
-      gap={4}
-    >
-      <Text fontSize={11} color="$gray10">
-        {label}
-      </Text>
-      <XStack items="baseline" gap={3}>
-        <Text fontSize={18} fontWeight="600" color="$color">
-          {value}
-        </Text>
-        <Text fontSize={10} color="$gray9">
-          {unit}
-        </Text>
-      </XStack>
-    </YStack>
-  )
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <YStack minW={150} flex={1} gap={3}>
-      <Text fontSize={11} color="$gray10">
-        {label}
-      </Text>
-      <Text fontSize={13} color="$color" numberOfLines={2}>
-        {value}
-      </Text>
-    </YStack>
-  )
-}
-
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <XStack gap={4} items="baseline">
-      <Text fontSize={11} color="$gray10">
-        {label}
-      </Text>
-      <Text fontSize={12} color="$color" numberOfLines={1}>
-        {value}
-      </Text>
-    </XStack>
-  )
-}
-
-function ErrorNote({ message }: { message: string }) {
-  return (
-    <YStack rounded={8} borderWidth={1} borderColor="$red7" bg="$red2" px={10} py={7}>
-      <Text fontSize={12} color="$red10">
-        {message}
-      </Text>
-    </YStack>
-  )
-}
-
-function EmptyNote({ text }: { text: string }) {
-  return (
-    <YStack items="center" py={18}>
-      <Text fontSize={12} color="$gray10">
-        {text}
-      </Text>
-    </YStack>
-  )
-}
-
-function SectionTitle({ extra, title }: { extra?: string; title: string }) {
-  return (
-    <XStack justify="space-between" items="center" gap={10}>
-      <Text fontSize={15} fontWeight="600" color="$color">
-        {title}
-      </Text>
-      {extra ? (
-        <Text fontSize={11} color="$gray10" numberOfLines={1}>
-          {extra}
-        </Text>
-      ) : null}
-    </XStack>
-  )
-}
-
-function Segmented<T extends string>({
-  onChange,
-  options,
-  value,
-}: {
-  onChange: (value: T) => void
-  options: Array<{ label: string; value: T }>
-  value: T
-}) {
-  return (
-    <XStack gap={3} bg="$gray3" rounded={8} p={3}>
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <Pressable key={option.value} onPress={() => onChange(option.value)}>
-            <XStack
-              px={12}
-              py={5}
-              rounded={6}
-              bg={active ? '$backgroundStrong' : 'transparent'}
-            >
-              <Text
-                fontSize={12}
-                fontWeight={active ? '600' : '400'}
-                color={active ? '$color' : '$gray10'}
-              >
-                {option.label}
-              </Text>
-            </XStack>
-          </Pressable>
-        )
-      })}
-    </XStack>
-  )
-}
-
-function FlowNode({
-  color,
-  label,
-  primary,
-  secondary,
-}: {
-  color: string
-  label: string
-  primary: string
-  secondary?: string
-}) {
-  return (
-    <YStack items="center" gap={4} minW={110}>
-      <YStack
-        width={60}
-        height={60}
-        rounded={999}
+    <Tooltip label={label}>
+      <XStack
+        width={26}
+        height={26}
+        rounded={5}
         items="center"
         justify="center"
-        bg={color as any}
+        cursor="pointer"
+        aria-label={label}
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.6 }}
+        onPress={onPress}
       >
-        <Text fontSize={12} fontWeight="700" color="#fff">
-          {label.slice(0, 2)}
-        </Text>
-      </YStack>
-      <Text fontSize={12} color="$color">
-        {label}
-      </Text>
-      <Text fontSize={11} color="$gray10">
-        {primary}
-      </Text>
-      {secondary ? (
-        <Text fontSize={10} color="$gray9">
-          {secondary}
+        {children}
+      </XStack>
+    </Tooltip>
+  )
+}
+
+/** 电站树的一行：省市显示展开箭头，电站显示选中态（参考页 a-tree block-node） */
+function TreeRow({
+  active = false,
+  caret,
+  depth,
+  label,
+  onPress,
+  weight = '400',
+}: {
+  active?: boolean
+  caret?: string
+  depth: number
+  label: string
+  onPress: () => void
+  weight?: '400' | '500' | '600'
+}) {
+  return (
+    <XStack
+      width="100%"
+      pl={8 + depth * 14}
+      pr={8}
+      py={6}
+      gap={6}
+      items="center"
+      rounded={6}
+      bg={(active ? '$blue3' : 'transparent') as never}
+      cursor="pointer"
+      hoverStyle={{ bg: (active ? '$blue3' : '$backgroundHover') as never }}
+      pressStyle={{ opacity: 0.7 }}
+      onPress={onPress}
+    >
+      {caret ? (
+        <Text width={10} fontSize={10} lineHeight={14} color="$gray9">
+          {caret}
         </Text>
       ) : null}
+      <Text
+        flex={1}
+        minW={0}
+        fontSize={12}
+        lineHeight={18}
+        fontWeight={weight}
+        color={(active ? '$blue10' : '$color') as never}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </XStack>
+  )
+}
+
+/** 能量流动图节点（参考页 energy-node：圆形图标 + 百分比 + 名称 + 说明） */
+function FlowNode({
+  bg,
+  descs,
+  emoji,
+  name,
+  nameColor,
+  percent,
+  width = 110,
+}: {
+  bg: string
+  descs: string[]
+  emoji: string
+  name: string
+  nameColor?: string
+  percent?: string
+  width?: number
+}) {
+  return (
+    <YStack items="center" width={width} gap={0}>
+      <YStack width={64} height={64} rounded={999} items="center" justify="center" bg={bg as never}>
+        <Text fontSize={26} lineHeight={30}>
+          {emoji}
+        </Text>
+      </YStack>
+      {percent ? (
+        <Text mt={5} fontSize={13} lineHeight={18} color="$blue10">
+          {percent}%
+        </Text>
+      ) : null}
+      <Text
+        mt={6}
+        fontSize={14}
+        lineHeight={20}
+        color={(nameColor ?? '$gray10') as never}
+        numberOfLines={1}
+      >
+        {name}
+      </Text>
+      {descs.map((line) => (
+        <Text key={line} mt={5} fontSize={12} lineHeight={17} color="$gray9" numberOfLines={2}>
+          {line}
+        </Text>
+      ))}
     </YStack>
   )
 }
+
+/** 等宽栅格里的一个指标格，容纳一张 `Statistic` */
+function MetricSlot({ children, minW = 150 }: { children: ReactNode; minW?: number }) {
+  return (
+    <YStack flex={1} minW={minW}>
+      {children}
+    </YStack>
+  )
+}
+
+/** 「操作」下拉（AntD Dropdown + Menu → Tamagui Popover） */
+function OperationMenu({
+  onDelete,
+  onDetail,
+  onEdit,
+  onException,
+  onSyncDevice,
+  onSyncHistory,
+}: {
+  onDelete: () => void
+  onDetail: () => void
+  onEdit: () => void
+  onException: () => void
+  onSyncDevice: () => void
+  onSyncHistory: () => void
+}) {
+  const { brandColor } = useTemplateConfig()
+  const [open, setOpen] = useState(false)
+
+  const items: Array<{ danger?: boolean; label: string; onPress: () => void }> = [
+    { label: '详情', onPress: onDetail },
+    { label: '编辑', onPress: onEdit },
+    { label: '情况说明', onPress: onException },
+    { label: '同步设备名称与SN号', onPress: onSyncDevice },
+    { label: '同步逆变器历史数据', onPress: onSyncHistory },
+    { danger: true, label: '删除', onPress: onDelete },
+  ]
+
+  return (
+    <Popover open={open} onOpenChange={setOpen} placement="bottom-start">
+      <Popover.Trigger
+        height={28}
+        px={10}
+        rounded={6}
+        borderWidth={1}
+        borderColor={brandColor as never}
+        bg="$backgroundStrong"
+        flexDirection="row"
+        items="center"
+        justify="center"
+        cursor="pointer"
+        aria-label="操作"
+        hoverStyle={{ borderColor: brandColor as never, opacity: 0.9 }}
+      >
+        <Text fontSize={14} lineHeight={20} color={brandColor as never}>
+          操作
+        </Text>
+      </Popover.Trigger>
+
+      <Popover.Content
+        width={210}
+        p={6}
+        rounded={8}
+        borderWidth={1}
+        borderColor="$borderColor"
+        bg="$backgroundStrong"
+        elevation={8}
+      >
+        <YStack gap={2}>
+          {items.map((item) => (
+            <XStack
+              key={item.label}
+              px={10}
+              py={8}
+              rounded={6}
+              items="center"
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              pressStyle={{ opacity: 0.7 }}
+              onPress={() => {
+                setOpen(false)
+                item.onPress()
+              }}
+            >
+              <Text
+                fontSize={14}
+                lineHeight={20}
+                color={(item.danger ? '$red10' : '$color') as never}
+              >
+                {item.label}
+              </Text>
+            </XStack>
+          ))}
+        </YStack>
+      </Popover.Content>
+    </Popover>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* 页面                                                                        */
+/* -------------------------------------------------------------------------- */
 
 export default function OamStationDashboardPage() {
   const router = useRouter()
-  const { width } = useWindowDimensions()
-  const wide = width >= 1024
+  const theme = useTheme()
   const { brandColor } = useTemplateConfig()
+  const { width } = useWindowDimensions()
+  const iconColor = (theme.gray9?.get?.() ?? gray[600]) as string
+
+  /** 参考页断点：<1200 主栅格单列（侧栏变两列），<768 全部单列 */
+  const stacked = width < 1200
+  const mobile = width < 768
+  const sideRow = stacked && !mobile
 
   const [today] = useState(todayString)
   const [stations, setStations] = useState<DashboardStation[]>([])
   const [stationsLoading, setStationsLoading] = useState(true)
   const [loadError, setLoadError] = useState<null | string>(null)
   const [keyword, setKeyword] = useState('')
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [selectedUuid, setSelectedUuid] = useState('')
-  const [tab, setTab] = useState<TabKey>('info')
-  const [refreshKey, setRefreshKey] = useState(0)
+  const [notice, setNotice] = useState<null | Notice>(null)
 
   const [detail, setDetail] = useState<DashboardStationDetail | null>(null)
   const [detailError, setDetailError] = useState<null | string>(null)
@@ -355,25 +515,54 @@ export default function OamStationDashboardPage() {
   const [energyError, setEnergyError] = useState<null | string>(null)
   const [forecast, setForecast] = useState<DashboardForecastDay[]>([])
   const [forecastError, setForecastError] = useState<null | string>(null)
-  const [cleanLogs, setCleanLogs] = useState<DashboardCleanLog[]>([])
-  const [cleanTotal, setCleanTotal] = useState(0)
+  const [cleanRows, setCleanRows] = useState<DashboardCleanLog[]>([])
   const [cleanError, setCleanError] = useState<null | string>(null)
+  const [cleanTab, setCleanTab] = useState<'end' | 'start'>('start')
   const [coreLoading, setCoreLoading] = useState(false)
+  const [coreNonce, setCoreNonce] = useState(0)
 
   const [historyPeriod, setHistoryPeriod] = useState<HistoryPeriod>('month')
-  const [historyMonthInput, setHistoryMonthInput] = useState(today.slice(0, 7))
   const [historyMonth, setHistoryMonth] = useState(today.slice(0, 7))
-  const [historyNonce, setHistoryNonce] = useState(0)
-  const [historyPoints, setHistoryPoints] = useState<DashboardHistoryPoint[]>([])
+  const [historyRows, setHistoryRows] = useState<DashboardHistoryPoint[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<null | string>(null)
+  const [historyNonce, setHistoryNonce] = useState(0)
 
+  const [powerTab, setPowerTab] = useState<PowerTab>('station')
   const [powerDate, setPowerDate] = useState(today)
-  const [powerQuery, setPowerQuery] = useState(today)
-  const [powerNonce, setPowerNonce] = useState(0)
   const [powerPoints, setPowerPoints] = useState<DashboardPowerPoint[]>([])
+  const [inverterSeries, setInverterSeries] = useState<DashboardInverterPowerSeries[]>([])
   const [powerLoading, setPowerLoading] = useState(false)
   const [powerError, setPowerError] = useState<null | string>(null)
+  const [powerNonce, setPowerNonce] = useState(0)
+
+  /* 情况说明 */
+  const [exceptionOpen, setExceptionOpen] = useState(false)
+  const [exceptionLoading, setExceptionLoading] = useState(false)
+  const [exceptionSaving, setExceptionSaving] = useState(false)
+  const [exceptionTypes, setExceptionTypes] = useState<Array<{ code: string; desc: string }>>([])
+  const [exceptionRemarks, setExceptionRemarks] = useState<Record<string, string>>({})
+
+  /* 清洗时间配置 */
+  const [cleanOpen, setCleanOpen] = useState(false)
+  const [cleanTarget, setCleanTarget] = useState<DashboardCleanLog | null>(null)
+  const [cleanValues, setCleanValues] = useState<{ endTime: string; startTime: string }>({
+    endTime: '',
+    startTime: '',
+  })
+
+  /* 同步逆变器历史数据 */
+  const [syncOpen, setSyncOpen] = useState(false)
+  const [syncValues, setSyncValues] = useState<{ endDate: string; startDate: string }>({
+    endDate: '',
+    startDate: '',
+  })
+
+  /* 二次确认（参考页 Modal.confirm） */
+  const [syncSnOpen, setSyncSnOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  /* ---------------------------------------------------------------- 电站树 */
 
   const loadStations = useCallback(async () => {
     setStationsLoading(true)
@@ -382,18 +571,10 @@ export default function OamStationDashboardPage() {
       const list = await getDashboardStations()
       setStations(list)
       setSelectedUuid((previous) => {
-        if (previous && list.some((station) => station.uuid === previous)) return previous
-        return list[0]?.uuid ?? ''
+        if (previous && list.some((item) => item.uuid === previous)) return previous
+        const preferred = list.find((item) => item.uuid === DEFAULT_STATION_UUID) ?? list[0]
+        return preferred?.uuid ?? ''
       })
-      const first = list[0]
-      if (first) {
-        setExpanded((previous) => {
-          const next = new Set(previous)
-          next.add(`province:${first.province}`)
-          next.add(`city:${first.province}/${first.city}`)
-          return next
-        })
-      }
     } catch (error) {
       setLoadError(errorMessage(error))
     } finally {
@@ -406,6 +587,11 @@ export default function OamStationDashboardPage() {
   }, [loadStations])
 
   const tree = useMemo(() => buildTree(stations), [stations])
+
+  // 参考页 onMounted 展开全部省/市节点
+  useEffect(() => {
+    setExpanded(new Set(collectKeys(tree)))
+  }, [tree])
 
   const filteredTree = useMemo(() => {
     const query = keyword.trim().toLowerCase()
@@ -432,14 +618,38 @@ export default function OamStationDashboardPage() {
     [selectedUuid, stations]
   )
 
+  const toggle = (key: string) => {
+    setExpanded((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const selectStation = (uuid: string) => {
+    if (uuid === selectedUuid) return
+    setSelectedUuid(uuid)
+    const target = stations.find((station) => station.uuid === uuid)
+    if (target) {
+      setExpanded((previous) => {
+        const next = new Set(previous)
+        next.add(`province:${target.province}`)
+        next.add(`city:${target.province}/${target.city}`)
+        return next
+      })
+    }
+  }
+
+  /* ---------------------------------------------------- 核心数据（切换电站） */
+
   useEffect(() => {
-    if (!selected) {
+    if (!selectedUuid) {
       setDetail(null)
       setDayStat(null)
       setEnergy(null)
       setForecast([])
-      setCleanLogs([])
-      setCleanTotal(0)
+      setCleanRows([])
       return
     }
 
@@ -453,26 +663,26 @@ export default function OamStationDashboardPage() {
     setEnergyError(null)
     setForecast([])
     setForecastError(null)
-    setCleanLogs([])
-    setCleanTotal(0)
+    setCleanRows([])
     setCleanError(null)
 
-    const latitude = Number(selected.latitude)
-    const longitude = Number(selected.longitude)
+    const target = stations.find((station) => station.uuid === selectedUuid)
+    const latitude = Number(target?.latitude)
+    const longitude = Number(target?.longitude)
     const hasCoordinates =
       Number.isFinite(latitude) &&
       Number.isFinite(longitude) &&
       latitude !== 0 &&
       longitude !== 0
-    const forecastRequest: Promise<DashboardForecastDay[]> = hasCoordinates
+    const forecastRequest = hasCoordinates
       ? getDashboardForecast({ day: 7, lat: latitude, lng: longitude })
-      : Promise.resolve([])
+      : Promise.resolve([] as DashboardForecastDay[])
 
     void Promise.allSettled([
-      getDashboardStationDetail(selected.uuid),
-      getDashboardDayStat({ date: today, uuid: selected.uuid }),
-      getDashboardEnergyFlow(selected.uuid),
-      getDashboardCleanLogs({ current: 1, pageSize: 5, uuid: selected.uuid }),
+      getDashboardStationDetail(selectedUuid),
+      getDashboardDayStat({ date: today, uuid: selectedUuid }),
+      getDashboardEnergyFlow(selectedUuid),
+      getDashboardCleanLogs({ current: 1, pageSize: CLEAN_PAGE_SIZE, uuid: selectedUuid }),
       forecastRequest,
     ])
       .then(([detailResult, dayResult, energyResult, cleanResult, forecastResult]) => {
@@ -488,8 +698,7 @@ export default function OamStationDashboardPage() {
         else setEnergyError(errorMessage(energyResult.reason))
 
         if (cleanResult.status === 'fulfilled') {
-          setCleanLogs(cleanResult.value.rows)
-          setCleanTotal(cleanResult.value.total)
+          setCleanRows(cleanResult.value.rows)
         } else {
           setCleanError(errorMessage(cleanResult.reason))
         }
@@ -504,12 +713,19 @@ export default function OamStationDashboardPage() {
     return () => {
       cancelled = true
     }
-  }, [refreshKey, selected, today])
+  }, [coreNonce, selectedUuid, stations, today])
+
+  /* ------------------------------------------------------------ 发电历史 */
 
   useEffect(() => {
-    if (tab !== 'generation' || !selectedUuid) return
-    if (!/^\d{4}-\d{2}$/.test(historyMonth)) {
-      setHistoryPoints([])
+    if (!selectedUuid) {
+      setHistoryRows([])
+      return
+    }
+    // 保留原有日期校验：月份必须是 YYYY-MM，否则不发请求
+    const month = (historyMonth || today.slice(0, 7)).trim()
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      setHistoryRows([])
       setHistoryLoading(false)
       setHistoryError('月份格式应为 YYYY-MM')
       return
@@ -518,20 +734,23 @@ export default function OamStationDashboardPage() {
     let cancelled = false
     setHistoryLoading(true)
     setHistoryError(null)
-    setHistoryPoints([])
-    const dateTime = historyPeriod === 'month' ? historyMonth : historyMonth.slice(0, 4)
+    // 原站契约：月视图 dateTime=YYYY-MM、年/全部视图 dateTime=YYYY
+    const dateTime = historyPeriod === 'month' ? month : month.slice(0, 4)
 
-    getDashboardHistory({
-      dateTime,
-      granularity: historyPeriod,
-      uuid: selectedUuid,
-    })
-      .then((points) => {
-        if (!cancelled) setHistoryPoints(points)
+    getDashboardHistory({ dateTime, granularity: historyPeriod, uuid: selectedUuid })
+      .then((rows) => {
+        if (cancelled) return
+        setHistoryRows(
+          rows.map((row) => ({
+            ...row,
+            // month 视图的 date 只有「日」，补成 YYYY-MM-DD 便于展示
+            date: historyPeriod === 'month' ? `${dateTime}-${String(row.date).padStart(2, '0')}` : String(row.date),
+          }))
+        )
       })
       .catch((error) => {
         if (cancelled) return
-        setHistoryPoints([])
+        setHistoryRows([])
         setHistoryError(errorMessage(error))
       })
       .finally(() => {
@@ -541,12 +760,21 @@ export default function OamStationDashboardPage() {
     return () => {
       cancelled = true
     }
-  }, [historyMonth, historyNonce, historyPeriod, selectedUuid, tab])
+  }, [historyMonth, historyNonce, historyPeriod, selectedUuid, today])
+
+  /* ------------------------------------------------------------ 发电功率 */
 
   useEffect(() => {
-    if (tab !== 'energy' || !selectedUuid) return
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(powerQuery)) {
+    if (!selectedUuid) {
       setPowerPoints([])
+      setInverterSeries([])
+      return
+    }
+    // 保留原有日期校验：日期必须是 YYYY-MM-DD
+    const day = (powerDate || today).trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      setPowerPoints([])
+      setInverterSeries([])
       setPowerLoading(false)
       setPowerError('日期格式应为 YYYY-MM-DD')
       return
@@ -556,14 +784,22 @@ export default function OamStationDashboardPage() {
     setPowerLoading(true)
     setPowerError(null)
     setPowerPoints([])
+    setInverterSeries([])
 
-    getDashboardPowerCurve({ date: powerQuery, uuid: selectedUuid })
-      .then((points) => {
-        if (!cancelled) setPowerPoints(points)
-      })
+    const request =
+      powerTab === 'inverter'
+        ? getDashboardInverterPowerCurve({ time: day, uuid: selectedUuid }).then((series) => {
+            if (!cancelled) setInverterSeries(series)
+          })
+        : getDashboardPowerCurve({ date: day, uuid: selectedUuid }).then((points) => {
+            if (!cancelled) setPowerPoints(points)
+          })
+
+    request
       .catch((error) => {
         if (cancelled) return
         setPowerPoints([])
+        setInverterSeries([])
         setPowerError(errorMessage(error))
       })
       .finally(() => {
@@ -573,138 +809,321 @@ export default function OamStationDashboardPage() {
     return () => {
       cancelled = true
     }
-  }, [powerNonce, powerQuery, selectedUuid, tab])
+  }, [powerDate, powerNonce, powerTab, selectedUuid, today])
 
-  const toggle = (key: string) => {
-    setExpanded((previous) => {
-      const next = new Set(previous)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
+  /* ---------------------------------------------------------------- 操作 */
 
-  const selectStation = (station: DashboardStation) => {
-    setSelectedUuid(station.uuid)
-    setExpanded((previous) => {
-      const next = new Set(previous)
-      next.add(`province:${station.province}`)
-      next.add(`city:${station.province}/${station.city}`)
-      return next
-    })
-  }
+  const reloadStations = useCallback(async () => {
+    try {
+      const list = await getDashboardStations()
+      setStations(list)
+      setSelectedUuid((previous) => {
+        if (list.length === 0) return ''
+        const next = list.find((item) => item.uuid === previous) ?? list[0]
+        return next?.uuid ?? ''
+      })
+    } catch (error) {
+      setLoadError(errorMessage(error))
+    }
+  }, [])
 
-  const applyHistory = () => {
-    setHistoryMonth(historyMonthInput.trim())
-    setHistoryNonce((value) => value + 1)
-  }
+  const resolveStationId = useCallback(async () => {
+    if (!selectedUuid) return ''
+    if (detail?.uuid === selectedUuid && detail.id) return detail.id
+    try {
+      const next = await getDashboardStationDetail(selectedUuid)
+      if (next) {
+        setDetail(next)
+        return next.id
+      }
+    } catch {
+      // 详情未就绪时按 uuid 现取失败，由调用方统一提示
+    }
+    return ''
+  }, [detail, selectedUuid])
 
-  const applyPower = () => {
-    setPowerQuery(powerDate.trim())
-    setPowerNonce((value) => value + 1)
-  }
-
-  const provinceCount = tree.length
-  const stationName = detail?.name ?? selected?.name ?? ''
-  const installCapacity = Number(detail?.installcapacity ?? selected?.installcapacity ?? 0)
-  const region = [selected?.province, selected?.city, selected?.district]
-    .filter((part) => Boolean(part))
-    .join(' / ')
-  const stationType = stationTypeLabel(
-    detail?.powerStationCategoryName ?? selected?.powerstationtype
+  const openStationForm = useCallback(
+    async (look: boolean) => {
+      const id = await resolveStationId()
+      if (!id) {
+        setNotice({ text: '电站信息加载中，请稍后再试', tone: 'warning' })
+        return
+      }
+      router.push(`/oam/station-edit?id=${id}${look ? '&mode=look' : ''}` as never)
+    },
+    [resolveStationId, router]
   )
-  const address = detail?.address ?? selected?.address ?? ''
+
+  const handleAddStation = () => {
+    setNotice({ text: '新增电站功能建设中', tone: 'info' })
+  }
+
+  const handlePinStation = () => {
+    setNotice({ text: '已固定当前电站', tone: 'success' })
+  }
+
+  const refreshAll = () => {
+    // 电站列表重新拉取会改变 stations 引用，核心数据 effect 会自动重跑
+    setHistoryNonce((value) => value + 1)
+    setPowerNonce((value) => value + 1)
+    void loadStations()
+    setNotice({ text: '刷新成功', tone: 'success' })
+  }
+
+  const openException = async () => {
+    if (!selectedUuid) return
+    setExceptionOpen(true)
+    setExceptionLoading(true)
+    setExceptionRemarks({})
+    try {
+      const [types, factors] = await Promise.all([
+        getDashboardAbnormalTypes(),
+        getDashboardExceptionFactors(selectedUuid),
+      ])
+      setExceptionTypes(
+        types.length > 0
+          ? types
+          : [
+              { code: 'POLLUTION', desc: '污染' },
+              { code: 'FAULT', desc: '故障' },
+              { code: 'CONFLICT', desc: '纠纷' },
+            ]
+      )
+      const remarks: Record<string, string> = {}
+      for (const item of factors) remarks[item.exceptionFactor] = item.remark ?? ''
+      setExceptionRemarks(remarks)
+    } catch (error) {
+      setNotice({ text: `加载情况说明失败：${errorMessage(error)}`, tone: 'error' })
+    } finally {
+      setExceptionLoading(false)
+    }
+  }
+
+  /** 一键清除：只清空输入框，保存后即为空说明 */
+  const clearExceptions = () => {
+    const next: Record<string, string> = {}
+    for (const type of exceptionTypes) next[type.code] = ''
+    setExceptionRemarks(next)
+  }
+
+  const saveException = async () => {
+    if (!selectedUuid) return
+    // 与原站一致：只提交有内容的行
+    const items: DashboardExceptionFactor[] = exceptionTypes
+      .map((type) => ({
+        exceptionFactor: type.code,
+        exceptionFactorDesc: type.desc,
+        remark: (exceptionRemarks[type.code] ?? '').trim(),
+        siteUuid: selectedUuid,
+      }))
+      .filter((item) => item.remark)
+    setExceptionSaving(true)
+    try {
+      const result = await saveDashboardExceptionFactors({ items, siteUuid: selectedUuid })
+      if (result.code !== 200) {
+        setNotice({ text: result.msg || '保存失败', tone: 'error' })
+        return
+      }
+      setNotice({ text: '保存成功', tone: 'success' })
+      setExceptionOpen(false)
+    } catch (error) {
+      setNotice({ text: `保存失败：${errorMessage(error)}`, tone: 'error' })
+    } finally {
+      setExceptionSaving(false)
+    }
+  }
+
+  const openClean = (row: DashboardCleanLog) => {
+    setCleanTarget(row)
+    setCleanValues({ endTime: row.endTime ?? '', startTime: row.startTime ?? '' })
+    setCleanOpen(true)
+  }
+
+  const saveClean = async () => {
+    if (!selectedUuid) return
+    const { endTime, startTime } = cleanValues
+    if (!startTime || !endTime) return
+    try {
+      await updateDashboardCleanLog({
+        endTime,
+        id: cleanTarget?.id,
+        siteUuid: selectedUuid,
+        startTime,
+      })
+      setNotice({ text: '保存成功', tone: 'success' })
+      setCleanOpen(false)
+      const body = await getDashboardCleanLogs({
+        current: 1,
+        pageSize: CLEAN_PAGE_SIZE,
+        uuid: selectedUuid,
+      })
+      setCleanRows(body.rows)
+    } catch (error) {
+      setNotice({ text: `保存失败：${errorMessage(error)}`, tone: 'error' })
+    }
+  }
+
+  const openSyncHistory = () => {
+    setSyncValues({ endDate: '', startDate: '' })
+    setSyncOpen(true)
+  }
+
+  const saveSyncHistory = async () => {
+    if (!selectedUuid) return
+    const { endDate, startDate } = syncValues
+    if (!startDate || !endDate) return
+    try {
+      await syncDashboardStationHistory({ endDate, siteUuids: [selectedUuid], startDate })
+      setNotice({ text: '保存成功', tone: 'success' })
+      setSyncOpen(false)
+      setCoreNonce((value) => value + 1)
+      setHistoryNonce((value) => value + 1)
+    } catch (error) {
+      setNotice({ text: `同步失败：${errorMessage(error)}`, tone: 'error' })
+    }
+  }
+
+  const confirmSyncSn = async () => {
+    setSyncSnOpen(false)
+    if (!selectedUuid) return
+    try {
+      const result = await syncStationDeviceSn({ siteUuid: selectedUuid })
+      if (result.code === 200) setNotice({ text: '同步成功', tone: 'success' })
+      else setNotice({ text: result.msg || '同步失败', tone: 'error' })
+    } catch (error) {
+      setNotice({ text: `同步失败：${errorMessage(error)}`, tone: 'error' })
+    }
+  }
+
+  const confirmDelete = async () => {
+    setDeleteOpen(false)
+    const id = await resolveStationId()
+    if (!id) {
+      setNotice({ text: '电站信息加载中，请稍后再试', tone: 'warning' })
+      return
+    }
+    try {
+      const result = await deleteStation(id)
+      if (result.code !== 200) {
+        setNotice({ text: result.msg || '删除失败', tone: 'error' })
+        return
+      }
+      setNotice({ text: '删除成功', tone: 'success' })
+      await reloadStations()
+    } catch (error) {
+      setNotice({ text: `删除失败：${errorMessage(error)}`, tone: 'error' })
+    }
+  }
+
+  /* ------------------------------------------------------------ 派生数据 */
+
+  const stationName = detail?.name ?? selected?.name ?? ''
+  const stationDisplayName = stationLabel(stationName)
+  const installCapacity = Number(detail?.installcapacity ?? selected?.installcapacity ?? 0)
   const chargeperson = detail?.chargeperson ?? selected?.chargeperson ?? ''
   const phone = detail?.phone ?? selected?.phone ?? ''
-  const longitude =
-    detail?.longitude ?? (selected?.longitude !== undefined ? String(selected.longitude) : '')
-  const latitude =
-    detail?.latitude ?? (selected?.latitude !== undefined ? String(selected.latitude) : '')
+  const address = detail?.address ?? selected?.address ?? ''
 
+  const currentWeather = forecast[0] ?? null
+  const currentWeatherText = weatherText(currentWeather?.weather) || WEATHER_TEXT
+  const weatherTemp = currentWeather
+    ? `${currentWeather.low ?? 0}°C ~ ${currentWeather.high ?? 0}°C`
+    : '-'
   const powerPercent =
     energy && energy.installCapacity > 0
       ? ((energy.p / energy.installCapacity) * 100).toFixed(2)
-      : '—'
+      : '0.00'
 
-  const historyChartRows = useMemo(
-    () =>
-      historyPoints.map((point) => {
-        const raw = point.date
-        if (historyPeriod === 'month') {
-          return {
-            ...point,
-            label: raw.includes('-') ? raw.slice(-2) : raw.padStart(2, '0'),
-          }
-        }
-        if (historyPeriod === 'year') {
-          const month = raw.includes('-') ? raw.slice(-2) : raw.padStart(2, '0')
-          return { ...point, label: `${Number(month)}月` }
-        }
-        return { ...point, label: raw }
-      }),
-    [historyPeriod, historyPoints]
-  )
+  /** 能量流节点宽度：参考页移动端 110、宽屏 160，这里按可用宽度取更紧凑的值 */
+  const nodeWidth = mobile ? 84 : 110
 
-  const periodLabel =
-    historyPeriod === 'month' ? '本月' : historyPeriod === 'year' ? '本年' : '累计'
+  const coreErrorText = [
+    detailError ? `电站详情：${detailError}` : '',
+    dayError ? `当日指标：${dayError}` : '',
+    energyError ? `能量流：${energyError}` : '',
+    forecastError ? `天气预报：${forecastError}` : '',
+    cleanError ? `清洗日志：${cleanError}` : '',
+  ]
+    .filter(Boolean)
+    .join('；')
 
-  const generationStats = useMemo(() => {
-    if (historyPoints.length === 0) return []
-    const total = historyPoints.reduce(
-      (sum, point) => sum + Number(point.powerGeneration ?? 0),
-      0
-    )
+  const kpiList = [
+    { title: '当日发电量', unit: 'kWh', value: dayStat?.actualElectricityGeneration },
+    { title: '当日有效利用时长', unit: 'h', value: dayStat?.effectiveHourUtilization },
+    { title: '当日理论发电量', unit: 'kWh', value: dayStat?.theoreticalPowerGeneration },
+    { title: '当日峰值日照小时数', unit: 'h', value: dayStat?.solarIrradiance },
+    { title: '当日PR值', unit: '%', value: dayStat?.pr },
+  ]
+
+  const periodLabel = historyPeriod === 'year' ? '年' : historyPeriod === 'all' ? '全部' : '月'
+
+  const historyStats = useMemo(() => {
+    const total = historyRows.reduce((sum, row) => sum + Number(row.powerGeneration ?? 0), 0)
+    const cap = installCapacity || 1
     const coal = (total * 0.4) / 1000
     const co2 = (total * 0.475) / 1000
     return [
-      { label: `${periodLabel}发电量`, unit: 'MWh', value: amount(total / 1000) },
-      {
-        label: `${periodLabel}有效利用时长`,
-        unit: 'h',
-        value: installCapacity > 0 ? amount(total / installCapacity) : '—',
-      },
-      { label: `${periodLabel}节约标准煤`, unit: 't', value: amount(coal) },
-      { label: `${periodLabel}二氧化碳排量`, unit: 't', value: amount(co2) },
-      {
-        label: `${periodLabel}等效种植树`,
-        unit: '棵',
-        value: String(Math.round(co2 * 1.36)),
-      },
+      { label: `${periodLabel}发电量`, unit: 'MWh', value: (total / 1000).toFixed(2) },
+      { label: `${periodLabel}有效利用时长`, unit: 'h', value: (total / cap).toFixed(2) },
+      { label: `${periodLabel}节约标准煤`, unit: 't', value: coal.toFixed(2) },
+      { label: `${periodLabel}二氧化碳排量`, unit: 't', value: co2.toFixed(2) },
+      { label: `${periodLabel}等效种植树`, unit: '棵', value: Math.round(co2 * 1.36).toString() },
     ]
-  }, [historyPoints, installCapacity, periodLabel])
+  }, [historyRows, installCapacity, periodLabel])
+
+  const historyChart = useMemo(() => {
+    const values = historyRows.map((row) => Number(row.powerGeneration ?? 0))
+    const categories = historyRows.map((row) => {
+      const raw = String(row.date ?? '')
+      if (historyPeriod === 'month') return raw.slice(-2)
+      if (historyPeriod === 'year') return `${Number(raw)}月`
+      return raw
+    })
+    return { categories, values }
+  }, [historyPeriod, historyRows])
 
   const powerChart = useMemo(() => {
-    if (powerPoints.length === 0) {
-      return { actual: [] as number[], categories: [] as string[], theoretical: [] as number[] }
+    if (powerTab === 'inverter') {
+      const axis =
+        inverterSeries.find((series) => series.points.length > 0) ?? inverterSeries[0]
+      const points = axis?.points ?? []
+      const stride = Math.max(1, Math.ceil(points.length / 24))
+      const indexes = points
+        .map((_, index) => index)
+        .filter((index) => index % stride === 0)
+      return {
+        categories: indexes.map((index) => timeLabel(points[index]?.time ?? '')),
+        empty: points.length === 0,
+        series: inverterSeries.map((series, index) => ({
+          name: series.inverterName || `逆变器${index + 1}`,
+          color: INVERTER_PALETTE[index % INVERTER_PALETTE.length] ?? brandColor,
+          data: indexes.map((pointIndex) => Number(series.points[pointIndex]?.actualPower ?? 0)),
+        })),
+      }
     }
-    const step = Math.max(1, Math.ceil(powerPoints.length / 24))
-    const sampled = powerPoints.filter((_, index) => index % step === 0)
-    return {
-      categories: sampled.map((point) =>
-        point.time.length >= 16 ? point.time.slice(11, 16) : point.time
-      ),
-      actual: sampled.map((point) => point.actualPower),
-      theoretical: sampled.map((point) => point.theoreticalPower),
-    }
-  }, [powerPoints])
 
-  const powerSeries = useMemo(() => {
-    const series = [
-      { name: '实际功率 (kW)', color: brandColor, data: powerChart.actual },
-    ]
-    if (powerChart.theoretical.some((value) => value > 0)) {
-      series.push({ name: '理论功率 (kW)', color: '#f79009', data: powerChart.theoretical })
+    const stride = Math.max(1, Math.ceil(powerPoints.length / 24))
+    const sampled = powerPoints.filter((_, index) => index % stride === 0)
+    return {
+      categories: sampled.map((point) => timeLabel(point.time)),
+      empty: powerPoints.length === 0,
+      series: [
+        {
+          name: '功率',
+          color: brandColor,
+          data: sampled.map((point) => Number(point.actualPower ?? 0)),
+        },
+      ],
     }
-    return series
-  }, [brandColor, powerChart])
+  }, [brandColor, inverterSeries, powerPoints, powerTab])
 
   const cleanColumns: DataTableColumn<DashboardCleanLog>[] = [
     {
       key: 'startTime',
       title: '开始时间',
-      width: 180,
+      width: 112,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={1}>
+        <Text fontSize={12} lineHeight={18} color="$color" numberOfLines={1}>
           {display(row.startTime)}
         </Text>
       ),
@@ -712,621 +1131,840 @@ export default function OamStationDashboardPage() {
     {
       key: 'endTime',
       title: '完成时间',
-      width: 180,
+      width: 112,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={1}>
+        <Text fontSize={12} lineHeight={18} color="$color" numberOfLines={1}>
           {display(row.endTime)}
         </Text>
       ),
     },
     {
-      key: 'workOrderId',
-      title: '工单号',
-      width: 180,
+      key: '__operation',
+      title: '',
+      width: 40,
+      align: 'center',
+      fixed: 'right',
       render: (row) => (
-        <Text fontSize={12} color="$gray10" numberOfLines={1}>
-          {display(row.workOrderId)}
-        </Text>
+        <Tooltip label="清洗时间配置">
+          <XStack
+            width={24}
+            height={24}
+            rounded={4}
+            items="center"
+            justify="center"
+            cursor="pointer"
+            aria-label="清洗时间配置"
+            hoverStyle={{ bg: '$backgroundHover' }}
+            pressStyle={{ opacity: 0.6 }}
+            onPress={() => openClean(row)}
+          >
+            <ColumnSettingIcon color={iconColor} size={15} />
+          </XStack>
+        </Tooltip>
       ),
     },
   ]
 
+  /* ---------------------------------------------------------------- 视图 */
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="电站看板"  hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            电站看板
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            共 {stations.length} 座电站 · {provinceCount} 个省级区域 · 按省/市浏览
-          </Text>
-        </YStack>
-        <XStack gap={8}>
-          <AppButton size="sm" variant="outline" onPress={() => void loadStations()}>
-            刷新电站
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="outline"
-            disabled={!selected || coreLoading}
-            onPress={() => setRefreshKey((value) => value + 1)}
-          >
-            刷新详情
-          </AppButton>
-        </XStack>
-      </XStack>
-
+    <PageShell title="电站看板">
       {loadError ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10} gap={8}>
-          <Text fontSize={13} color="$red10">
-            {loadError}
-          </Text>
-          <XStack>
-            <AppButton size="sm" variant="outline" onPress={() => void loadStations()}>
-              重试
-            </AppButton>
-          </XStack>
-        </YStack>
+        <Alert variant="error" title="电站列表加载失败" message={loadError} />
       ) : null}
 
-      <XStack flexDirection={wide ? 'row' : 'column'} items="flex-start" gap={16} width="100%">
-        <YStack
-          width={wide ? 300 : '100%'}
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={12}
-          gap={8}
+      {notice ? (
+        <Alert variant={notice.tone} title="提示" message={notice.text} />
+      ) : null}
+
+      {coreErrorText ? (
+        <Alert variant="error" title="部分数据加载失败" message={coreErrorText} />
+      ) : null}
+
+      <XStack
+        width="100%"
+        flexDirection={mobile ? 'column' : 'row'}
+        items="flex-start"
+        gap={16}
+      >
+        {/* 左侧：选择电站（参考页 station-tree-panel） */}
+        <CardBox
+          width={mobile ? '100%' : 300}
+          shrink={0}
+          p={mobile ? 16 : 18}
+          gap={12}
         >
-          <XStack justify="space-between" items="center" gap={8}>
-            <Text fontSize={14} fontWeight="600" color="$color">
+          <XStack width="100%" items="center" justify="space-between" gap={8}>
+            <Text fontSize={18} lineHeight={24} fontWeight="600" color="$color">
               选择电站
             </Text>
-            <Text fontSize={11} color="$gray10">
-              {stations.length} 座
-            </Text>
+            <XStack items="center" gap={2}>
+              <IconAction label="新增电站" onPress={handleAddStation}>
+                <PlusIcon color={brandColor} />
+              </IconAction>
+              <IconAction label="固定电站" onPress={handlePinStation}>
+                <PinIcon color={brandColor} />
+              </IconAction>
+              <IconAction label="刷新" onPress={refreshAll}>
+                <RefreshIcon color={brandColor} size={16} />
+              </IconAction>
+            </XStack>
           </XStack>
 
           <AppInput
             value={keyword}
             onChangeText={setKeyword}
-            placeholder="搜索电站 / 负责人"
+            placeholder="请输入查询"
+            allowClear
+            prefix={<SearchIcon color={iconColor} />}
           />
 
-          {stationsLoading ? (
-            <Text fontSize={12} color="$gray10" p={6}>
-              电站加载中…
-            </Text>
-          ) : filteredTree.length === 0 ? (
-            <Text fontSize={12} color="$gray10" p={6}>
-              {searching ? '没有匹配的电站' : '暂无电站数据'}
-            </Text>
-          ) : (
-            <ScrollView style={{ maxHeight: wide ? 620 : 300 }}>
-              {filteredTree.map((province) => {
-                const provinceOpen = searching || expanded.has(province.key)
-                return (
-                  <YStack key={province.key}>
-                    <Pressable onPress={() => toggle(province.key)}>
-                      <XStack px={6} py={7} gap={6} items="center">
-                        <Text fontSize={10} color="$gray9" width={10}>
-                          {provinceOpen ? '▾' : '▸'}
-                        </Text>
-                        <Text fontSize={13} fontWeight="600" color="$color" numberOfLines={1}>
-                          {province.province}
-                        </Text>
-                        <Text fontSize={10} color="$gray9">
-                          {province.cities.reduce((sum, city) => sum + city.stations.length, 0)}
-                        </Text>
-                      </XStack>
-                    </Pressable>
-
-                    {provinceOpen
-                      ? province.cities.map((city) => {
-                          const cityOpen = searching || expanded.has(city.key)
-                          return (
-                            <YStack key={city.key}>
-                              <Pressable onPress={() => toggle(city.key)}>
-                                <XStack pl={22} pr={6} py={6} gap={6} items="center">
-                                  <Text fontSize={10} color="$gray9" width={10}>
-                                    {cityOpen ? '▾' : '▸'}
-                                  </Text>
-                                  <Text fontSize={12} color="$gray11" numberOfLines={1}>
-                                    {city.city}
-                                  </Text>
-                                  <Text fontSize={10} color="$gray9">
-                                    {city.stations.length}
-                                  </Text>
-                                </XStack>
-                              </Pressable>
-
-                              {cityOpen
-                                ? city.stations.map((station) => {
-                                    const active = station.uuid === selectedUuid
-                                    return (
-                                      <Pressable
+          <ScrollView maxH={mobile ? 300 : 620} width="100%" showsVerticalScrollIndicator>
+            {stationsLoading && stations.length === 0 ? (
+              <EmptyState text="加载中…" compact />
+            ) : filteredTree.length === 0 ? (
+              <EmptyState text={searching ? '没有匹配的电站' : '暂无电站'} compact />
+            ) : (
+              <YStack width="100%" gap={1}>
+                {filteredTree.map((province) => {
+                  const provinceOpen = searching || expanded.has(province.key)
+                  return (
+                    <YStack key={province.key} width="100%">
+                      <TreeRow
+                        caret={provinceOpen ? '▾' : '▸'}
+                        depth={0}
+                        label={province.province}
+                        weight="600"
+                        onPress={() => toggle(province.key)}
+                      />
+                      {provinceOpen
+                        ? province.cities.map((city) => {
+                            const cityOpen = searching || expanded.has(city.key)
+                            return (
+                              <YStack key={city.key} width="100%">
+                                <TreeRow
+                                  caret={cityOpen ? '▾' : '▸'}
+                                  depth={1}
+                                  label={city.city}
+                                  onPress={() => toggle(city.key)}
+                                />
+                                {cityOpen
+                                  ? city.stations.map((station) => (
+                                      <TreeRow
                                         key={station.uuid}
-                                        onPress={() => selectStation(station)}
-                                      >
-                                        <XStack
-                                          pl={40}
-                                          pr={8}
-                                          py={6}
-                                          rounded={6}
-                                          bg={active ? '$blue3' : 'transparent'}
-                                          gap={6}
-                                        >
-                                          <Text
-                                            flex={1}
-                                            fontSize={12}
-                                            color="$color"
-                                            fontWeight={active ? '600' : '400'}
-                                            numberOfLines={1}
-                                          >
-                                            {station.name}
-                                          </Text>
-                                          <Text fontSize={10} color="$gray9">
-                                            {amount(station.installcapacity, 0)}
-                                          </Text>
-                                        </XStack>
-                                      </Pressable>
-                                    )
-                                  })
-                                : null}
-                            </YStack>
-                          )
-                        })
-                      : null}
-                  </YStack>
-                )
-              })}
-            </ScrollView>
-          )}
-        </YStack>
+                                        active={station.uuid === selectedUuid}
+                                        depth={2}
+                                        label={stationLabel(station.name)}
+                                        onPress={() => selectStation(station.uuid)}
+                                      />
+                                    ))
+                                  : null}
+                              </YStack>
+                            )
+                          })
+                        : null}
+                    </YStack>
+                  )
+                })}
+              </YStack>
+            )}
+          </ScrollView>
+        </CardBox>
 
+        {/* 右侧：看板内容 */}
         <YStack flex={1} minW={0} width="100%" gap={16}>
           {!selected ? (
-            <YStack
-              rounded={14}
-              borderWidth={1}
-              borderColor="$borderColor"
-              bg="$backgroundStrong"
-              p={28}
-              items="center"
-            >
-              <Text fontSize={14} color="$gray10">
-                {stationsLoading ? '加载中…' : '请选择左侧电站'}
-              </Text>
-            </YStack>
+            <CardBox p={28}>
+              <EmptyState text={stationsLoading ? '加载中…' : '暂无电站'} />
+            </CardBox>
           ) : (
             <>
-              <YStack
-                rounded={14}
-                borderWidth={1}
-                borderColor="$borderColor"
-                bg="$backgroundStrong"
-                p={18}
-                gap={12}
-              >
-                <XStack justify="space-between" items="flex-start" gap={12} flexWrap="wrap">
-                  <YStack gap={4} flex={1} minW={220}>
-                    <XStack items="center" gap={8} flexWrap="wrap">
-                      <Text fontSize={20} fontWeight="700" color="$color" numberOfLines={2}>
-                        {stationName}
-                      </Text>
-                      {stationType ? (
-                        <YStack px={8} py={2} rounded={999} bg="$blue3">
-                          <Text fontSize={11} color="$blue10">
-                            {stationType}
-                          </Text>
-                        </YStack>
-                      ) : null}
-                      {coreLoading ? (
-                        <Text fontSize={11} color="$gray10">
-                          详情加载中…
+              {/* 页头：电站信息 + 今日天气 */}
+              <CardBox overflow="hidden">
+                <XStack
+                  width="100%"
+                  flexDirection={mobile ? 'column' : 'row'}
+                  items="stretch"
+                  minH={mobile ? undefined : 160}
+                >
+                  <YStack flex={1} minW={0} px={mobile ? 16 : 24} py={18} justify="center">
+                    <XStack width="100%" items="center" gap={10} flexWrap="wrap">
+                      <YStack flex={1} minW={160}>
+                        <Text
+                          fontSize={20}
+                          lineHeight={28}
+                          fontWeight="600"
+                          color="$color"
+                          numberOfLines={1}
+                        >
+                          {stationDisplayName}
                         </Text>
-                      ) : null}
+                      </YStack>
+                      <OperationMenu
+                        onDelete={() => setDeleteOpen(true)}
+                        onDetail={() => void openStationForm(true)}
+                        onEdit={() => void openStationForm(false)}
+                        onException={() => void openException()}
+                        onSyncDevice={() => setSyncSnOpen(true)}
+                        onSyncHistory={openSyncHistory}
+                      />
                     </XStack>
-                    <Text fontSize={12} color="$gray10">
-                      {region || '-'}
+
+                    <XStack
+                      width="100%"
+                      flexWrap="wrap"
+                      columnGap={mobile ? 20 : 40}
+                      rowGap={8}
+                      mt={22}
+                    >
+                      <Text fontSize={14} lineHeight={20} color="$gray11">
+                        {`装机容量（kWp）：${display(installCapacity, '0')}`}
+                      </Text>
+                      <Text fontSize={14} lineHeight={20} color="$gray11">
+                        {`负责人：${display(chargeperson, '')}`}
+                      </Text>
+                      <Text fontSize={14} lineHeight={20} color="$gray11">
+                        {`电话：${display(phone, '')}`}
+                      </Text>
+                    </XStack>
+
+                    <Text
+                      mt={14}
+                      fontSize={14}
+                      lineHeight={20}
+                      color="$gray11"
+                      numberOfLines={1}
+                    >
+                      {`电站地址：${display(address)}`}
                     </Text>
                   </YStack>
 
-                  <XStack gap={8} flexWrap="wrap">
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      onPress={() => router.push('/oam/device' as any)}
+                  <YStack
+                    width={mobile ? '100%' : 230}
+                    minH={mobile ? 130 : undefined}
+                    bg={brandColor as never}
+                    px={18}
+                    py={14}
+                    gap={2}
+                    items="center"
+                    justify="center"
+                  >
+                    <XStack width="100%" justify="flex-end">
+                      <Text fontSize={13} lineHeight={18} color={ON_BRAND}>
+                        {today}
+                      </Text>
+                    </XStack>
+                    <Text fontSize={42} lineHeight={46} color={ON_BRAND}>
+                      {weatherEmoji(currentWeatherText)}
+                    </Text>
+                    <Text fontSize={22} lineHeight={28} fontWeight="500" color={ON_BRAND}>
+                      {currentWeatherText}
+                    </Text>
+                    <Text fontSize={13} lineHeight={18} color={ON_BRAND}>
+                      {weatherTemp}
+                    </Text>
+                  </YStack>
+                </XStack>
+              </CardBox>
+
+              {/* 能量流动图 + 侧栏（天气预报 / 清洗日志） */}
+              <XStack
+                width="100%"
+                flexDirection={stacked ? 'column' : 'row'}
+                items="stretch"
+                gap={16}
+              >
+                <YStack flex={1} minW={0}>
+                  <ChartCard title="能量流动图">
+                    {energyError ? (
+                      <Text fontSize={12} lineHeight={18} color="$red10">
+                        {`能量流加载失败：${energyError}`}
+                      </Text>
+                    ) : null}
+
+                    {coreLoading && !energy ? (
+                      <XStack width="100%" items="center" justify="center" py={60}>
+                        <Spinner size="large" color="$color" />
+                      </XStack>
+                    ) : (
+                      <YStack width="100%" gap={6}>
+                        <XStack
+                          width="100%"
+                          items="flex-start"
+                          justify="space-between"
+                          gap={4}
+                          py={10}
+                        >
+                          <FlowNode
+                            bg="$blue3"
+                            descs={[
+                              `直流功率：${fixed(energy?.p)}kw`,
+                              `装机容量：${fixed(energy?.installCapacity)}kWp`,
+                            ]}
+                            emoji="🔆"
+                            name="光伏板组件"
+                            percent={powerPercent}
+                            width={nodeWidth}
+                          />
+                          <YStack
+                            flex={1}
+                            minW={16}
+                            mt={37}
+                            borderTopWidth={2}
+                            borderStyle="dashed"
+                            borderColor="$green9"
+                          />
+                          <FlowNode
+                            bg="$green5"
+                            descs={[`直流功率：${fixed(energy?.pdc)}kw`]}
+                            emoji="⚡"
+                            name="逆变器"
+                            width={nodeWidth}
+                          />
+                          <YStack
+                            flex={1}
+                            minW={16}
+                            mt={37}
+                            borderTopWidth={2}
+                            borderStyle="dashed"
+                            borderColor="$green9"
+                          />
+                          <FlowNode
+                            bg="$blue2"
+                            descs={[]}
+                            emoji="🏭"
+                            name="电网"
+                            width={nodeWidth}
+                          />
+                        </XStack>
+
+                        <XStack width="100%" justify="flex-end" pr={mobile ? 0 : '12%'}>
+                          <FlowNode
+                            bg="$red5"
+                            descs={[]}
+                            emoji="💡"
+                            name="用电"
+                            nameColor="$red10"
+                            width={nodeWidth}
+                          />
+                        </XStack>
+                      </YStack>
+                    )}
+
+                    <YStack
+                      width="100%"
+                      gap={12}
+                      pt={16}
+                      borderTopWidth={1}
+                      borderColor="$borderColor"
                     >
-                      设备列表
-                    </AppButton>
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      onPress={() => router.push('/oam/realtime' as any)}
-                    >
-                      实时监测
-                    </AppButton>
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      onPress={() => router.push('/analysis/cleaning' as any)}
-                    >
-                      清洗分析
-                    </AppButton>
-                    <AppButton
-                      size="sm"
-                      onPress={() =>
-                        router.push(
-                          `/oam/station-edit?id=${detail?.id ?? selected.id}` as any
+                      <XStack width="100%" flexWrap="wrap" gap={12}>
+                        {kpiList.map((kpi) => (
+                          <MetricSlot key={kpi.title} minW={140}>
+                            <Statistic
+                              title={kpi.title}
+                              value={fixed(kpi.value)}
+                              suffix={kpi.unit}
+                            />
+                          </MetricSlot>
+                        ))}
+                      </XStack>
+                    </YStack>
+                  </ChartCard>
+                </YStack>
+
+                <YStack
+                  width={stacked ? '100%' : 300}
+                  shrink={0}
+                  flexDirection={sideRow ? 'row' : 'column'}
+                  items="stretch"
+                  gap={16}
+                >
+                  <YStack flex={sideRow ? 1 : undefined} minW={0}>
+                    <ChartCard title="天气预报" extra={forecast[0]?.city || ''}>
+                      {forecastError ? (
+                        <Text fontSize={12} lineHeight={18} color="$red10">
+                          {`天气预报加载失败：${forecastError}`}
+                        </Text>
+                      ) : null}
+
+                      {forecast.length === 0 ? (
+                        <EmptyState
+                          text={coreLoading ? '加载中…' : '暂无天气预报数据'}
+                          compact
+                        />
+                      ) : (
+                        <XStack width="100%" gap={2} justify="space-between">
+                          {forecast.slice(0, 5).map((day, index) => (
+                            <YStack key={day.date} flex={1} minW={0} items="center" gap={5}>
+                              <Text
+                                fontSize={12}
+                                lineHeight={17}
+                                fontWeight="500"
+                                color="$color"
+                                numberOfLines={1}
+                              >
+                                {forecastLabel(day, index)}
+                              </Text>
+                              <Text fontSize={24} lineHeight={28} color="$yellow9">
+                                {weatherEmoji(weatherText(day.weather))}
+                              </Text>
+                              <Text
+                                fontSize={12}
+                                lineHeight={17}
+                                color="$gray9"
+                                numberOfLines={1}
+                              >
+                                {weatherText(day.weather) || WEATHER_TEXT}
+                              </Text>
+                            </YStack>
+                          ))}
+                        </XStack>
+                      )}
+                    </ChartCard>
+                  </YStack>
+
+                  <YStack flex={sideRow ? 1 : undefined} minW={0}>
+                    <ChartCard title="清洗日志">
+                      <Tabs
+                        value={cleanTab}
+                        onValueChange={(next) =>
+                          setCleanTab(next === 'end' ? 'end' : 'start')
+                        }
+                      >
+                        <Tabs.List
+                          width="100%"
+                          bg="$blue2"
+                          rounded={4}
+                          borderWidth={0}
+                          p={0}
+                          gap={0}
+                          overflow="hidden"
+                        >
+                          {CLEAN_TABS.map((tab) => {
+                            const active = cleanTab === tab.value
+                            return (
+                              <Tabs.Trigger
+                                key={tab.value}
+                                value={tab.value}
+                                flex={1}
+                                px={8}
+                                py={7}
+                                rounded={0}
+                                borderWidth={0}
+                                bg={(active ? brandColor : 'transparent') as never}
+                                items="center"
+                                justify="center"
+                                hoverStyle={{ opacity: 0.85 }}
+                              >
+                                <Text
+                                  fontSize={13}
+                                  lineHeight={18}
+                                  color={(active ? ON_BRAND : '$blue10') as never}
+                                >
+                                  {tab.label}
+                                </Text>
+                              </Tabs.Trigger>
+                            )
+                          })}
+                        </Tabs.List>
+                      </Tabs>
+
+                      <DataTable
+                        columns={cleanColumns}
+                        rows={cleanRows}
+                        loading={coreLoading}
+                        emptyText="暂无数据"
+                        rowKey={(row, index) => `${row.id || 'clean'}-${index}`}
+                      />
+                    </ChartCard>
+                  </YStack>
+                </YStack>
+              </XStack>
+
+              {/* 发电历史 */}
+              <ChartCard
+                title="发电历史"
+                extra={
+                  <XStack items="center" gap={12} flexWrap="wrap">
+                    <Tabs
+                      value={historyPeriod}
+                      onValueChange={(next) =>
+                        setHistoryPeriod(
+                          next === 'year' ? 'year' : next === 'all' ? 'all' : 'month'
                         )
                       }
                     >
-                      编辑电站
-                    </AppButton>
-                  </XStack>
-                </XStack>
+                      <Tabs.List bg="transparent" borderWidth={0} rounded={0} p={0} gap={4}>
+                        {HISTORY_TABS.map((tab) => {
+                          const active = historyPeriod === tab.value
+                          return (
+                            <Tabs.Trigger
+                              key={tab.value}
+                              value={tab.value}
+                              px={10}
+                              py={5}
+                              borderBottomWidth={2}
+                              borderColor={(active ? brandColor : 'transparent') as never}
+                              bg="transparent"
+                              hoverStyle={{ bg: '$backgroundHover' }}
+                            >
+                              <Text
+                                fontSize={14}
+                                lineHeight={20}
+                                fontWeight={active ? '600' : '500'}
+                                color={(active ? '$color' : '$gray9') as never}
+                              >
+                                {tab.label}
+                              </Text>
+                            </Tabs.Trigger>
+                          )
+                        })}
+                      </Tabs.List>
+                    </Tabs>
 
-                <XStack flexWrap="wrap" gap={14}>
-                  <Meta label="装机容量" value={`${amount(installCapacity)} kWp`} />
-                  <Meta label="负责人" value={display(chargeperson)} />
-                  <Meta label="电话" value={display(phone)} />
-                  <Meta label="电站编号" value={display(detail?.innerSiteId ?? selected.siteno)} />
-                </XStack>
-
-                <Text fontSize={12} color="$gray11" numberOfLines={3}>
-                  电站地址：{display(address)}
-                </Text>
-
-                {detailError ? <ErrorNote message={`电站详情加载失败：${detailError}`} /> : null}
-              </YStack>
-
-              <XStack flexWrap="wrap" gap={10} width="100%">
-                <KpiCard
-                  label="当日发电量"
-                  unit="kWh"
-                  value={
-                    dayStat
-                      ? amount(dayStat.actualElectricityGeneration)
-                      : coreLoading
-                        ? '…'
-                        : '—'
-                  }
-                  hint={dayError ? '当日指标加载失败' : dayStat ? undefined : '当日暂无统计数据'}
-                />
-                <KpiCard
-                  label="等效利用小时"
-                  unit="h"
-                  value={
-                    dayStat
-                      ? amount(dayStat.effectiveHourUtilization)
-                      : coreLoading
-                        ? '…'
-                        : '—'
-                  }
-                  hint={dayError ? '当日指标加载失败' : undefined}
-                />
-                <KpiCard
-                  label="理论发电量"
-                  unit="kWh"
-                  value={
-                    dayStat
-                      ? amount(dayStat.theoreticalPowerGeneration)
-                      : coreLoading
-                        ? '…'
-                        : '—'
-                  }
-                  hint={dayError ? '当日指标加载失败' : undefined}
-                />
-                <KpiCard
-                  label="峰值日照"
-                  unit="h"
-                  value={dayStat ? amount(dayStat.solarIrradiance) : coreLoading ? '…' : '—'}
-                  hint={dayError ? '当日指标加载失败' : undefined}
-                />
-                <KpiCard
-                  label="当日 PR"
-                  unit="%"
-                  value={dayStat ? amount(dayStat.pr) : coreLoading ? '…' : '—'}
-                  hint={dayError ? '当日指标加载失败' : undefined}
-                />
-              </XStack>
-
-              <XStack gap={6} flexWrap="wrap" items="center">
-                <Segmented options={TABS} value={tab} onChange={setTab} />
-                <Text fontSize={11} color="$gray10">
-                  {tab === 'info'
-                    ? '电站档案、天气预报与清洗记录'
-                    : tab === 'generation'
-                      ? '按日 / 月 / 年查看发电量与减排折算'
-                      : '实时功率流向与当日功率曲线'}
-                </Text>
-              </XStack>
-
-              {tab === 'info' ? (
-                <>
-                  <YStack
-                    rounded={14}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$backgroundStrong"
-                    p={18}
-                    gap={14}
-                  >
-                    <SectionTitle title="电站信息" extra={selected.uuid} />
-                    <XStack flexWrap="wrap" gap={14}>
-                      <Field label="区域" value={display(selected.provincecitydistrict, region)} />
-                      <Field label="装机容量" value={`${amount(installCapacity)} kWp`} />
-                      <Field label="电站类型" value={stationType || '-'} />
-                      <Field
-                        label="电站分类"
-                        value={display(
-                          detail?.powerStationCategoryName ?? selected.powerStationCategoryName
-                        )}
+                    <YStack width={120}>
+                      <DateField
+                        mode="month"
+                        size="sm"
+                        value={historyMonth}
+                        onChange={(next) => {
+                          // 参考页 allow-clear=false：清空时保留上一次的月份
+                          if (next) setHistoryMonth(next)
+                        }}
+                        placeholder="请选择月份"
                       />
-                      <Field
-                        label="并网电压"
-                        value={display(
-                          detail?.gridsupplypointvoltage ?? selected.gridsupplypointvoltage
-                        )}
-                      />
-                      <Field label="建站日期" value={display(selected.builddate)} />
-                      <Field label="负责人" value={display(chargeperson)} />
-                      <Field label="联系电话" value={display(phone)} />
-                      <Field label="经度" value={display(longitude)} />
-                      <Field label="纬度" value={display(latitude)} />
-                      <Field label="电站编号" value={display(selected.siteno)} />
-                      <Field label="内部编号" value={display(detail?.innerSiteId)} />
-                    </XStack>
-                    <YStack gap={3}>
-                      <Text fontSize={11} color="$gray10">
-                        电站地址
-                      </Text>
-                      <Text fontSize={13} color="$color">
-                        {display(address)}
-                      </Text>
                     </YStack>
-                  </YStack>
-
-                  <YStack
-                    rounded={14}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$backgroundStrong"
-                    p={18}
-                    gap={12}
-                  >
-                    <SectionTitle title="天气预报" extra={forecast[0]?.city ?? ''} />
-                    {forecastError ? (
-                      <ErrorNote message={`天气预报加载失败：${forecastError}`} />
-                    ) : forecast.length === 0 ? (
-                      <EmptyNote
-                        text={coreLoading ? '天气预报加载中…' : '暂无天气预报数据（电站缺少经纬度或接口未返回）'}
-                      />
-                    ) : (
-                      <XStack flexWrap="wrap" gap={10}>
-                        {forecast.slice(0, 5).map((day, index) => (
-                          <YStack
-                            key={day.date}
-                            flex={1}
-                            minW={96}
-                            rounded={10}
-                            borderWidth={1}
-                            borderColor="$borderColor"
-                            p={10}
-                            gap={4}
-                            items="center"
-                          >
-                            <Text fontSize={12} fontWeight="600" color="$color">
-                              {forecastLabel(day, index)}
-                            </Text>
-                            <Text fontSize={12} color="$gray11" numberOfLines={1}>
-                              {weatherText(day.weather) || '—'}
-                            </Text>
-                            <Text fontSize={10} color="$gray10">
-                              {day.low}°C ~ {day.high}°C
-                            </Text>
-                          </YStack>
-                        ))}
-                      </XStack>
-                    )}
-                  </YStack>
-
-                  <YStack
-                    rounded={14}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$backgroundStrong"
-                    p={18}
-                    gap={12}
-                  >
-                    <SectionTitle title="清洗记录" extra={`共 ${cleanTotal} 条`} />
-                    {cleanError ? (
-                      <ErrorNote message={`清洗记录加载失败：${cleanError}`} />
-                    ) : cleanLogs.length === 0 ? (
-                      <EmptyNote text={coreLoading ? '清洗记录加载中…' : '暂无清洗记录'} />
-                    ) : (
-                      <DataTable columns={cleanColumns} rows={cleanLogs} />
-                    )}
-                    <Text fontSize={10} color="$gray9">
-                      清洗时间编辑、同步逆变器历史数据等写操作暂未迁移。
-                    </Text>
-                  </YStack>
-                </>
-              ) : null}
-
-              {tab === 'generation' ? (
-                <YStack
-                  rounded={14}
-                  borderWidth={1}
-                  borderColor="$borderColor"
-                  bg="$backgroundStrong"
-                  p={18}
-                  gap={14}
-                >
-                  <XStack justify="space-between" items="center" gap={10} flexWrap="wrap">
-                    <SectionTitle title="发电历史" />
-                    <XStack gap={8} flexWrap="wrap" items="flex-end">
-                      <Segmented
-                        options={HISTORY_OPTIONS}
-                        value={historyPeriod}
-                        onChange={setHistoryPeriod}
-                      />
-                      <YStack width={120}>
-                        <AppInput
-                          value={historyMonthInput}
-                          onChangeText={setHistoryMonthInput}
-                          placeholder={historyPeriod === 'month' ? 'YYYY-MM' : 'YYYY'}
-                        />
-                      </YStack>
-                      <AppButton size="sm" onPress={applyHistory}>
-                        查询
-                      </AppButton>
-                    </XStack>
                   </XStack>
-
-                  {historyError ? <ErrorNote message={historyError} /> : null}
-
-                  {historyPoints.length > 0 ? (
-                    <XStack flexWrap="wrap" gap={10}>
-                      {generationStats.map((stat) => (
-                        <StatCard
-                          key={stat.label}
-                          label={stat.label}
-                          unit={stat.unit}
-                          value={stat.value}
-                        />
-                      ))}
-                    </XStack>
-                  ) : null}
-
-                  {historyLoading ? (
-                    <Text fontSize={12} color="$gray10">
-                      发电数据加载中…
-                    </Text>
-                  ) : historyChartRows.length === 0 ? (
-                    <EmptyNote text={historyError ? '发电数据加载失败' : '该周期暂无发电数据'} />
-                  ) : (
-                    <SimpleAreaChart
-                      height={280}
-                      series={[
-                        {
-                          name: '发电量 (kWh)',
-                          color: brandColor,
-                          data: historyChartRows.map((row) => row.powerGeneration),
-                        },
-                      ]}
-                      categories={historyChartRows.map((row) => row.label)}
-                    />
-                  )}
-                  <Text fontSize={10} color="$gray9">
-                    减排折算按发电量 × 0.4（标准煤）与 × 0.475（二氧化碳）估算，与源站一致。
+                }
+              >
+                {historyError ? (
+                  <Text fontSize={12} lineHeight={18} color="$red10">
+                    {historyError}
                   </Text>
-                </YStack>
-              ) : null}
+                ) : null}
 
-              {tab === 'energy' ? (
-                <>
-                  <YStack
-                    rounded={14}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$backgroundStrong"
-                    p={18}
-                    gap={14}
-                  >
-                    <SectionTitle title="能量流动图" extra={`实时功率比 ${powerPercent}%`} />
-                    {energyError ? (
-                      <ErrorNote message={`能量流加载失败：${energyError}`} />
-                    ) : coreLoading ? (
-                      <Text fontSize={12} color="$gray10">
-                        能量流加载中…
-                      </Text>
-                    ) : energy ? (
-                      <XStack flexWrap="wrap" gap={16} justify="space-around" width="100%">
-                        <FlowNode
-                          color="#1677ff"
-                          label="光伏板组件"
-                          primary={`直流 ${amount(energy.p)} kW`}
-                          secondary={`装机 ${amount(energy.installCapacity)} kWp`}
-                        />
-                        <FlowNode
-                          color="#52c41a"
-                          label="逆变器"
-                          primary={`交流 ${amount(energy.pdc)} kW`}
-                          secondary="直流转交流"
-                        />
-                        <FlowNode
-                          color="#69b1ff"
-                          label="电网"
-                          primary="并网送电"
-                          secondary="暂无计量数据"
-                        />
-                        <FlowNode
-                          color="#ff7875"
-                          label="用电"
-                          primary="站内负载"
-                          secondary="暂无计量数据"
-                        />
-                      </XStack>
-                    ) : (
-                      <EmptyNote text="该电站暂无能量流数据" />
-                    )}
+                <XStack width="100%" flexWrap="wrap" gap={12}>
+                  {historyStats.map((stat) => (
+                    <MetricSlot key={stat.label} minW={140}>
+                      <Statistic title={stat.label} value={stat.value} suffix={stat.unit} />
+                    </MetricSlot>
+                  ))}
+                </XStack>
+
+                {historyLoading ? (
+                  <XStack width="100%" items="center" justify="center" py={60}>
+                    <Spinner size="large" color="$color" />
+                  </XStack>
+                ) : historyChart.values.length === 0 ? (
+                  <EmptyState text="暂无数据" compact />
+                ) : (
+                  <SimpleBarChart
+                    data={historyChart.values}
+                    categories={historyChart.categories}
+                    height={260}
+                    color={brandColor}
+                  />
+                )}
+              </ChartCard>
+
+              {/* 发电功率 */}
+              <ChartCard
+                title="发电功率"
+                extra={
+                  <YStack width={130}>
+                    <DateField
+                      mode="date"
+                      size="sm"
+                      value={powerDate}
+                      onChange={(next) => {
+                        // 参考页 allow-clear=false：清空时保留上一次的日期
+                        if (next) setPowerDate(next)
+                      }}
+                      placeholder="请选择日期"
+                    />
                   </YStack>
-
-                  <YStack
-                    rounded={14}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$backgroundStrong"
-                    p={18}
-                    gap={14}
+                }
+              >
+                <XStack width="100%" items="center" gap={12} flexWrap="wrap">
+                  <Tabs
+                    value={powerTab}
+                    onValueChange={(next) =>
+                      setPowerTab(next === 'inverter' ? 'inverter' : 'station')
+                    }
                   >
-                    <XStack justify="space-between" items="center" gap={10} flexWrap="wrap">
-                      <SectionTitle title="发电功率" />
-                      <XStack gap={8} items="flex-end">
-                        <YStack width={140}>
-                          <AppInput
-                            value={powerDate}
-                            onChangeText={setPowerDate}
-                            placeholder="YYYY-MM-DD"
-                          />
-                        </YStack>
-                        <AppButton size="sm" onPress={applyPower}>
-                          查询
-                        </AppButton>
-                      </XStack>
-                    </XStack>
+                    <Tabs.List bg="transparent" borderWidth={0} rounded={0} p={0} gap={4}>
+                      {POWER_TABS.map((tab) => {
+                        const active = powerTab === tab.value
+                        return (
+                          <Tabs.Trigger
+                            key={tab.value}
+                            value={tab.value}
+                            px={10}
+                            py={5}
+                            borderBottomWidth={2}
+                            borderColor={(active ? brandColor : 'transparent') as never}
+                            bg="transparent"
+                            hoverStyle={{ bg: '$backgroundHover' }}
+                          >
+                            <Text
+                              fontSize={14}
+                              lineHeight={20}
+                              fontWeight={active ? '600' : '500'}
+                              color={(active ? '$color' : '$gray9') as never}
+                            >
+                              {tab.label}
+                            </Text>
+                          </Tabs.Trigger>
+                        )
+                      })}
+                    </Tabs.List>
+                  </Tabs>
+                  {powerLoading ? <Spinner size="small" color="$gray9" /> : null}
+                </XStack>
 
-                    {powerError ? <ErrorNote message={powerError} /> : null}
+                {powerError ? (
+                  <Text fontSize={12} lineHeight={18} color="$red10">
+                    {powerError}
+                  </Text>
+                ) : null}
 
-                    {powerLoading ? (
-                      <Text fontSize={12} color="$gray10">
-                        功率曲线加载中…
-                      </Text>
-                    ) : powerChart.categories.length === 0 ? (
-                      <EmptyNote text={powerError ? '功率曲线加载失败' : '该日期暂无功率数据'} />
-                    ) : (
-                      <SimpleAreaChart
-                        height={280}
-                        series={powerSeries}
-                        categories={powerChart.categories}
-                      />
-                    )}
-                    <Text fontSize={10} color="$gray9">
-                      曲线为 15 分钟粒度采样（图上按小时抽稀展示），单位 kW。
-                    </Text>
-                  </YStack>
-                </>
-              ) : null}
+                {powerLoading ? (
+                  <XStack width="100%" items="center" justify="center" py={70}>
+                    <Spinner size="large" color="$color" />
+                  </XStack>
+                ) : powerChart.empty ? (
+                  <EmptyState text="暂无数据" compact />
+                ) : (
+                  <SimpleAreaChart
+                    height={300}
+                    series={powerChart.series}
+                    categories={powerChart.categories}
+                  />
+                )}
+              </ChartCard>
             </>
           )}
         </YStack>
       </XStack>
-    </YStack>
+
+      {/* 情况说明 */}
+      <AppModal
+        open={exceptionOpen}
+        onClose={() => {
+          if (!exceptionSaving) setExceptionOpen(false)
+        }}
+        title="情况说明"
+        width={820}
+        footer={
+          <XStack gap={8} justify="flex-end">
+            <AppButton
+              variant="default"
+              size="sm"
+              disabled={exceptionSaving}
+              onPress={() => setExceptionOpen(false)}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              variant="primary"
+              size="sm"
+              loading={exceptionSaving}
+              onPress={() => void saveException()}
+            >
+              确定
+            </AppButton>
+          </XStack>
+        }
+      >
+        {exceptionLoading ? (
+          <XStack width="100%" items="center" justify="center" py={40}>
+            <Spinner size="large" color="$color" />
+          </XStack>
+        ) : (
+          <YStack width="100%" borderWidth={1} borderColor="$borderColor" rounded={6} overflow="hidden">
+            <XStack width="100%" items="stretch" bg="$blue2">
+              <YStack width={150} px={12} py={10} items="center" justify="center">
+                <Text fontSize={14} lineHeight={20} fontWeight="600" color="$color">
+                  问题类型
+                </Text>
+              </YStack>
+              <XStack
+                flex={1}
+                minW={0}
+                px={16}
+                py={10}
+                gap={4}
+                items="center"
+                borderLeftWidth={1}
+                borderColor="$borderColor"
+              >
+                <Text fontSize={14} lineHeight={20} fontWeight="500" color="$color">
+                  说明
+                </Text>
+                <AppButton variant="link" size="xs" onPress={clearExceptions}>
+                  一键清除
+                </AppButton>
+              </XStack>
+            </XStack>
+
+            {exceptionTypes.map((type) => (
+              <XStack
+                key={type.code}
+                width="100%"
+                items="stretch"
+                borderTopWidth={1}
+                borderColor="$borderColor"
+              >
+                <YStack width={150} px={12} py={12} items="center" justify="center">
+                  <Text fontSize={14} lineHeight={20} color="$color" numberOfLines={2}>
+                    {type.desc}
+                  </Text>
+                </YStack>
+                <YStack
+                  flex={1}
+                  minW={0}
+                  px={16}
+                  py={12}
+                  borderLeftWidth={1}
+                  borderColor="$borderColor"
+                >
+                  <AppTextArea
+                    value={exceptionRemarks[type.code] ?? ''}
+                    onChangeText={(text) =>
+                      setExceptionRemarks((previous) => ({ ...previous, [type.code]: text }))
+                    }
+                    placeholder="请输入"
+                    numberOfLines={3}
+                    minH={70}
+                  />
+                </YStack>
+              </XStack>
+            ))}
+          </YStack>
+        )}
+      </AppModal>
+
+      {/* 清洗时间配置 */}
+      <AppModal
+        open={cleanOpen}
+        onClose={() => setCleanOpen(false)}
+        title="清洗时间配置"
+        width={480}
+        footer={
+          <XStack gap={8} justify="flex-end">
+            <AppButton variant="default" size="sm" onPress={() => setCleanOpen(false)}>
+              取消
+            </AppButton>
+            <AppButton variant="primary" size="sm" onPress={() => void saveClean()}>
+              确定
+            </AppButton>
+          </XStack>
+        }
+      >
+        <XStack width="100%" items="center" gap={12}>
+          <Text width={80} fontSize={14} lineHeight={20} color="$color">
+            开始时间
+          </Text>
+          <YStack flex={1} minW={0}>
+            <DateField
+              mode="datetime"
+              value={cleanValues.startTime}
+              onChange={(next) =>
+                setCleanValues((previous) => ({ ...previous, startTime: next }))
+              }
+              placeholder="请选择时间"
+            />
+          </YStack>
+        </XStack>
+        <XStack width="100%" items="center" gap={12}>
+          <Text width={80} fontSize={14} lineHeight={20} color="$color">
+            完成时间
+          </Text>
+          <YStack flex={1} minW={0}>
+            <DateField
+              mode="datetime"
+              value={cleanValues.endTime}
+              onChange={(next) =>
+                setCleanValues((previous) => ({ ...previous, endTime: next }))
+              }
+              placeholder="请选择时间"
+            />
+          </YStack>
+        </XStack>
+      </AppModal>
+
+      {/* 同步逆变器历史数据 */}
+      <AppModal
+        open={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        title="同步逆变器历史数据"
+        width={480}
+        footer={
+          <XStack gap={8} justify="flex-end">
+            <AppButton variant="default" size="sm" onPress={() => setSyncOpen(false)}>
+              取消
+            </AppButton>
+            <AppButton variant="primary" size="sm" onPress={() => void saveSyncHistory()}>
+              确定
+            </AppButton>
+          </XStack>
+        }
+      >
+        <XStack width="100%" items="center" gap={12}>
+          <Text width={80} fontSize={14} lineHeight={20} color="$color">
+            开始时间
+          </Text>
+          <YStack flex={1} minW={0}>
+            <DateField
+              mode="datetime"
+              value={syncValues.startDate}
+              onChange={(next) =>
+                setSyncValues((previous) => ({ ...previous, startDate: next }))
+              }
+              placeholder="请选择时间"
+            />
+          </YStack>
+        </XStack>
+        <XStack width="100%" items="center" gap={12}>
+          <Text width={80} fontSize={14} lineHeight={20} color="$color">
+            完成时间
+          </Text>
+          <YStack flex={1} minW={0}>
+            <DateField
+              mode="datetime"
+              value={syncValues.endDate}
+              onChange={(next) =>
+                setSyncValues((previous) => ({ ...previous, endDate: next }))
+              }
+              placeholder="请选择时间"
+            />
+          </YStack>
+        </XStack>
+      </AppModal>
+
+      {/* 同步设备名称与SN号（参考页 Modal.confirm） */}
+      <ConfirmModal
+        open={syncSnOpen}
+        title="提示"
+        message={`确定同步【${stationName}】的设备名称与SN号吗？`}
+        confirmText="确定"
+        cancelText="取消"
+        onConfirm={() => void confirmSyncSn()}
+        onCancel={() => setSyncSnOpen(false)}
+      />
+
+      {/* 删除电站（参考页 Modal.confirm，danger） */}
+      <ConfirmModal
+        open={deleteOpen}
+        title="提示"
+        message={`确定删除电站「${stationName}」吗？删除后不可恢复。`}
+        confirmText="删除"
+        cancelText="取消"
+        danger
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteOpen(false)}
+      />
+    </PageShell>
   )
 }

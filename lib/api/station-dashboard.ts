@@ -319,6 +319,144 @@ type RawCleanPage = {
   totalCount?: null | number
 }
 
+/* -------------------------------------------------------------------------- */
+/* 看板写操作（对齐 Vue 源站 oam/powerstation/station-dashboard）                  */
+/* -------------------------------------------------------------------------- */
+
+/** 更新清洗时间（源站「清洗时间配置」弹窗：POST cleanHistory/update） */
+export function updateDashboardCleanLog(data: {
+  endTime: string
+  id?: string
+  siteUuid: string
+  startTime: string
+}) {
+  return requestBody<unknown>(`${STATION_BASE}/cleanHistory/update`, {
+    method: 'POST',
+    body: data,
+  })
+}
+
+/** 同步逆变器历史数据（源站 device_management/syncHistoryData） */
+export function syncDashboardStationHistory(data: {
+  endDate: string
+  siteUuids: string[]
+  startDate: string
+}) {
+  return requestBody<unknown>(`${STATION_BASE}/device_management/syncHistoryData`, {
+    method: 'POST',
+    body: data,
+  })
+}
+
+/** 单台逆变器的功率曲线（接口按电站一次返回全部逆变器） */
+export type DashboardInverterPowerSeries = {
+  inverterName: string
+  points: DashboardPowerPoint[]
+}
+
+type RawInverterSeries = {
+  inverterName?: null | string
+  plist?: RawPowerPoint[] | null
+}
+
+/**
+ * 逆变器功率曲线。不传 SN 时一次返回该电站下全部逆变器：
+ * `[{ inverterName, plist: [{ time, actualPower, theoreticalPower }] }]`
+ */
+export async function getDashboardInverterPowerCurve(input: {
+  time: string
+  uuid: string
+}): Promise<DashboardInverterPowerSeries[]> {
+  const list = await request<RawInverterSeries[] | null>(
+    `${DIAGNOSTIC_BASE}/InverterAnalysis/data_GeneratedPowerOfInverter`,
+    {
+      params: {
+        powerStationUuid: input.uuid,
+        time: input.time.slice(0, 10),
+      },
+    }
+  )
+  return (list ?? []).map((item) => ({
+    inverterName: text(item.inverterName, '逆变器'),
+    points: (item.plist ?? [])
+      .map((point) => ({
+        actualPower: toNumber(point.actualPower),
+        theoreticalPower: toNumber(point.theoreticalPower),
+        time: text(point.time),
+      }))
+      .sort((a, b) => a.time.localeCompare(b.time)),
+  }))
+}
+
+/* ---------------------------------------------------------------- 情况说明 */
+
+const EXCEPTION_BASE = '/api/aofei-power-station/siteExceptionFactor'
+
+/** 异常类型字典项（abnormal_type：污染 / 故障 / 纠纷…） */
+export type DashboardAbnormalType = {
+  code: string
+  desc: string
+}
+
+/** 电站「情况说明」行（siteExceptionFactor） */
+export type DashboardExceptionFactor = {
+  exceptionFactor: string
+  exceptionFactorDesc: string
+  id?: string
+  remark: string
+  siteUuid: string
+}
+
+type RawAbnormalType = {
+  code?: null | string
+  desc?: null | string
+}
+
+type RawExceptionFactor = {
+  exceptionFactor?: null | string
+  exceptionFactorDesc?: null | string
+  id?: null | string
+  remark?: null | string
+  siteUuid?: null | string
+}
+
+/** 异常类型字典（GET /system/dict/getKey/abnormal_type） */
+export async function getDashboardAbnormalTypes(): Promise<DashboardAbnormalType[]> {
+  const result = await request<null | { valueList?: RawAbnormalType[] | null }>(
+    '/api/aofei-system/system/dict/getKey/abnormal_type'
+  )
+  return (result?.valueList ?? [])
+    .map((item) => ({ code: text(item.code), desc: text(item.desc) }))
+    .filter((item) => item.code !== '')
+}
+
+/** 电站「情况说明」列表（路径参数 siteUuid） */
+export async function getDashboardExceptionFactors(siteUuid: string) {
+  const list = await request<RawExceptionFactor[] | null>(
+    `${EXCEPTION_BASE}/list/${encodeURIComponent(siteUuid)}`
+  )
+  return (list ?? [])
+    .map((item) => ({
+      exceptionFactor: text(item.exceptionFactor),
+      exceptionFactorDesc: text(item.exceptionFactorDesc),
+      id: item.id ?? undefined,
+      remark: text(item.remark),
+      siteUuid: text(item.siteUuid) || siteUuid,
+    }))
+    .filter((item) => item.exceptionFactor !== '')
+}
+
+/** 保存电站「情况说明」（源站只提交有内容的行） */
+export function saveDashboardExceptionFactors(data: {
+  items: DashboardExceptionFactor[]
+  siteUuid: string
+}) {
+  return requestBody<unknown>(`${EXCEPTION_BASE}/save`, {
+    method: 'POST',
+    body: data,
+  })
+}
+
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
 
 type RawForecastDay = {

@@ -1,23 +1,72 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Image } from 'expo-image'
-import { Platform, Pressable, Share, useWindowDimensions } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Image as RNImage, Platform, Share, useWindowDimensions } from 'react-native'
+import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { FunnelChart } from '@/components/FunnelChart'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
-import { AppInput } from '@/components/form/Input'
+import { FunnelChart, type FunnelItem } from '@/components/FunnelChart'
+import { KitAvatar } from '@/components/kit/Avatar'
+import { ChartCard } from '@/components/kit/ChartCard'
+import { DateField } from '@/components/kit/DateField'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { KitProgress } from '@/components/kit/Progress'
+import { MetricCard } from '@/components/kit/Statistic'
+import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { Tag } from '@/components/kit/Tag'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { brandPresets, error, success, warning } from '@/theme/colors'
 import {
   getHomeManagerProgress,
   getHomeProvinceProgress,
   getHomeSiteProgress,
   getHomeStatistics,
+  type HomeAccuracy,
   type HomeManagerRow,
   type HomeProvinceRow,
   type HomeSiteRow,
   type HomeStatisticsRow,
 } from '@/lib/api/platform-homepage'
+
+/**
+ * 国内首页 —— 对照 aofeine-yz `oam/powerstation/platform-homepage/index.vue`：
+ *
+ * ```
+ * PageShell(国内首页)
+ * ├─ 指标卡行           电站数量 · 装机容量 · 全年目标电量 · 当年发电量 · 当月目标电量 · 当月发电量
+ * │                     （MetricCard，发电量卡内带「达成率：进度条 + 百分比」）
+ * ├─ ChartCard 全国省市发电看板
+ * │   ├─ extra          满发小时数/发电量 · 月份 · 年/月 · 导出
+ * │   ├─ 省市卡栅格      3 列 × 9 张/页，左右箭头 + 圆点（>1 页时 5s 自动翻页）
+ * │   └─ 下钻            全国 / 省份 + 期间、返回全国、电站明细 DataTable
+ * └─ ChartCard 运维经理看板
+ *     ├─ extra          月份 · 年/月（与左看板共用同一份状态）
+ *     └─ 经理卡          头像 + 电站数量/装机容量标签 + 目标/达成三行 + 达成率 + FunnelChart
+ * ```
+ *
+ * 数据逻辑沿用原实现：`getHomeStatistics` / `getHomeProvinceProgress` /
+ * `getHomeManagerProgress` / `getHomeSiteProgress`，进入页面即查、每 30 分钟刷新，
+ * 省份下钻按 `accuracy` + `month` + `province` 请求。参考页没有任何
+ * 弹窗/表单/Meta 区块，因此本页也不新增。
+ */
+
+/** 与原站一致：进入页面即查询，之后每 30 分钟刷新一次 */
+const REFRESH_INTERVAL = 30 * 60 * 1000
+/** 参考页 Carousel 每页 9 张省份卡（3 × 3） */
+const BOARD_PAGE_SIZE = 9
+/** 参考页 `autoplay-speed="5000"` */
+const BOARD_AUTOPLAY = 5000
+/** 宽屏：两块看板左右并排（参考页左 58% / 右 flex 1） */
+const PANEL_BREAKPOINT = 1300
+/** 省份卡栅格换列阈值（按容器实测宽度，不用窗口宽度） */
+const BOARD_COLUMN_BREAKPOINTS = { two: 420, three: 640 } as const
+/** 指标卡 / 省份卡栅格间距（参考页 16 / 14） */
+const METRIC_GAP = 16
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+type Accuracy = HomeAccuracy
+type MetricMode = 'energyKwh' | 'serviceHours'
+type Notice = { text: string; tone: 'success' | 'warning' }
 
 const IMAGES = {
   capacity: require('@/assets/images/platform-homepage/install.png'),
@@ -27,12 +76,6 @@ const IMAGES = {
   year: require('@/assets/images/platform-homepage/year.png'),
   yearGoal: require('@/assets/images/platform-homepage/year-goal.png'),
 }
-
-/** 与原站一致：进入页面即查询，之后每 30 分钟刷新一次 */
-const REFRESH_INTERVAL = 30 * 60 * 1000
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
-
-type Accuracy = 'MONTH' | 'YEAR'
 
 function currentMonth() {
   const now = new Date()
@@ -63,16 +106,55 @@ function progressPercent(raw: unknown) {
   return Math.max(0, Math.min(100, Math.round(Number(raw || 0) * 10_000) / 100))
 }
 
-function provinceTarget(row: HomeProvinceRow | HomeSiteRow, mode: 'serviceHours' | 'energyKwh') {
+/** 满发小时数 / 发电量两种口径：文案与参考页 `modeLabel()` 一致 */
+function modeLabel(mode: MetricMode) {
+  return mode === 'serviceHours' ? '满发' : '电量'
+}
+
+function modeUnit(mode: MetricMode) {
+  return mode === 'serviceHours' ? 'h' : 'MWh'
+}
+
+function provinceTarget(row: HomeProvinceRow | HomeSiteRow, mode: MetricMode) {
   return mode === 'serviceHours'
     ? Number(row.energyKwhAsOfTodayServiceHours || 0).toFixed(2)
     : (Number(row.energyKwhAsOfToday || 0) / 1000).toFixed(2)
 }
 
-function provinceCurrent(row: HomeProvinceRow | HomeSiteRow, mode: 'serviceHours' | 'energyKwh') {
+function provinceCurrent(row: HomeProvinceRow | HomeSiteRow, mode: MetricMode) {
   return mode === 'serviceHours'
     ? Number(row.energyKwhCurrentAsOfTodayServiceHours || 0).toFixed(2)
     : (Number(row.energyKwhCurrentAsOfToday || 0) / 1000).toFixed(2)
+}
+
+/**
+ * 漏斗五级配色：参考页是固定的「优→差」绿→红色阶（#60D8AA … #FD716D），
+ * 这里换成本项目的主题色阶（success → teal → warning → error），色相保持一致。
+ */
+const FUNNEL_COLORS = {
+  可: warning[600],
+  优: success[500],
+  差: error[500],
+  良: brandPresets.teal,
+  中: warning[500],
+} as const
+
+/** 参考页 `funnelItems()`：优/良/中/可/差 五级漏斗，占比按 normalTotal 归一 */
+function funnelItems(manager: HomeManagerRow): FunnelItem[] {
+  const total = Number(manager.normalTotal || 1)
+  const item = (name: string, value: unknown, color: string): FunnelItem => ({
+    color,
+    name,
+    proportion: Math.round((Number(value || 0) / total) * 1000) / 10,
+    value: Number(value || 0),
+  })
+  return [
+    item('优', manager.niceTotal, FUNNEL_COLORS.优),
+    item('良', manager.goodTotal, FUNNEL_COLORS.良),
+    item('中', manager.generalTotal, FUNNEL_COLORS.中),
+    item('可', manager.differenceTotal, FUNNEL_COLORS.可),
+    item('差', manager.noPowerGenerationTotal, FUNNEL_COLORS.差),
+  ]
 }
 
 function errorMessage(error: unknown) {
@@ -83,93 +165,323 @@ function errorMessage(error: unknown) {
   return '登录状态已失效，请重新登录后查看国内首页'
 }
 
-function ProgressBar({ percent, color }: { percent: number; color: string }) {
-  return (
-    <YStack height={6} rounded={999} bg="$gray3" overflow="hidden" width="100%">
-      <YStack height={6} rounded={999} bg={color as any} width={`${percent}%`} />
-    </YStack>
-  )
+/**
+ * 参考页的 6 张插画。`expo-image` 只能用 `style` 定尺寸（页面禁止内联 style），
+ * 这里走 Tamagui `Image` 的 `width` / `height` / `objectFit` props。
+ */
+function Artwork({ label, size, source }: { label: string; size: number; source: number }) {
+  const uri = RNImage.resolveAssetSource(source as never)?.uri
+  return <Image alt={label} src={uri} width={size} height={size} objectFit="contain" />
 }
 
-function Segmented({
+/** Ant Design `Segmented` 等价物：Tamagui `Button` 拼装的浅灰轨道 + 白色选中块 */
+function Segmented<T extends string>({
   options,
   value,
   onChange,
 }: {
-  options: Array<{ label: string; value: string }>
-  value: string
-  onChange: (value: string) => void
+  options: ReadonlyArray<{ label: string; value: T }>
+  value: T
+  onChange: (value: T) => void
 }) {
   return (
-    <XStack rounded={7} bg="$gray3" p={2} gap={2}>
+    <XStack rounded={7} bg="$gray3" p={2} gap={2} items="center" shrink={0}>
       {options.map((option) => {
         const active = option.value === value
         return (
-          <Pressable key={option.value} onPress={() => onChange(option.value)}>
-            <YStack px={10} py={5} rounded={6} bg={active ? '$backgroundStrong' : 'transparent'}>
-              <Text fontSize={12} color={active ? '$color' : '$gray10'}>
-                {option.label}
-              </Text>
-            </YStack>
-          </Pressable>
+          <TButton
+            key={option.value}
+            unstyled
+            px={9}
+            py={3}
+            rounded={6}
+            cursor="pointer"
+            bg={active ? '$backgroundStrong' : 'transparent'}
+            hoverStyle={{ bg: active ? '$backgroundStrong' : '$backgroundHover' }}
+            pressStyle={{ opacity: 0.75 }}
+            onPress={() => onChange(option.value)}
+            aria-label={option.label}
+          >
+            <Text
+              fontSize={12}
+              lineHeight={16}
+              fontWeight={active ? '600' : '400'}
+              color={active ? '$color' : '$gray10'}
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+          </TButton>
         )
       })}
     </XStack>
   )
 }
 
-function MetricCard({
-  image,
+/** 指标格：容器按实测宽度等分成固定列宽，保证 6 张卡等宽且不换行错位 */
+function MetricCell({
+  children,
+  width,
+}: {
+  children: ReactNode
+  width: number | '100%'
+}) {
+  return (
+    <YStack width={width}>
+      {children}
+    </YStack>
+  )
+}
+
+/** 参考页 `.province-row` / `.manager-row`：左标签右数值（数值带小三号单位） */
+function InfoRow({
+  color,
   label,
   unit,
   value,
 }: {
-  image: number
+  color?: string
   label: string
-  unit: string
+  unit?: string
   value: string
 }) {
   return (
-    <XStack
-      flex={1}
-      minW={200}
+    <XStack justify="space-between" items="baseline" gap={8}>
+      <Text fontSize={13} lineHeight={20} color="$gray10" shrink={0}>
+        {label}
+      </Text>
+      <XStack items="baseline" gap={2} shrink={1} minW={0}>
+        <Text
+          fontSize={13}
+          lineHeight={20}
+          fontWeight="500"
+          color={(color ?? '$color') as never}
+          numberOfLines={1}
+        >
+          {value}
+        </Text>
+        {unit ? (
+          <Text fontSize={11} lineHeight={16} color="$gray10">
+            {unit}
+          </Text>
+        ) : null}
+      </XStack>
+    </XStack>
+  )
+}
+
+function BoardArrow({
+  direction,
+  label,
+  onPress,
+}: {
+  direction: 'left' | 'right'
+  label: string
+  onPress: () => void
+}) {
+  return (
+    <TButton
+      unstyled
+      width={26}
+      height={26}
+      rounded={999}
       items="center"
-      justify="space-between"
+      justify="center"
+      cursor="pointer"
       bg="$backgroundStrong"
       borderWidth={1}
       borderColor="$borderColor"
-      rounded={12}
-      px={18}
-      py={14}
-      gap={8}
+      hoverStyle={{ bg: '$backgroundHover' }}
+      pressStyle={{ opacity: 0.7 }}
+      onPress={onPress}
+      aria-label={label}
+      shrink={0}
     >
-      <YStack gap={6} minW={0}>
-        <Text fontSize={15} color="$gray10" numberOfLines={1}>
-          {label}
+      <Text fontSize={14} lineHeight={16} color="$gray11">
+        {direction === 'left' ? '‹' : '›'}
+      </Text>
+    </TButton>
+  )
+}
+
+function BoardDots({
+  count,
+  index,
+  onSelect,
+}: {
+  count: number
+  index: number
+  onSelect: (page: number) => void
+}) {
+  const { brandColor } = useTemplateConfig()
+  return (
+    <XStack gap={6} items="center" justify="center" width="100%">
+      {Array.from({ length: count }, (_, page) => (
+        <TButton
+          key={page}
+          unstyled
+          width={8}
+          height={8}
+          rounded={999}
+          cursor="pointer"
+          bg={(page === index ? brandColor : '$gray6') as never}
+          onPress={() => onSelect(page)}
+          aria-label={`第 ${page + 1} 页`}
+        />
+      ))}
+    </XStack>
+  )
+}
+
+/** 全国省市看板的一张省份卡（参考页 `.province-card`） */
+function ProvinceCard({
+  accuracy,
+  mode,
+  onPress,
+  row,
+  width,
+}: {
+  accuracy: Accuracy
+  mode: MetricMode
+  onPress: () => void
+  row: HomeProvinceRow
+  width: number | '100%'
+}) {
+  const { brandColor } = useTemplateConfig()
+  const reached = Number(row.progressAsOfToday) >= 1
+  const percent = progressPercent(row.progressAsOfToday)
+  const label = modeLabel(mode)
+  const unit = modeUnit(mode)
+
+  return (
+    <CardBox
+      width={width}
+      p={12}
+      gap={4}
+      borderLeftWidth={4}
+      borderLeftColor={brandColor as never}
+      cursor="pointer"
+      onPress={onPress}
+      hoverStyle={{ borderColor: brandColor as never }}
+      pressStyle={{ opacity: 0.9 }}
+    >
+      <XStack justify="space-between" items="center" gap={6}>
+        <Text
+          fontSize={17}
+          lineHeight={24}
+          fontWeight="600"
+          color="$color"
+          numberOfLines={1}
+          flex={1}
+        >
+          {row.province || '-'}
         </Text>
-        <XStack items="baseline" gap={4}>
-          <Text fontSize={24} fontWeight="600" color="$color" numberOfLines={1}>
-            {value}
+        <Tag size="sm" variant="processing">{`${row.stationNum ?? 0}个`}</Tag>
+      </XStack>
+
+      <InfoRow label="装机容量：" value={capacityText(row.installcapacity)} />
+      <InfoRow
+        label={`${accuracy === 'YEAR' ? '全年' : '当月'}目标${label}：`}
+        unit={unit}
+        value={provinceTarget(row, mode)}
+      />
+      <InfoRow label={`当前达成${label}：`} unit={unit} value={provinceCurrent(row, mode)} />
+      <InfoRow
+        color={reached ? '$green10' : '$red10'}
+        label="当前达成率："
+        value={`${percent}%`}
+      />
+
+      <YStack mt={2}>
+        <KitProgress value={percent} size={6} />
+      </YStack>
+    </CardBox>
+  )
+}
+
+/** 运维经理看板的一张经理卡（参考页 `.manager-card` + 右侧漏斗） */
+function ManagerCard({
+  accuracy,
+  manager,
+  stacked,
+}: {
+  accuracy: Accuracy
+  manager: HomeManagerRow
+  /** 窄屏：漏斗换行到信息下方 */
+  stacked: boolean
+}) {
+  const { brandColor } = useTemplateConfig()
+  const reached = Number(manager.progressAsOfToday) >= 1
+  const percent = progressPercent(manager.progressAsOfToday)
+
+  return (
+    <CardBox
+      p={12}
+      gap={8}
+      borderColor={brandColor as never}
+      flexDirection={stacked ? 'column' : 'row'}
+      items={stacked ? 'stretch' : 'center'}
+      flexWrap="wrap"
+    >
+      <YStack flex={1} minW={stacked ? 0 : 220} gap={2}>
+        <XStack items="center" gap={10} mb={2}>
+          <KitAvatar name={manager.fullName} size={56} />
+          <YStack gap={3} flex={1} minW={0}>
+            <Text fontSize={17} lineHeight={24} fontWeight="600" color="$color" numberOfLines={1}>
+              {manager.fullName || '-'}
+            </Text>
+            <XStack gap={6} flexWrap="wrap">
+              <Tag size="sm" variant="processing">{`电站数量：${manager.stationNum ?? 0}个`}</Tag>
+              <Tag size="sm" variant="success">
+                {`装机容量：${(Number(manager.installcapacity || 0) / 1000).toFixed(2)} MWp`}
+              </Tag>
+            </XStack>
+          </YStack>
+        </XStack>
+
+        <InfoRow
+          label={`${accuracy === 'YEAR' ? '全年' : '当月'}目标电量：`}
+          value={energyText(manager.energyKwh)}
+        />
+        <InfoRow label="当前目标电量：" value={energyText(manager.energyKwhAsOfToday)} />
+        <InfoRow label="当前达成：" value={energyText(manager.energyKwhCurrentAsOfToday)} />
+
+        <XStack items="center" gap={6} mt={2}>
+          <Text fontSize={12} lineHeight={18} color="$gray10" shrink={0}>
+            当前达成率：
           </Text>
-          <Text fontSize={15} color="$gray10">
-            {unit}
+          <YStack flex={1} minW={40}>
+            <KitProgress value={percent} size={6} />
+          </YStack>
+          <Text
+            fontSize={18}
+            fontWeight="700"
+            color={(reached ? '$green10' : '$red10') as never}
+            shrink={0}
+          >
+            {percent}%
           </Text>
         </XStack>
       </YStack>
-      <Image source={image} style={{ width: 72, height: 72 }} contentFit="contain" />
-    </XStack>
+
+      <YStack width={220} height={160} shrink={0} items="center" justify="center">
+        <FunnelChart items={funnelItems(manager)} />
+      </YStack>
+    </CardBox>
   )
 }
 
 export default function OamHomePage() {
   const { width } = useWindowDimensions()
-  const wide = width >= 1024
+  const wide = width >= PANEL_BREAKPOINT
   const [accuracy, setAccuracy] = useState<Accuracy>('MONTH')
-  const [metricMode, setMetricMode] = useState<'energyKwh' | 'serviceHours'>('serviceHours')
+  const [metricMode, setMetricMode] = useState<MetricMode>('serviceHours')
   const [month, setMonth] = useState(currentMonth)
-  const [monthInput, setMonthInput] = useState(currentMonth)
   const [selectedProvince, setSelectedProvince] = useState<null | string>(null)
   const [page, setPage] = useState(0)
+  const [boardWidth, setBoardWidth] = useState(0)
+  const [metricsWidth, setMetricsWidth] = useState(0)
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   const [statistics, setStatistics] = useState<HomeStatisticsRow | null>(null)
   const [provinceRows, setProvinceRows] = useState<HomeProvinceRow[]>([])
@@ -285,15 +597,6 @@ export default function OamHomePage() {
     return () => clearInterval(timer)
   }, [loadBoards, loadStatistics])
 
-  // 月份输入：格式合法后防抖生效，避免每次击键都打后端
-  useEffect(() => {
-    if (!MONTH_PATTERN.test(monthInput) || monthInput === month) return
-    // 与原站一致：不允许查询未来月份
-    if (monthInput > currentMonth()) return
-    const timer = setTimeout(() => setMonth(monthInput), 500)
-    return () => clearTimeout(timer)
-  }, [month, monthInput])
-
   // 切换省份 / 月份 / 年视图时重新取下钻明细
   useEffect(() => {
     if (!selectedProvince) {
@@ -304,25 +607,75 @@ export default function OamHomePage() {
     void loadSites(selectedProvince)
   }, [clearError, loadSites, selectedProvince])
 
-  const provincePages = useMemo(() => {
-    const pages: HomeProvinceRow[][] = []
-    for (let index = 0; index < provinceRows.length; index += 9) {
-      pages.push(provinceRows.slice(index, index + 9))
-    }
-    return pages
-  }, [provinceRows])
-  const currentPage = Math.min(page, Math.max(0, provincePages.length - 1))
-  const pageRows = provincePages[currentPage] ?? []
-
+  // 期间变化后回到第一页，避免停留在越界的页码上
   useEffect(() => {
     setPage(0)
   }, [accuracy, month])
 
-  const periodText = accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
-  const modeLabel = metricMode === 'serviceHours' ? '满发' : '电量'
-  const unit = metricMode === 'serviceHours' ? 'h' : 'MWh'
-  const monthInvalid = monthInput !== '' && !MONTH_PATTERN.test(monthInput)
-  const monthInFuture = MONTH_PATTERN.test(monthInput) && monthInput > currentMonth()
+  const provincePages = useMemo(() => {
+    const pages: HomeProvinceRow[][] = []
+    for (let index = 0; index < provinceRows.length; index += BOARD_PAGE_SIZE) {
+      pages.push(provinceRows.slice(index, index + BOARD_PAGE_SIZE))
+    }
+    return pages
+  }, [provinceRows])
+
+  const currentPage = Math.min(page, Math.max(0, provincePages.length - 1))
+  const pageRows = provincePages[currentPage] ?? []
+
+  // 参考页 Carousel 自动翻页：多于一页且未下钻时每 5s 播下一张
+  useEffect(() => {
+    if (provincePages.length <= 1 || selectedProvince) return
+    const timer = setInterval(() => {
+      setPage((prev) => (prev + 1) % provincePages.length)
+    }, BOARD_AUTOPLAY)
+    return () => clearInterval(timer)
+  }, [provincePages.length, selectedProvince])
+
+  // 提示文案对齐原站 message：3s 后自动收起，不长期占位
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  /** 省市卡栅格：按容器实测宽度决定 1 / 2 / 3 列，最后一行也不会被拉宽 */
+  const boardColumnCount =
+    boardWidth >= BOARD_COLUMN_BREAKPOINTS.three
+      ? 3
+      : boardWidth >= BOARD_COLUMN_BREAKPOINTS.two
+        ? 2
+        : 1
+  const boardGap = 14
+  const provinceCardWidth: number | '100%' =
+    boardWidth > 0
+      ? Math.max(0, (boardWidth - boardGap * (boardColumnCount - 1)) / boardColumnCount)
+      : '100%'
+
+  const periodText =
+    accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
+
+  /** 指标卡行：按容器实测宽度决定列数（宽屏 6 列一排放满，与参考页一行四个以上一致） */
+  const metricColumnCount =
+    metricsWidth >= 1180 ? 6 : metricsWidth >= 760 ? 3 : metricsWidth >= 440 ? 2 : 1
+  const metricCardWidth: number | '100%' =
+    metricsWidth > 0
+      ? Math.max(
+          0,
+          (metricsWidth - METRIC_GAP * (metricColumnCount - 1)) / metricColumnCount
+        )
+      : '100%'
+
+  const handleMonthChange = (next: string) => {
+    if (!MONTH_PATTERN.test(next)) return
+    // 与原站一致：不允许查询未来月份
+    if (next > currentMonth()) {
+      setNotice({ text: '不能查询未来月份，请选择当前月或更早的月份', tone: 'warning' })
+      return
+    }
+    setNotice(null)
+    setMonth(next)
+  }
 
   const tableSiteRows = useMemo(
     () =>
@@ -334,88 +687,91 @@ export default function OamHomePage() {
     [siteRows]
   )
 
-  const siteColumns: DataTableColumn<(typeof tableSiteRows)[number]>[] = [
-    {
-      key: 'siteName',
-      title: '电站名称',
-      width: 220,
-      render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={2}>
-          {row.siteName}
-        </Text>
-      ),
-    },
-    {
-      key: 'installcapacity',
-      title: '装机容量(kWp)',
-      width: 130,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {Number(row.installcapacity || 0).toFixed(2)}
-        </Text>
-      ),
-    },
-    {
-      key: 'target',
-      title: `${accuracy === 'YEAR' ? '全年' : '当月'}目标${modeLabel}(${unit})`,
-      width: 140,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {provinceTarget(row, metricMode)}
-        </Text>
-      ),
-    },
-    {
-      key: 'current',
-      title: `当前达成${modeLabel}(${unit})`,
-      width: 140,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {provinceCurrent(row, metricMode)}
-        </Text>
-      ),
-    },
-    {
-      key: 'progress',
-      title: '当前达成率',
-      width: 110,
-      render: (row) => (
-        <Text
-          fontSize={12}
-          color={(Number(row.progressAsOfToday) >= 1 ? '$green10' : '$red10') as any}
-        >
-          {progressPercent(row.progressAsOfToday)}%
-        </Text>
-      ),
-    },
-  ]
+  /** 下钻表格列：字段、列名、宽度与参考页 `siteColumns` 一致 */
+  const siteColumns = useMemo<DataTableColumn<(typeof tableSiteRows)[number]>[]>(() => {
+    const label = modeLabel(metricMode)
+    const unit = modeUnit(metricMode)
+    const period = accuracy === 'YEAR' ? '全年' : '当月'
+    return [
+      {
+        key: 'siteName',
+        title: '电站名称',
+        width: 190,
+        render: (row) => (
+          <Text fontSize={12} color="$color" numberOfLines={2}>
+            {row.siteName || '-'}
+          </Text>
+        ),
+      },
+      {
+        key: 'installcapacity',
+        title: '装机容量(kWp)',
+        width: 110,
+        render: (row) => (
+          <Text fontSize={12} color="$color">
+            {Number(row.installcapacity || 0).toFixed(2)}
+          </Text>
+        ),
+      },
+      {
+        key: 'target',
+        title: `${period}目标${label}(${unit})`,
+        width: metricMode === 'serviceHours' ? 110 : 130,
+        render: (row) => (
+          <Text fontSize={12} color="$color">
+            {provinceTarget(row, metricMode)}
+          </Text>
+        ),
+      },
+      {
+        key: 'current',
+        title: `当前达成${label}(${unit})`,
+        width: metricMode === 'serviceHours' ? 110 : 130,
+        render: (row) => (
+          <Text fontSize={12} color="$color">
+            {provinceCurrent(row, metricMode)}
+          </Text>
+        ),
+      },
+      {
+        key: 'progressAsOfToday',
+        title: '当前达成率',
+        width: 100,
+        render: (row) => (
+          <Text
+            fontSize={12}
+            color={(Number(row.progressAsOfToday) >= 1 ? '$green10' : '$red10') as never}
+          >
+            {progressPercent(row.progressAsOfToday)}%
+          </Text>
+        ),
+      },
+    ]
+  }, [accuracy, metricMode, tableSiteRows])
 
+  const capacity = toUnit(statistics?.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp'])
+
+  /** 四个发电量指标：顺序、标题、取数字段与参考页 `productionMetrics` 一致 */
   const productionMetrics = [
     {
-      bg: '#E4E8FC',
       image: IMAGES.yearGoal,
-      progress: null,
+      progress: null as null | number,
       title: '全年目标电量',
       ...toUnit(statistics?.energyKwh),
     },
     {
-      bg: '#FFE6EC',
-      color: '#F379BA',
       image: IMAGES.year,
       progress: statistics ? progressPercent(statistics.progressAsOfToday) : null,
       title: '当年发电量',
       ...toUnit(statistics?.energyKwhCurrentAsOfToday),
     },
     {
-      bg: '#DCFCE7',
       image: IMAGES.monthGoal,
-      progress: null,
+      progress: null as null | number,
       title: '当月目标电量',
       ...toUnit(statistics?.energyKwhMonth),
     },
     {
-      bg: '#FDF4EB',
-      color: '#FEA047',
       image: IMAGES.month,
       progress: statistics ? progressPercent(statistics.progressMonthAsOfToday) : null,
       title: '当月发电量',
@@ -423,16 +779,20 @@ export default function OamHomePage() {
     },
   ]
 
+  /** 导出：表头与参考页 `exportCsv()` 同一套列，未选省份导全国、选中省份导该省电站 */
   const exportCsv = async () => {
     let headers: string[]
     let rows: Array<Array<number | string | undefined>>
     if (selectedProvince) {
-      if (tableSiteRows.length === 0) return
+      if (tableSiteRows.length === 0) {
+        setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+        return
+      }
       headers = [
         '电站名称',
         '装机容量(kWp)',
-        `目标${modeLabel}(${unit})`,
-        `当前达成${modeLabel}(${unit})`,
+        `${accuracy === 'YEAR' ? '全年' : '当月'}目标${modeLabel(metricMode)}(${modeUnit(metricMode)})`,
+        `当前达成${modeLabel(metricMode)}(${modeUnit(metricMode)})`,
         '达成率',
       ]
       rows = tableSiteRows.map((row) => [
@@ -443,8 +803,17 @@ export default function OamHomePage() {
         progressPercent(row.progressAsOfToday),
       ])
     } else {
-      if (provinceRows.length === 0) return
-      headers = ['省份', '电站数量', '装机容量(kWp)', `目标${modeLabel}(${unit})`, '当前达成率']
+      if (provinceRows.length === 0) {
+        setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+        return
+      }
+      headers = [
+        '省份',
+        '电站数量',
+        '装机容量(kWp)',
+        `${accuracy === 'YEAR' ? '全年' : '当月'}目标${modeLabel(metricMode)}(${modeUnit(metricMode)})`,
+        '当前达成率',
+      ]
       rows = provinceRows.map((row) => [
         row.province,
         row.stationNum,
@@ -468,466 +837,305 @@ export default function OamHomePage() {
     } else {
       await Share.share({ message: content })
     }
+    setNotice({ text: '已导出', tone: 'success' })
   }
 
+  const modeOptions = [
+    { label: '满发小时数', value: 'serviceHours' as const },
+    { label: '发电量', value: 'energyKwh' as const },
+  ]
+  const accuracyOptions = [
+    { label: '年', value: 'YEAR' as const },
+    { label: '月', value: 'MONTH' as const },
+  ]
+
+  /** 两个月度选择器共用同一份 month 状态（参考页两个 DatePicker 绑定同一 ref） */
+  const monthField = (
+    <YStack width={120} shrink={0}>
+      <DateField
+        value={month}
+        onChange={handleMonthChange}
+        mode="month"
+        placeholder="请选择月份"
+        size="sm"
+      />
+    </YStack>
+  )
+
   return (
-    <YStack gap={16} width="100%">
-      <PageBreadcrumb pageTitle="国内首页" hideTitle />
-
-      <YStack gap={16} width="100%">
-        <XStack flexDirection={wide ? 'row' : 'column'} gap={16} width="100%">
-          <XStack flex={wide ? 0 : 1} gap={16} minW={0} flexBasis={wide ? '36%' : undefined}>
-            <MetricCard
-              image={IMAGES.stations}
-              label="电站数量"
-              unit="个"
-              value={statistics ? String(statistics.stationNum ?? 0) : '—'}
-            />
-            <MetricCard
-              image={IMAGES.capacity}
-              label="装机容量"
-              unit={toUnit(statistics?.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).unit}
-              value={
-                statistics
-                  ? toUnit(statistics.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).value
-                  : '—'
-              }
-            />
+    <PageShell title="国内首页">
+      {error ? (
+        <YStack gap={8}>
+          <Alert variant="error" title="加载失败" message={error} />
+          <XStack justify="flex-end">
+            <AppButton size="xs" variant="default" onPress={refreshAll}>
+              重试
+            </AppButton>
           </XStack>
+        </YStack>
+      ) : null}
 
-          <XStack
-            flex={1}
-            gap={10}
-            bg="$backgroundStrong"
-            rounded={12}
-            p={12}
-            flexWrap={wide ? 'nowrap' : 'wrap'}
-          >
-            {productionMetrics.map((metric) => (
-              <XStack key={metric.title} flex={1} minW={wide ? 150 : 240} items="center" gap={10}>
-                <YStack
-                  width={44}
-                  height={44}
-                  rounded={10}
-                  items="center"
-                  justify="center"
-                  bg={metric.bg as any}
-                >
-                  <Image source={metric.image} style={{ width: 26, height: 26 }} contentFit="contain" />
-                </YStack>
-                <YStack gap={4} flex={1} minW={0}>
-                  <Text fontSize={12} color="$gray10" numberOfLines={1}>
-                    {metric.title}
-                  </Text>
-                  <XStack items="baseline" gap={3}>
-                    <Text fontSize={18} fontWeight="600" color="$color">
-                      {statistics ? metric.value : '—'}
+      {notice ? (
+        <Alert
+          variant={notice.tone === 'success' ? 'success' : 'warning'}
+          title="提示"
+          message={notice.text}
+        />
+      ) : null}
+
+      {/* 指标卡行：电站数量 / 装机容量 / 四个发电量指标 */}
+      <XStack
+        width="100%"
+        flexWrap="wrap"
+        columnGap={METRIC_GAP}
+        rowGap={METRIC_GAP}
+        items="stretch"
+        onLayout={(event) => setMetricsWidth(event.nativeEvent.layout.width)}
+      >
+        <MetricCell width={metricCardWidth}>
+          <MetricCard
+            title="电站数量"
+            value={statistics ? String(statistics.stationNum ?? 0) : '—'}
+            suffix="个"
+            extra={<Artwork label="电站数量" size={40} source={IMAGES.stations} />}
+          />
+        </MetricCell>
+
+        <MetricCell width={metricCardWidth}>
+          <MetricCard
+            title="装机容量"
+            value={statistics ? capacity.value : '—'}
+            suffix={statistics ? capacity.unit : undefined}
+            extra={<Artwork label="装机容量" size={40} source={IMAGES.capacity} />}
+          />
+        </MetricCell>
+
+        {productionMetrics.map((metric) => (
+          <MetricCell key={metric.title} width={metricCardWidth}>
+            <MetricCard
+              title={metric.title}
+              value={statistics ? metric.value : '—'}
+              suffix={statistics ? metric.unit : undefined}
+              icon={<Artwork label={metric.title} size={20} source={metric.image} />}
+              footer={
+                metric.progress === null ? undefined : (
+                  <XStack items="center" gap={6} width="100%">
+                    <Text fontSize={12} lineHeight={18} color="$gray10" shrink={0}>
+                      达成率：
                     </Text>
-                    <Text fontSize={11} color="$gray10">
-                      {statistics ? metric.unit : ''}
+                    <YStack flex={1} minW={40}>
+                      <KitProgress value={metric.progress} size={6} />
+                    </YStack>
+                    <Text fontSize={12} lineHeight={18} color="$gray10" shrink={0}>
+                      {`${metric.progress}%`}
                     </Text>
                   </XStack>
-                  {metric.progress !== null ? (
-                    <YStack gap={2}>
-                      <ProgressBar percent={metric.progress} color="#F379BA" />
-                      <Text fontSize={10} color="$gray10">
-                        {metric.progress}%
-                      </Text>
-                    </YStack>
-                  ) : null}
-                </YStack>
-              </XStack>
-            ))}
-          </XStack>
-        </XStack>
+                )
+              }
+            />
+          </MetricCell>
+        ))}
+      </XStack>
 
-        {error ? (
-          <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10} gap={8}>
-            <Text fontSize={13} color="$red10">
-              {error}
-            </Text>
-            <XStack>
-              <AppButton onPress={refreshAll} size="sm" variant="outline">
-                重试
-              </AppButton>
-            </XStack>
-          </YStack>
-        ) : null}
-
-        <XStack flexDirection={wide ? 'row' : 'column'} gap={16} width="100%" items="flex-start">
-          <YStack
-            flex={wide ? 1.55 : undefined}
-            width="100%"
-            bg="$backgroundStrong"
-            rounded={12}
-            borderWidth={1}
-            borderColor="$borderColor"
-            p={16}
-            gap={12}
-          >
-            <XStack justify="space-between" items="center" gap={10} flexWrap="wrap">
-              <Text fontSize={16} fontWeight="600" color="$color">
-                全国省市发电看板
-              </Text>
-              <XStack gap={8} flexWrap="wrap" items="center">
+      {/* 两块看板：宽屏左右并排（左 58% / 右 flex 1），窄屏上下堆叠 */}
+      <XStack
+        width="100%"
+        flexDirection={wide ? 'row' : 'column'}
+        columnGap={16}
+        rowGap={16}
+        items="flex-start"
+      >
+        <YStack
+          width={wide ? '58%' : '100%'}
+          minW={0}
+        >
+          <ChartCard
+            title="全国省市发电看板"
+            extra={
+              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end">
                 <Segmented
-                  options={[
-                    { label: '满发小时数', value: 'serviceHours' },
-                    { label: '发电量', value: 'energyKwh' },
-                  ]}
+                  options={modeOptions}
                   value={metricMode}
-                  onChange={(value) => setMetricMode(value as 'energyKwh' | 'serviceHours')}
+                  onChange={(value) => setMetricMode(value)}
                 />
-                {accuracy === 'MONTH' ? (
-                  <YStack width={132}>
-                    <AppInput
-                      value={monthInput}
-                      onChangeText={setMonthInput}
-                      placeholder="2026-10"
-                      error={monthInvalid || monthInFuture}
-                    />
-                  </YStack>
-                ) : null}
+                {accuracy === 'MONTH' ? monthField : null}
                 <Segmented
-                  options={[
-                    { label: '年', value: 'YEAR' },
-                    { label: '月', value: 'MONTH' },
-                  ]}
+                  options={accuracyOptions}
                   value={accuracy}
-                  onChange={(value) => setAccuracy(value as Accuracy)}
+                  onChange={(value) => setAccuracy(value)}
                 />
-                <AppButton size="sm" variant="outline" onPress={refreshAll}>
-                  刷新
-                </AppButton>
-                <AppButton size="sm" onPress={() => void exportCsv()}>
+                <AppButton size="xs" onPress={() => void exportCsv()}>
                   导出
                 </AppButton>
               </XStack>
-            </XStack>
-
-            {accuracy === 'MONTH' && (monthInvalid || monthInFuture) ? (
-              <Text fontSize={12} color="$red10">
-                {monthInvalid
-                  ? '月份格式需为 YYYY-MM，例如 2026-10'
-                  : '不能查询未来月份，请选择当前月或更早的月份'}
-              </Text>
-            ) : null}
-
+            }
+          >
             {selectedProvince ? (
-              <YStack gap={10}>
+              /* 省份下钻：面包屑 + 返回全国 + 电站明细表 */
+              <YStack gap={10} width="100%" minW={0}>
                 <XStack justify="space-between" items="center" gap={10} flexWrap="wrap">
-                  <XStack gap={6} items="center">
-                    <Pressable onPress={() => setSelectedProvince(null)}>
+                  <XStack gap={6} items="center" flexWrap="wrap">
+                    <TButton
+                      unstyled
+                      cursor="pointer"
+                      pressStyle={{ opacity: 0.7 }}
+                      onPress={() => setSelectedProvince(null)}
+                      aria-label="返回全国"
+                    >
                       <Text fontSize={13} color="$blue10">
                         全国
                       </Text>
-                    </Pressable>
+                    </TButton>
                     <Text fontSize={13} color="$gray10">
-                      / {selectedProvince} · {periodText}
+                      /
+                    </Text>
+                    <Text fontSize={13} color="$color">
+                      {selectedProvince}
+                    </Text>
+                    <Text fontSize={13} color="$gray10">
+                      {periodText}
                     </Text>
                   </XStack>
-                  <AppButton size="sm" variant="outline" onPress={() => setSelectedProvince(null)}>
+                  <AppButton size="xs" variant="default" onPress={() => setSelectedProvince(null)}>
                     返回全国
                   </AppButton>
                 </XStack>
-                {sitesLoading ? (
-                  <Text fontSize={13} color="$gray10">
-                    正在加载电站明细…
-                  </Text>
-                ) : null}
-                {!sitesLoading && tableSiteRows.length === 0 ? (
-                  <Text fontSize={13} color="$gray10">
-                    该省份在 {periodText} 暂无电站达成数据
-                  </Text>
-                ) : null}
-                {tableSiteRows.length > 0 ? (
-                  <DataTable columns={siteColumns} rows={tableSiteRows} />
-                ) : null}
+
+                <DataTable
+                  columns={siteColumns}
+                  rows={tableSiteRows}
+                  loading={sitesLoading}
+                  emptyText="暂无数据"
+                  rowKey={(row) => row.id}
+                />
               </YStack>
             ) : (
-              <YStack gap={10}>
+              /* 全国省市卡栅格（9 张/页，>1 页时可翻页 / 自动轮播） */
+              <YStack gap={10} width="100%" minW={0}>
                 {boardsLoading && provinceRows.length === 0 ? (
-                  <Text fontSize={13} color="$gray10">
-                    正在加载全国省市发电数据…
-                  </Text>
+                  <YStack width="100%" items="center" py={40}>
+                    <Spinner size="large" color="$gray9" />
+                  </YStack>
                 ) : null}
+
                 {!boardsLoading && provinceRows.length === 0 ? (
-                  <Text fontSize={13} color="$gray10">
-                    暂无 {periodText} 的省市发电数据
-                  </Text>
+                  <EmptyState text={`暂无 ${periodText} 的省市发电数据`} />
                 ) : null}
 
-                <XStack flexWrap="wrap" gap={10} width="100%">
-                  {pageRows.map((province) => (
-                    <Pressable
-                      key={province.province}
-                      onPress={() => province.province && setSelectedProvince(province.province)}
-                      style={{ flexGrow: 1, flexBasis: wide ? '31%' : '100%', minWidth: 220 }}
-                    >
-                      <YStack
-                        rounded={10}
-                        borderWidth={1}
-                        borderColor="$borderColor"
-                        p={12}
-                        gap={6}
-                        hoverStyle={{ bg: '$backgroundHover' }}
-                      >
-                        <XStack justify="space-between" items="center" gap={6}>
-                          <Text fontSize={14} fontWeight="600" color="$color">
-                            {province.province}
-                          </Text>
-                          <YStack px={6} py={1} rounded={999} bg="$blue2">
-                            <Text fontSize={10} color="$blue10">
-                              {province.stationNum}个
-                            </Text>
-                          </YStack>
-                        </XStack>
-                        <XStack justify="space-between">
-                          <Text fontSize={11} color="$gray10">
-                            装机容量
-                          </Text>
-                          <Text fontSize={11} color="$color">
-                            {capacityText(province.installcapacity)}
-                          </Text>
-                        </XStack>
-                        <XStack justify="space-between">
-                          <Text fontSize={11} color="$gray10">
-                            {accuracy === 'YEAR' ? '全年' : '当月'}目标{modeLabel}
-                          </Text>
-                          <Text fontSize={11} color="$color">
-                            {provinceTarget(province, metricMode)} {unit}
-                          </Text>
-                        </XStack>
-                        <XStack justify="space-between">
-                          <Text fontSize={11} color="$gray10">
-                            当前达成{modeLabel}
-                          </Text>
-                          <Text fontSize={11} color="$color">
-                            {provinceCurrent(province, metricMode)} {unit}
-                          </Text>
-                        </XStack>
-                        <XStack justify="space-between">
-                          <Text fontSize={11} color="$gray10">
-                            当前达成率
-                          </Text>
-                          <Text
-                            fontSize={11}
-                            color={(Number(province.progressAsOfToday) >= 1 ? '$green10' : '$red10') as any}
-                          >
-                            {progressPercent(province.progressAsOfToday)}%
-                          </Text>
-                        </XStack>
-                        <ProgressBar
-                          percent={progressPercent(province.progressAsOfToday)}
-                          color="#14A0E1"
+                {pageRows.length > 0 ? (
+                  <YStack width="100%" bg="$gray2" rounded={12} p={12} gap={10}>
+                    <XStack width="100%" gap={10} items="center">
+                      {provincePages.length > 1 ? (
+                        <BoardArrow
+                          direction="left"
+                          label="上一页"
+                          onPress={() =>
+                            setPage(
+                              (prev) =>
+                                (prev - 1 + provincePages.length) % provincePages.length
+                            )
+                          }
                         />
-                      </YStack>
-                    </Pressable>
-                  ))}
-                </XStack>
+                      ) : null}
 
-                {provincePages.length > 1 ? (
-                  <XStack justify="center" items="center" gap={10}>
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage === 0}
-                      onPress={() => setPage((value) => Math.max(0, value - 1))}
-                    >
-                      上一页
-                    </AppButton>
-                    <XStack gap={4}>
-                      {provincePages.map((_, index) => (
-                        <Pressable key={index} onPress={() => setPage(index)}>
-                          <YStack
-                            width={8}
-                            height={8}
-                            rounded={999}
-                            bg={index === currentPage ? '$blue9' : '$gray5'}
+                      <XStack
+                        flex={1}
+                        minW={0}
+                        flexWrap="wrap"
+                        columnGap={boardGap}
+                        rowGap={boardGap}
+                        items="flex-start"
+                        onLayout={(event) => setBoardWidth(event.nativeEvent.layout.width)}
+                      >
+                        {pageRows.map((province) => (
+                          <ProvinceCard
+                            key={province.province ?? String(province.id)}
+                            accuracy={accuracy}
+                            mode={metricMode}
+                            row={province}
+                            width={provinceCardWidth}
+                            onPress={() => {
+                              setNotice(null)
+                              setSelectedProvince(province.province ?? null)
+                            }}
                           />
-                        </Pressable>
-                      ))}
+                        ))}
+                      </XStack>
+
+                      {provincePages.length > 1 ? (
+                        <BoardArrow
+                          direction="right"
+                          label="下一页"
+                          onPress={() =>
+                            setPage((prev) => (prev + 1) % provincePages.length)
+                          }
+                        />
+                      ) : null}
                     </XStack>
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage >= provincePages.length - 1}
-                      onPress={() =>
-                        setPage((value) => Math.min(provincePages.length - 1, value + 1))
-                      }
-                    >
-                      下一页
-                    </AppButton>
-                  </XStack>
+
+                    {provincePages.length > 1 ? (
+                      <BoardDots
+                        count={provincePages.length}
+                        index={currentPage}
+                        onSelect={setPage}
+                      />
+                    ) : null}
+                  </YStack>
                 ) : null}
               </YStack>
             )}
-          </YStack>
+          </ChartCard>
+        </YStack>
 
-          <YStack
-            flex={1}
-            width="100%"
-            minW={0}
-            bg="$backgroundStrong"
-            rounded={12}
-            borderWidth={1}
-            borderColor="$borderColor"
-            p={16}
-            gap={12}
-          >
-            <XStack justify="space-between" items="center" gap={8} flexWrap="wrap">
-              <Text fontSize={16} fontWeight="600" color="$color">
-                运维经理看板
-              </Text>
-              <XStack gap={8} items="center">
-                {accuracy === 'MONTH' ? (
-                  <YStack width={132}>
-                    <AppInput
-                      value={monthInput}
-                      onChangeText={setMonthInput}
-                      placeholder="2026-10"
-                      error={monthInvalid || monthInFuture}
-                    />
-                  </YStack>
-                ) : null}
+        <YStack width={wide ? undefined : '100%'} flex={1} minW={0}>
+          <ChartCard
+            title="运维经理看板"
+            extra={
+              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end">
+                {accuracy === 'MONTH' ? monthField : null}
                 <Segmented
-                  options={[
-                    { label: '年', value: 'YEAR' },
-                    { label: '月', value: 'MONTH' },
-                  ]}
+                  options={accuracyOptions}
                   value={accuracy}
-                  onChange={(value) => setAccuracy(value as Accuracy)}
+                  onChange={(value) => setAccuracy(value)}
                 />
               </XStack>
-            </XStack>
-
-            <YStack gap={10}>
+            }
+          >
+            <YStack gap={10} width="100%" minW={0}>
               {boardsLoading && managerRows.length === 0 ? (
-                <Text fontSize={13} color="$gray10">
-                  正在加载运维经理看板…
-                </Text>
+                <YStack width="100%" items="center" py={40}>
+                  <Spinner size="large" color="$gray9" />
+                </YStack>
               ) : null}
+
               {!boardsLoading && managerRows.length === 0 ? (
-                <Text fontSize={13} color="$gray10">
-                  暂无 {periodText} 的运维经理看板数据
-                </Text>
+                <EmptyState text={`暂无 ${periodText} 的运维经理看板数据`} />
               ) : null}
 
-              {managerRows.map((manager, managerIndex) => {
-                const total = Number(manager.normalTotal || 1)
-                const funnel = [
-                  ['优', manager.niceTotal, '#60D8AA'],
-                  ['良', manager.goodTotal, '#37B4D1'],
-                  ['中', manager.generalTotal, '#FFC371'],
-                  ['可', manager.differenceTotal, '#FFA176'],
-                  ['差', manager.noPowerGenerationTotal, '#FD716D'],
-                ].map(([name, value, color]) => ({
-                  color: color as string,
-                  name: String(name),
-                  proportion: Math.round((Number(value || 0) / total) * 1000) / 10,
-                  value: Number(value || 0),
-                }))
-
-                return (
-                  <XStack
-                    key={`${manager.uuid ?? manager.id ?? managerIndex}-${managerIndex}`}
-                    gap={12}
-                    rounded={10}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    p={12}
-                    flexWrap="wrap"
-                  >
-                    <YStack flex={1} minW={240} gap={8}>
-                      <XStack gap={10} items="center">
-                        <YStack
-                          width={42}
-                          height={42}
-                          rounded={999}
-                          bg="$blue2"
-                          items="center"
-                          justify="center"
-                        >
-                          <Text fontSize={13} fontWeight="700" color="$blue10">
-                            {String(manager.fullName ?? '').slice(-2)}
-                          </Text>
-                        </YStack>
-                        <YStack gap={4} flex={1} minW={0}>
-                          <Text fontSize={15} fontWeight="600" color="$color">
-                            {manager.fullName}
-                          </Text>
-                          <XStack gap={6} flexWrap="wrap">
-                            <YStack px={6} py={1} rounded={999} bg="$gray3">
-                              <Text fontSize={10} color="$gray11">
-                                电站数量:{manager.stationNum}个
-                              </Text>
-                            </YStack>
-                            <YStack px={6} py={1} rounded={999} bg="$gray3">
-                              <Text fontSize={10} color="$gray11">
-                                装机容量:{(Number(manager.installcapacity) / 1000).toFixed(2)} MWp
-                              </Text>
-                            </YStack>
-                          </XStack>
-                        </YStack>
-                      </XStack>
-
-                      <XStack justify="space-between" gap={6}>
-                        <Text fontSize={11} color="$gray10">
-                          {accuracy === 'YEAR' ? '全年' : '当月'}目标电量
-                        </Text>
-                        <Text fontSize={11} color="$color">
-                          {energyText(manager.energyKwh)}
-                        </Text>
-                      </XStack>
-                      <XStack justify="space-between" gap={6}>
-                        <Text fontSize={11} color="$gray10">
-                          当前目标电量
-                        </Text>
-                        <Text fontSize={11} color="$color">
-                          {energyText(manager.energyKwhAsOfToday)}
-                        </Text>
-                      </XStack>
-                      <XStack justify="space-between" gap={6}>
-                        <Text fontSize={11} color="$gray10">
-                          当前达成
-                        </Text>
-                        <Text fontSize={11} color="$color">
-                          {energyText(manager.energyKwhCurrentAsOfToday)}
-                        </Text>
-                      </XStack>
-                      <YStack gap={4}>
-                        <XStack justify="space-between">
-                          <Text fontSize={11} color="$gray10">
-                            当前达成率
-                          </Text>
-                          <Text
-                            fontSize={11}
-                            color={
-                              (Number(manager.progressAsOfToday) >= 1
-                                ? '$green10'
-                                : '$red10') as any
-                            }
-                          >
-                            {progressPercent(manager.progressAsOfToday)}%
-                          </Text>
-                        </XStack>
-                        <ProgressBar
-                          percent={progressPercent(manager.progressAsOfToday)}
-                          color={Number(manager.progressAsOfToday) >= 1 ? '#0BBCAA' : '#FE4F4F'}
-                        />
-                      </YStack>
-                    </YStack>
-
-                    <YStack width={220} minW={210} justify="center">
-                      <FunnelChart items={funnel} />
-                    </YStack>
-                  </XStack>
-                )
-              })}
+              {managerRows.length > 0 ? (
+                <YStack
+                  width="100%"
+                  bg="$gray2"
+                  rounded={12}
+                  p={8}
+                  gap={12}
+                  maxH={wide ? 640 : undefined}
+                  overflow="scroll"
+                >
+                  {managerRows.map((manager, index) => (
+                    <ManagerCard
+                      key={`${manager.uuid ?? manager.id ?? manager.fullName ?? 'm'}-${index}`}
+                      accuracy={accuracy}
+                      manager={manager}
+                      stacked={width < 900}
+                    />
+                  ))}
+                </YStack>
+              ) : null}
             </YStack>
-          </YStack>
-        </XStack>
-      </YStack>
-    </YStack>
+          </ChartCard>
+        </YStack>
+      </XStack>
+    </PageShell>
   )
 }

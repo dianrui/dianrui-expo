@@ -399,7 +399,9 @@ function ChargingStationListView() {
               <Spinner size="large" color="$color" />
             </XStack>
           ) : rows.length === 0 ? (
-            <EmptyState />
+            <YStack width="100%" minH={240} justify="center">
+              <EmptyState />
+            </YStack>
           ) : (
             <XStack width="100%" items="stretch" flexWrap="wrap" gap={GRID_GAP}>
               {rows.map((row, index) => (
