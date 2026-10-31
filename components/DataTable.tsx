@@ -25,7 +25,7 @@ export function DataTable<T>({
   const wide = width >= 900
   const totalWidth = columns.reduce((sum, column) => sum + (column.width ?? 140), 0)
   const rowKey = (row: T, index: number) =>
-    (row as { id?: string }).id ?? `row-${index}`
+    `${(row as { id?: string }).id ?? 'row'}-${index}`
 
   if (!wide) {
     return (

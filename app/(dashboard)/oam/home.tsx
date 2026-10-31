@@ -167,8 +167,10 @@ export default function OamHomePage() {
         : dashboard.sitesYear?.[selectedProvince]?.data) ?? []
       ).map((row: any, index: number) => ({
         ...row,
-        // The static source data lost precision on numeric ids; siteUuid is unique.
-        id: String(row.siteUuid ?? `site-${index}`),
+        // The static source data contains duplicate numeric ids and, in some
+        // snapshots, duplicate siteUuid values. Use the row position so React
+        // keys stay unique regardless of upstream data quality.
+        id: `site-${index}`,
       }))
     : []
 
