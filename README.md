@@ -8,14 +8,14 @@ One codebase, shared theme, and a ready-made dashboard shell.
 
 This app is being migrated from the Vue 3 + Vben Admin project at `D:\projects\aofeine-yz` (OAM 运维 + 光伏营账) to Expo + Tamagui.
 
-Done in the first slice:
+Delivered:
 
 - Real aofeine login (OAM / charging platform switch), token persistence, route guard
 - API client with the same envelope/token semantics as the Vue app
 - Local web proxy for the backend's CORS preflight behaviour
-- OAM 电站清洗分析: region/station tree, daily trend, string pollution, AI report
+- 23 business routes across OAM (station, device, cleaning analysis, alarms, emissions, system) and charging (stations, devices, bills, energy confirmations, grid connection, system)
 
-Next slices: OAM 电站/设备/告警/工单/统计/系统管理, then the charging module. The original demo pages remain until each module is replaced.
+Full route-by-route status and the backend blockers: [docs/migration-status.md](docs/migration-status.md). The original demo pages remain until the final cleanup.
 
 ## Stack
 
