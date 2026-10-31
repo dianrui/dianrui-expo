@@ -42,6 +42,7 @@
 - OAM power generation statistics and objectives target panel.
 - OAM area analysis, inverter analysis, unusual-string analysis, and maintenance records pages.
 - OAM edit flows: device create/edit, string detail/edit, account create/edit, role create/edit (role detail is 404 upstream).
+- OAM work-order detail pages: generic detail, alarm detail, one-click dispatch, inspection view/edit/audit.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 

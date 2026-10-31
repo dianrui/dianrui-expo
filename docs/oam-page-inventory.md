@@ -32,18 +32,18 @@
 | `/DevOps/workOrderTimeline` | 工单时间线 | `/oam/work-orders/timeline` | ✅ |
 | `/DevOps/workOrder` | 工单管理 | — | ❌ |
 | `/DevOps/maintenance` | 巡检记录 | `/oam/work-orders/maintenance` | ✅(空态) |
-| `/DevOps/workOrder/edit/:id` | 编辑工单 | — | ❌ |
-| `/DevOps/workOrder/look/:id` | 查看工单 | — | ❌ |
-| `/DevOps/workOrderNew/stringEdit/:id` | 编辑组串单 | — | ❌ |
-| `/DevOps/workOrderNew/stringDetail/:id` | 查看组串单 | — | ❌ |
-| `/DevOps/workOrderNew/stringAudit/:id` | 审核组串单 | — | ❌ |
-| `/DevOps/workOrderNew/inspectionEdit/:id` | 编辑巡检单 | — | ❌ |
-| `/DevOps/workOrderNew/inspectionDetail/:id` | 查看巡检单 | — | ❌ |
-| `/DevOps/workOrderNew/alarmEdit/:id` | 编辑告警单 | — | ❌ |
-| `/DevOps/workOrderNew/alarmDetail/:id` | 查看告警单 | — | ❌ |
-| `/DevOps/workOrderNew/alarmAudit/:id` | 审核告警单 | — | ❌ |
+| `/DevOps/workOrder/edit/:id` | 编辑工单 | `/oam/work-orders/detail` | 🟡 视图/部分动作 |
+| `/DevOps/workOrder/look/:id` | 查看工单 | `/oam/work-orders/detail` | ✅ |
+| `/DevOps/workOrderNew/stringEdit/:id` | 编辑组串单 | `/oam/work-orders/detail` | 🟡 |
+| `/DevOps/workOrderNew/stringDetail/:id` | 查看组串单 | `/oam/work-orders/detail` | ✅ |
+| `/DevOps/workOrderNew/stringAudit/:id` | 审核组串单 | `/oam/work-orders/detail` | 🟡 |
+| `/DevOps/workOrderNew/inspectionEdit/:id` | 编辑巡检单 | `/oam/work-orders/inspection?mode=edit` | ✅ |
+| `/DevOps/workOrderNew/inspectionDetail/:id` | 查看巡检单 | `/oam/work-orders/inspection` | ✅ |
+| `/DevOps/workOrderNew/alarmEdit/:id` | 编辑告警单 | `/oam/work-orders/alarm-detail` | 🟡 |
+| `/DevOps/workOrderNew/alarmDetail/:id` | 查看告警单 | `/oam/work-orders/alarm-detail` | ✅ |
+| `/DevOps/workOrderNew/alarmAudit/:id` | 审核告警单 | `/oam/work-orders/alarm-detail` | 🟡 |
 | `/DevOps/workOrderNew/addInspection` | 新建巡检单 | — | ❌ |
-| `/DevOps/workOrderNew/alarmDispatch` | 一键派单 | — | ❌ |
+| `/DevOps/workOrderNew/alarmDispatch` | 一键派单 | `/oam/work-orders/dispatch` | ✅ |
 
 ## 诊断分析(Analysis)
 
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 37
+- 已迁/已覆盖:约 41
 - 子任务进行中:0
-- 未开始:约 19(其中部分后端不可用)
+- 未开始:约 15(其中部分后端不可用)

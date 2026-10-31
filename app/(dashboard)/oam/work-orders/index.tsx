@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
@@ -186,6 +186,7 @@ function FilterPills({
 }
 
 export default function WorkOrderListPage() {
+  const router = useRouter()
   const { type } = useLocalSearchParams<{ type?: string }>()
   const initialType: WorkOrderType =
     type === 'INSPECTION_ORDER' || type === 'STRING_UPHOLD_ORDER'
@@ -375,6 +376,31 @@ export default function WorkOrderListPage() {
           {datePart(row.actualProcessingEndTime)}
         </Text>
       ),
+    },
+    {
+      key: 'operation',
+      title: '操作',
+      width: 80,
+      render: (row) => {
+        const rowType = (row.workOrderType ?? activeType) as WorkOrderType
+        const pathname =
+          rowType === 'ALARM_LOSS_ORDER'
+            ? '/oam/work-orders/alarm-detail'
+            : rowType === 'INSPECTION_ORDER'
+              ? '/oam/work-orders/inspection'
+              : '/oam/work-orders/detail'
+        return (
+          <Pressable
+            onPress={() =>
+              router.push({ pathname, params: { id: row.id, type: rowType } } as any)
+            }
+          >
+            <Text fontSize={12} color="$blue10">
+              查看
+            </Text>
+          </Pressable>
+        )
+      },
     },
   ]
 
