@@ -183,3 +183,34 @@ export function statisticErrorMessage(
   }
   return fallback
 }
+
+/**
+ * 单电站发电量历史（营账「发电量统计」用）。
+ *
+ * 对照 aofeine-yz `src/api/charging/index.ts` 的
+ * `powerGenerationGetPowerGenerationHistory`：
+ * GET /api/aofei-statistic/Statistic/PowerGeneration/getPowerGenerationHistory，
+ * 参数 `powerstationuuid`（单个电站）+ `granularity` + `dateTime`
+ *（年视图 YYYY、月视图 YYYY-MM、日视图 YYYY-MM-DD）。
+ * 返回体的 `itemList` 每项是「一个时段」，时段电量在 `powerGeneration`。
+ */
+export type PowerGenerationHistoryItem = {
+  /** 日视图为 yyyy-MM-dd */
+  date?: null | number | string
+  /** 有效发电时长（参考页未展示） */
+  effective_Duration?: null | number | string
+  /** 该时段发电量(kWh) */
+  powerGeneration?: null | number | string
+  [key: string]: unknown
+}
+
+export function getPowerGenerationHistory(params: {
+  dateTime: string
+  granularity: GenerationGranularity
+  powerstationuuid: string
+}) {
+  return request<{ itemList?: PowerGenerationHistoryItem[] | null } | null>(
+    `${STATISTIC_BASE}/PowerGeneration/getPowerGenerationHistory`,
+    { params }
+  )
+}

@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useSidebar } from '@/context/SidebarContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
-import { mainNav, othersNav, type NavItem } from '@/navigation/navItems'
+import { mainNav, othersNav, chargingNav, type NavItem } from '@/navigation/navItems'
 
 function pathMatches(pathname: string, href: string) {
   if (href === '/') return pathname === '/' || pathname === ''
@@ -24,7 +24,9 @@ export function AppSidebar() {
   const { resolvedTheme } = useThemeMode()
   const { brandColor } = useTemplateConfig()
   const { platform } = useAuth()
-  const visibleMain = mainNav.filter((item) => !item.platform || item.platform === platform)
+  const visibleMain = [...mainNav, ...chargingNav].filter(
+    (item) => !item.platform || item.platform === platform
+  )
   const visibleOthers = othersNav.filter((item) => !item.platform || item.platform === platform)
   const {
     isExpanded,

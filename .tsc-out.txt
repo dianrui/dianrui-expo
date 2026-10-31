@@ -1,3 +1,0 @@
-app/(dashboard)/oam/realtime.tsx(858,10): error TS2304: Cannot find name 'ChartCard'.
-app/(dashboard)/oam/realtime.tsx(879,11): error TS2304: Cannot find name 'ChartCard'.
-components/auth/AuthLayout.tsx(52,36): error TS2353: Object literal may only specify known properties, and 'flexGrow' does not exist in type 'Partial<InferStyleProps<typeof ScrollView, { accept: { readonly contentContainerStyle: "style"; }; }>>'.

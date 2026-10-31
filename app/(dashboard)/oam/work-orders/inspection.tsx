@@ -1029,12 +1029,8 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
                 }
                 router.push(
                   {
-                    pathname: '/oam/work-orders/edit',
-                    params: {
-                      id: String(row.id),
-                      mode: 'edit',
-                      type: 'STRING_UPHOLD_ORDER',
-                    },
+                    pathname: '/oam/work-orders/string-order',
+                    params: { id: String(row.id), mode: 'edit' },
                   } as any
                 )
               }}

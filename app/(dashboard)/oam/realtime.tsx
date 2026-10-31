@@ -6,6 +6,7 @@ import { ScrollView, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
+import { useContainerWidth } from '@/components/useContainerWidth'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { DateField } from '@/components/kit/DateField'
@@ -62,10 +63,10 @@ const WIDE_BREAKPOINT = 900
 /** 与参考页一致的 10 色曲线色板（全部取自主题 token） */
 const SERIES_COLORS = [
   brand[500],
-  success[500],
-  gray[500],
   warning[500],
+  gray[500],
   errorPalette[500],
+  success[500],
   brand[300],
   brand[700],
   warning[600],
@@ -305,7 +306,7 @@ function GaugeRealtimeView({ data }: { data: GaugeRealtime | null }) {
                     )
                   })}
 
-                  <YStack width="100%" mt={4}>
+                  <YStack width="100%" mt={4} height={104}>
                     <Statistic
                       title="有功总电量"
                       value={display(energy[`${group.prefix}ph${group.suffix}`], '0')}
@@ -380,6 +381,10 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
   const efficiency = num(data?.transFactor?.tf ?? data?.tf)
   const temperature = num(data?.temp?.tcin)
   const status = data?.status?.inverterStatus
+  const { width: dcWidth, onLayout: onDcLayout } = useContainerWidth(0)
+  const { width: acWidth, onLayout: onAcLayout } = useContainerWidth(0)
+  const dcValueWidth = dcWidth > 0 ? Math.max(80, Math.floor((dcWidth - 90) / 2)) : 90
+  const acValueWidth = acWidth > 0 ? Math.max(80, Math.floor((acWidth - 90) / 2)) : 90
 
   const dcRows = useMemo(
     () =>
@@ -438,7 +443,7 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
       align: 'center',
       key: 'voltage',
       title: '电压',
-      width: 90,
+      width: dcValueWidth,
       render: (row) => (
         <Text fontSize={14} color="$color">
           {withUnit(row.voltage, 'V')}
@@ -449,7 +454,7 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
       align: 'center',
       key: 'current',
       title: '电流',
-      width: 90,
+      width: dcValueWidth,
       render: (row) => (
         <Text fontSize={14} color="$color">
           {withUnit(row.current, 'A')}
@@ -473,7 +478,7 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
       align: 'center',
       key: 'voltage',
       title: '电压',
-      width: 90,
+      width: acValueWidth,
       render: (row) => (
         <Text fontSize={14} color="$color">
           {withUnit(row.voltage, 'V')}
@@ -484,7 +489,7 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
       align: 'center',
       key: 'current',
       title: '电流',
-      width: 90,
+      width: acValueWidth,
       render: (row) =>
         row.current === null ? (
           <Text fontSize={14} color="$color">
@@ -516,16 +521,21 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
           items={stacked ? 'center' : 'flex-start'}
           gap={16}
         >
-          <CardBox flex={stacked ? undefined : 1} width={stacked ? '100%' : undefined} minW={200}>
+          <CardBox
+            flex={stacked ? undefined : 1}
+            width={stacked ? '100%' : undefined}
+            minW={200}
+            onLayout={onDcLayout}
+          >
             <DataTable columns={dcColumns} rows={dcRows} rowKey={(row) => row.key} size="small" />
           </CardBox>
 
-          <CardBox width={stacked ? '100%' : 264} shrink={0} items="center" p={12} gap={10}>
+          <CardBox width={stacked ? '100%' : 320} shrink={0} items="center" p={12} gap={10}>
             <InverterDiagram sn={sn} />
             <YStack width="100%" gap={8}>
               <XStack width="100%" gap={8} flexWrap="wrap">
                 {stats.map((stat) => (
-                  <YStack key={stat.title} flex={1} minW={100}>
+                  <YStack key={stat.title} flex={1} minW={100} height={108}>
                     <Statistic title={stat.title} value={stat.value} suffix={stat.suffix} />
                   </YStack>
                 ))}
@@ -533,7 +543,12 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
             </YStack>
           </CardBox>
 
-          <CardBox flex={stacked ? undefined : 1} width={stacked ? '100%' : undefined} minW={200}>
+          <CardBox
+            flex={stacked ? undefined : 1}
+            width={stacked ? '100%' : undefined}
+            minW={200}
+            onLayout={onAcLayout}
+          >
             <DataTable columns={acColumns} rows={acRows} rowKey={(row) => row.key} size="small" />
           </CardBox>
         </XStack>
@@ -565,6 +580,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
   const [hidden, setHidden] = useState<string[]>([])
   const [columnOpen, setColumnOpen] = useState(false)
   const requestRef = useRef(0)
+  const { width: tableWidth, onLayout: onTableLayout } = useContainerWidth(0)
 
   const metricTabs = useMemo(
     () => metrics.map((item) => ({ label: item.label, value: item.key })),
@@ -606,11 +622,25 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
 
   const columns = useMemo<DataTableColumn<HistoryRow>[]>(() => {
     const list: DataTableColumn<HistoryRow>[] = []
+    const valueCount = visibleCategories.length
+    const available = tableWidth > 0 ? Math.max(320, tableWidth - 24) : 0
+    // 与参考页一致：曲线少时按比例铺满表格，曲线多时固定列宽后横向滚动
+    const timeWidth =
+      available > 0
+        ? Math.max(180, Math.round(available * (valueCount <= 1 ? 0.45 : 0.32)))
+        : 190
+    const valueWidth =
+      available > 0
+        ? Math.max(130, Math.floor((available - (showTime ? timeWidth : 0)) / Math.max(valueCount, 1)))
+        : wide
+          ? 130
+          : 150
+
     if (showTime) {
       list.push({
         key: 'time',
         title: '时间',
-        width: 190,
+        width: timeWidth,
         render: (row) => (
           <Text fontSize={14} color="$color">
             {row.time}
@@ -622,7 +652,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
       list.push({
         key: category,
         title: category,
-        width: wide ? 130 : 150,
+        width: valueWidth,
         render: (row) => (
           <Text fontSize={14} color="$color">
             {display(row[category])}
@@ -631,7 +661,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
       })
     }
     return list
-  }, [showTime, visibleCategories, wide])
+  }, [showTime, tableWidth, visibleCategories, wide])
 
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const pagedRows = useMemo(
@@ -831,7 +861,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
 
       <YStack width="100%" bg="$gray2" rounded={10} p={15} gap={16}>
         <CardBox overflow="hidden">
-          <YStack px={12} pt={4}>
+          <YStack px={12} pt={4} onLayout={onTableLayout} width="100%">
             <DataTable
               columns={columns}
               emptyText="暂无数据"
@@ -1100,7 +1130,7 @@ export default function RealtimeMonitorPage() {
         return
       }
 
-      // 搜索：展开所有省市 / 电站，并预加载设备分组，保证设备 SN 可被搜索到
+      // 搜索：展开省市，并预加载前 20 座电站的设备分组，保证设备 SN 可被搜索到
       const keys: string[] = []
       const stationUuids: string[] = []
       for (const province of data) {
@@ -1108,13 +1138,12 @@ export default function RealtimeMonitorPage() {
         for (const city of province.children ?? []) {
           keys.push(`c:${city.uuid}`)
           for (const station of city.children ?? []) {
-            keys.push(`st:${station.uuid}`)
             stationUuids.push(station.uuid)
           }
         }
       }
-      setExpanded(new Set(keys))
       for (const uuid of stationUuids.slice(0, 20)) {
+        keys.push(`st:${uuid}`)
         const list = await loadGroups(uuid)
         for (const group of list) keys.push(`g:${group.uuid}`)
       }
@@ -1238,7 +1267,7 @@ export default function RealtimeMonitorPage() {
               <YStack width="100%" items="center" py={24}>
                 <Spinner color="$gray9" size="small" />
               </YStack>
-            ) : tree.length === 0 ? (
+            ) : treeError ? null : tree.length === 0 ? (
               <EmptyState compact text="暂无电站" />
             ) : (
               <YStack width="100%" gap={2}>
@@ -1332,7 +1361,7 @@ export default function RealtimeMonitorPage() {
                                                   </YStack>
                                                 )
                                               })
-                                            ) : (
+                                            ) : stationGroups ? (
                                               <Text
                                                 fontSize={12}
                                                 color="$gray10"
@@ -1341,6 +1370,19 @@ export default function RealtimeMonitorPage() {
                                               >
                                                 该电站暂无设备
                                               </Text>
+                                            ) : (
+                                              <XStack
+                                                width="100%"
+                                                items="center"
+                                                gap={6}
+                                                pl={58}
+                                                py={4}
+                                              >
+                                                <Spinner color="$gray9" size="small" />
+                                                <Text fontSize={12} color="$gray10">
+                                                  加载中…
+                                                </Text>
+                                              </XStack>
                                             )
                                           ) : null}
                                         </YStack>
@@ -1425,7 +1467,7 @@ export default function RealtimeMonitorPage() {
                   <XStack width="100%" items="center" justify="center" py={40}>
                     <Spinner size="large" color="$gray9" />
                   </XStack>
-                ) : deviceType === 'inverter' ? (
+                ) : dataError && !gauge && !inverter ? null : deviceType === 'inverter' ? (
                   inverter ? (
                     <InverterRealtimeView data={inverter} sn={leaf.sn} />
                   ) : (

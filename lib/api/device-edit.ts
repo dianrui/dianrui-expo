@@ -151,6 +151,59 @@ export function updateDeviceValues(data: DeviceDynamicValuePayload[]) {
   return requestBody<unknown>(`${BASE}/update/value`, { method: 'POST', body: data })
 }
 
+/* -------------------------------------------------------------------------- */
+/* 营账 · 设备信息（源：`views/power-station/device/edit.vue`）                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 营账设备表单提交体：源站把「设备原始记录 + 表单字段」整体回传，
+ * 因此以原始记录为底、覆盖表单字段（`title` 为设备类型文案，与源站一致）。
+ */
+export type ChargingDevicePayload = Record<string, unknown> & {
+  acquisitionfrequency?: string
+  alarmstate?: string
+  area?: string
+  gaugetablecategory?: string
+  id?: string
+  iscommunication?: number
+  modelname?: string
+  modeluuid?: string
+  name: string
+  sn: string
+  title: string
+  usagestatus?: string
+}
+
+/** 单条设备动态属性值（源站「变比」提交用） */
+export type DeviceValuePayload = {
+  changevalue?: string
+  fieldId: string
+  id?: string
+  objectId?: string
+  title?: string
+  value?: string
+}
+
+/** 新增设备（源站 `createDevice`，与 `/Add` 同一接口，保留原始记录字段） */
+export function addChargingDevice(data: ChargingDevicePayload) {
+  return requestBody<string | null>(`${BASE}/Add`, { method: 'POST', body: data })
+}
+
+/** 更新设备（源站 `updateDevice`，与 `/update` 同一接口，保留原始记录字段） */
+export function updateChargingDevice(data: ChargingDevicePayload) {
+  return requestBody<boolean | null>(`${BASE}/update`, { method: 'POST', body: data })
+}
+
+/** 新增单条设备动态属性值（源站 `deviceManagementAddValue`） */
+export function addDeviceValue(data: DeviceValuePayload) {
+  return requestBody<unknown>(`${BASE}/add/value`, { method: 'POST', body: data })
+}
+
+/** 更新单条设备动态属性值（源站 `deviceManagementUpdateValue`） */
+export function updateDeviceValue(data: DeviceValuePayload) {
+  return requestBody<unknown>(`${BASE}/update/value`, { method: 'POST', body: data })
+}
+
 /**
  * 电站选项（源站没有独立 list 接口，与 Vue 一致改用分页接口一次取全量）。
  * 返回体是分页 envelope，`data` 即电站数组。

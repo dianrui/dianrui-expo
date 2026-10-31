@@ -149,3 +149,23 @@ export function getMonitorDevicesByStation(stationUuid: string) {
     { params: { StationUuid: stationUuid } }
   )
 }
+
+/**
+ * 电站下拉字段（源站 `getPowerStationList` 原样返回，字段名与
+ * aofeine-yz `power-station/device/monitor-api.ts` 的 `fetchMonitorStations` 一致）。
+ */
+export type MonitorStationRow = {
+  address?: string
+  installcapacity?: number
+  name?: string
+  powerstationalarmstate?: string
+  uuid?: string
+  [key: string]: unknown
+}
+
+/** 设备监测页电站列表（路径照参考项目 monitor-api.ts） */
+export function getMonitorStations() {
+  return request<MonitorStationRow[]>(
+    '/api/aofei-online-monitor/onLine_monitor/PowerStation/getPowerStationList'
+  )
+}

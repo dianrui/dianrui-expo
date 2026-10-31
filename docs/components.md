@@ -161,7 +161,7 @@ Compose them like [`app/(dashboard)/index.tsx`](<../app/(dashboard)/index.tsx>).
 
 ## Profile & calendar
 
-- Profile: `UserMetaCard`, `UserInfoCard`, `UserAddressCard` + `AppModal` from `@/components/profile/shared`
+- Profile: `ProfileSidebar` (left card + vertical tabs) plus `BaseSetting` / `SecuritySetting` / `PasswordSetting` / `NotificationSetting` from `@/components/profile` (`SettingRow` is the shared switch row), mirroring `_core/profile` in the Vue reference
 - Calendar: `CalendarBoard` month grid with create/edit events
 
 ## UI kit routes

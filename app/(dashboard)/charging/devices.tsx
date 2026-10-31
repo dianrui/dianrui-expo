@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
@@ -217,6 +218,7 @@ function CellText({ children, muted = false }: { children: ReactNode; muted?: bo
 /* -------------------------------------------------------------------------- */
 
 function ChargingDeviceList() {
+  const router = useRouter()
   const [activeCategory, setActiveCategory] = useState<DeviceCategory>('计量表')
   const [rows, setRows] = useState<DeviceListRow[]>([])
   const [total, setTotal] = useState(0)
@@ -309,19 +311,17 @@ function ChargingDeviceList() {
   const toggleDensity = () =>
     setTableSize((prev) => (prev === 'small' ? 'middle' : 'small'))
 
-  /** 营账设备编辑页尚未迁移：明确提示，不跳 404、不伪造数据 */
-  const handleEdit = () => {
-    setNotice({
-      kind: 'info',
-      text: '设备编辑页尚未迁移（/charging/device-edit），当前仅支持查询、导出与删除设备。',
-    })
+  /** 跳到营账设备信息页（新增用 id=0，编辑传设备 id，与参考页一致） */
+  const openEditor = (id: string) => {
+    router.push({ pathname: '/charging/device-edit', params: { id } } as never)
+  }
+
+  const handleEdit = (row: DeviceListRow) => {
+    openEditor(row.id)
   }
 
   const handleCreate = () => {
-    setNotice({
-      kind: 'info',
-      text: '设备编辑页尚未迁移（/charging/device-edit），暂不支持新建设备。',
-    })
+    openEditor('0')
   }
 
   const handleDelete = async () => {
@@ -486,7 +486,7 @@ function ChargingDeviceList() {
       width: 128,
       render: (row) => (
         <XStack items="center" gap={8} justify="flex-end">
-          <AppButton size="xs" variant="link" onPress={handleEdit}>
+          <AppButton size="xs" variant="link" onPress={() => handleEdit(row)}>
             编辑
           </AppButton>
           <AppButton size="xs" variant="link" danger onPress={() => setDeleteTarget(row)}>

@@ -61,14 +61,26 @@
 - **登录**:`POST /auth-server/doLogin`,支持 oam / charging;token 原值放 `Authorization`(不带 Bearer),24h。
 - **平台**:登录选择平台 → [lib/api/client.ts](../lib/api/client.ts) 设置请求头 `x-aofei-platform`,并决定原生端域名;Web 走 [scripts/dev-proxy.cjs](../scripts/dev-proxy.cjs)。
 - **响应**:统一解包 `{code,data,msg}`;分页接口用 `requestBody` 保留 `total`;401 清会话。
-- **导航**:[navigation/navItems.ts](../navigation/navItems.ts) 按平台过滤,未匹配平台显示提示页。
+- **导航**:[navigation/navItems.ts](../navigation/navItems.ts) 按平台过滤(`mainNav` = OAM,`chargingNav` = 营账)。
 - **表格**:宽屏 `DataTable` 表格、窄屏卡片;分页统一 `TablePager`。
+
+## UI 结构对齐（2026-10 第二轮）
+
+以 `aofeine-yz` 的 Ant Design Vue 页面为唯一结构基准，全部业务页重做一遍，控件统一换成 Tamagui：
+
+- 契约:[ui-structure-spec.md](ui-structure-spec.md)（骨架、AntD→kit 映射、表格/表单/间距规则、Tamagui v2 用法）
+- 对照表:[page-map.md](page-map.md)（每个参考 `.vue` → 目标路由 → 状态）
+- 共享层:`components/kit/**`（PageShell/FilterCard/FilterGrid/TableCard/TableToolbar/DataTable/TablePager/Modal/Drawer/Descriptions/Tag/Statistic/ChartCard/FormItem/DateField …）与 `components/form/**`（Tamagui `Input`/`TextArea`/`Select`/`Checkbox`/`Switch`/`RadioGroup`）
+- 交互控件来源:Tamagui 官方组件（`Dialog`/`Sheet`/`Tabs`/`Select`/`Checkbox`/`Switch`/`RadioGroup`/`Progress`/`Avatar`/`Tooltip`/`Popover`）；页面里不再有 `react-native` 的 `Modal`、自绘 `Pressable` 下拉或 `window.confirm`
+- 首页 `/` 改为按平台重定向（OAM → `/oam/home`，营账 → `/charging/stations`），模板电商仪表盘已移除
+
+各页已知降级项（AntD 有、kit 暂缺）写在对应页面文件头注释里，主要是：分组表头、固定列、可搜索/多选 Select、Tree、RangePicker、ECharts 组合图、zoom 全屏。
 
 ## 验证
 
 ```bash
 npm run typecheck
-npm run audit          # 路由 + 品牌守卫
+npm run audit          # 路由 + 品牌守卫 + 首页重定向断言
 npm run export:web
 npm run web            # 自动启动本地 API 代理
 ```

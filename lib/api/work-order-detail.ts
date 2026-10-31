@@ -224,3 +224,31 @@ export function auditWorkOrder(params: {
   }
   return auditInspectionOrder({ audit, auditRemark, id })
 }
+
+/** 组串维护单保存入参（源站 DevOpsApi.StringUpholdUpdatePayload） */
+export type StringUpholdUpdatePayload = {
+  contactOwner?: string
+  contactPhone?: string
+  id: number | string
+  list: Array<{
+    attachmentUrlList: string[]
+    checkResult?: null | string
+    checkResultRemark?: string
+    id: number | string
+  }>
+  remark?: string
+}
+
+/**
+ * 保存组串维护单（源站 `updateStringUphold`：
+ * POST /v2/workOrder/orderStringUphold/update）。
+ *
+ * 提交业主信息、每个异常组串的检查结果 / 其他说明 / 附件，以及「下一步建议」；
+ * 与参考页一致，未做本地假成功，失败由页面展示后端原文。
+ */
+export function updateStringUphold(data: StringUpholdUpdatePayload) {
+  return request<StringUpholdDetail | null>(
+    `${WORK_ORDER_URL}/orderStringUphold/update`,
+    { body: data, method: 'POST' }
+  )
+}
