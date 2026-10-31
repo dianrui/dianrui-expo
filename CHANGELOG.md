@@ -13,6 +13,7 @@
 - OAM 统计分析: emission-reduction statistics with granularity/date/area filters.
 - OAM 系统管理: dictionary keys and values (tree-flattened list + value drill-down).
 - OAM 系统管理: login log with account/name/login-type filters and pagination.
+- OAM 系统管理: role list with search, state, pagination, and delete.
 
 ## [1.0.0] — 2026-10-31
 

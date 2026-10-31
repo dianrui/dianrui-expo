@@ -68,3 +68,28 @@ export function getLoginLogPage(params: {
     params,
   })
 }
+
+export type RoleRow = {
+  createTime: string
+  id: string
+  name: string
+  remake?: null | string
+  remark?: null | string
+  state?: string
+  [key: string]: unknown
+}
+
+export function getRolePage(params: {
+  current: number
+  name?: string
+  pageSize: number
+}) {
+  return requestBody<RoleRow[]>('/api/aofei-system/role/selectRole', { params })
+}
+
+export function deleteRole(id: string) {
+  return requestBody<unknown>('/api/aofei-system/role/delete', {
+    method: 'POST',
+    body: { id },
+  })
+}
