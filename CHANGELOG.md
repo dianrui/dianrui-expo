@@ -26,6 +26,10 @@
 - Charging system: role, settlement organization, and login-log lists via shared gated pages.
 - Charging action log: 120k+ records with module/operator/status filters.
 - OAM device detail: basic device info and dynamic parameter values, linked from the device list.
+- Sign-in defaults: each platform prefills its demo account (`lib/auth/defaultCredentials.ts`) and keeps edits per platform when switching.
+
+### Fixed
+- Password inputs on web rendered as plain text because Tamagui ignores `secureTextEntry`; `AppInput` now sets `type="password"` so the 显示/隐藏 toggle works.
 
 ## [1.0.0] — 2026-10-31
 

@@ -1,6 +1,8 @@
 export type NavSubItem = {
   name: string
   href: string
+  /** Extra query params for routes that reuse a shared page (e.g. /migration). */
+  params?: Record<string, string>
 }
 
 export type NavItem = {
@@ -25,126 +27,84 @@ export type NavIconName =
   | 'dots'
   | 'chevron'
 
+function pending(title: string, source: string): NavSubItem {
+  return { name: title, href: '/migration', params: { source, title } }
+}
+
+/**
+ * OAM (光伏运维平台) menu, mirroring aofeine's router modules and order.
+ * Migrated pages link to their Expo Router equivalent; the rest open the
+ * shared migration placeholder until they are ported.
+ */
 export const mainNav: NavItem[] = [
   {
-    name: 'Dashboard',
+    name: '电站管理',
     icon: 'grid',
-    subItems: [{ name: 'Ecommerce', href: '/' }],
-  },
-  {
-    name: 'OAM',
-    icon: 'plug',
     platform: 'oam',
     subItems: [
-      { name: '电站管理', href: '/oam/station' },
+      pending('国内首页', '/PowerStation/platformHomepage'),
+      { name: '电站列表', href: '/oam/station' },
       { name: '设备列表', href: '/oam/device' },
-      { name: '清洗分析', href: '/analysis/cleaning' },
+      pending('组串信息', '/PowerStation/string'),
+      pending('实时监测', '/PowerStation/RealTimeMonitoring'),
+      pending('设备监测', '/PowerStation/deviceMonitor'),
     ],
   },
   {
-    name: '告警管理',
+    name: '运维管理',
     icon: 'list',
     platform: 'oam',
     subItems: [
-      { name: '告警分类', href: '/oam/alarm/classification' },
-      { name: '分类映射', href: '/oam/alarm/mapping' },
+      pending('告警消缺工单', '/DevOps/workOrder/ALARM_LOSS_ORDER'),
+      pending('巡检工单', '/DevOps/workOrder/INSPECTION_ORDER'),
+      pending('组串维护工单', '/DevOps/workOrder/STRING_UPHOLD_ORDER'),
+      pending('工单时间线', '/DevOps/workOrderTimeline'),
     ],
   },
   {
-    name: '统计分析',
+    name: '诊断分析',
     icon: 'chart',
     platform: 'oam',
-    subItems: [{ name: '减排统计', href: '/oam/statistics/emission' }],
+    subItems: [
+      { name: '电站清洗分析', href: '/analysis/cleaning' },
+      pending('电站组串分析', '/Analysis/StringInverterAnalysis'),
+      pending('异常组串派单', '/Analysis/StringHealth'),
+    ],
+  },
+  {
+    name: '统计报表',
+    icon: 'table',
+    platform: 'oam',
+    subItems: [
+      pending('发电量统计', '/Statistical/powerGeneration'),
+      pending('发电曲线', '/Statistical/curve'),
+      pending('运维目标报表', '/Statistical/operationsObjectivesReport'),
+      pending('运维目标看板', '/Statistical/operationAndMaintenanceTargetPanel'),
+      { name: '减排统计', href: '/oam/statistics/emission' },
+    ],
   },
   {
     name: '系统管理',
     icon: 'page',
     platform: 'oam',
     subItems: [
+      { name: '结算组织', href: '/oam/system/settlement-organ' },
+      pending('账号管理', '/System/account'),
+      { name: '角色管理', href: '/oam/system/role' },
       { name: '字典管理', href: '/oam/system/dictionary' },
       { name: '登录日志', href: '/oam/system/login-log' },
-      { name: '角色管理', href: '/oam/system/role' },
-      { name: '结算组织', href: '/oam/system/settlement-organ' },
     ],
   },
   {
-    name: '营账',
-    icon: 'table',
-    platform: 'charging',
+    name: '告警管理',
+    icon: 'plug',
+    platform: 'oam',
     subItems: [
-      { name: '电站列表', href: '/charging/stations' },
-      { name: '设备列表', href: '/charging/devices' },
-      { name: '账单管理', href: '/charging/billing' },
-      { name: '电量确认单', href: '/charging/energy' },
-      { name: '购电方信息', href: '/charging/grid-connection' },
-    ],
-  },
-  {
-    name: '营账系统',
-    icon: 'page',
-    platform: 'charging',
-    subItems: [
-      { name: '角色管理', href: '/charging/role' },
-      { name: '结算组织', href: '/charging/settlement-organ' },
-      { name: '登录日志', href: '/charging/login-log' },
-      { name: '操作日志', href: '/charging/action-log' },
-    ],
-  },
-  { name: 'Calendar', icon: 'calendar', href: '/calendar' },
-  { name: 'User Profile', icon: 'user', href: '/profile' },
-  {
-    name: 'Forms',
-    icon: 'list',
-    subItems: [{ name: 'Form Elements', href: '/form-elements' }],
-  },
-  {
-    name: 'Tables',
-    icon: 'table',
-    subItems: [
-      { name: 'Basic Tables', href: '/basic-tables' },
-      { name: 'Documents', href: '/documents' },
-    ],
-  },
-  {
-    name: 'Pages',
-    icon: 'page',
-    subItems: [
-      { name: 'Landing', href: '/landing' },
-      { name: 'Blank Page', href: '/blank' },
-      { name: '404 Error', href: '/error-404' },
+      { name: '告警分类', href: '/oam/alarm/classification' },
+      { name: '分类映射', href: '/oam/alarm/mapping' },
     ],
   },
 ]
 
-export const othersNav: NavItem[] = [
-  {
-    name: 'Charts',
-    icon: 'chart',
-    subItems: [
-      { name: 'Line Chart', href: '/line-chart' },
-      { name: 'Bar Chart', href: '/bar-chart' },
-    ],
-  },
-  {
-    name: 'UI Elements',
-    icon: 'box',
-    subItems: [
-      { name: 'Alerts', href: '/alerts' },
-      { name: 'Avatar', href: '/avatars' },
-      { name: 'Badge', href: '/badge' },
-      { name: 'Buttons', href: '/buttons' },
-      { name: 'Cards', href: '/cards' },
-      { name: 'Images', href: '/images' },
-      { name: 'Videos', href: '/videos' },
-      { name: 'Progress', href: '/progress' },
-    ],
-  },
-  {
-    name: 'Authentication',
-    icon: 'plug',
-    subItems: [
-      { name: 'Sign In', href: '/signin' },
-      { name: 'Sign Up', href: '/signup' },
-    ],
-  },
-]
+/** The template's secondary demo menu was removed; OAM is the only menu now. */
+export const othersNav: NavItem[] = []

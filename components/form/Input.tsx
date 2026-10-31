@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import { Input as TInput, Text, YStack } from 'tamagui'
 
 import {
@@ -42,6 +43,13 @@ export function AppInput({
       ? successPalette[500]
       : undefined
 
+  // Tamagui drops `secureTextEntry` on web, which rendered passwords in plain
+  // text. Map it onto the native `<input type="password">` attribute instead.
+  const webSecureProps =
+    Platform.OS === 'web' && secureTextEntry
+      ? ({ type: 'password', autoComplete: 'current-password' } as const)
+      : null
+
   return (
     <YStack gap={6} width="100%">
       <TInput
@@ -50,6 +58,7 @@ export function AppInput({
         onChangeText={onChangeText}
         placeholder={placeholder}
         secureTextEntry={secureTextEntry}
+        {...(webSecureProps as any)}
         disabled={disabled}
         keyboardType={keyboardType}
         height={44}

@@ -180,11 +180,11 @@ export function AppSidebar() {
                     const subActive = pathMatches(pathname, sub.href)
                     return (
                       <Button
-                        key={sub.href}
+                        key={`${sub.href}-${sub.name}`}
                         unstyled
                         onPress={() => {
                           closeMobileSidebar()
-                          router.push(sub.href as any)
+                          router.push({ pathname: sub.href, params: sub.params } as any)
                         }}
                         px={12}
                         py={10}

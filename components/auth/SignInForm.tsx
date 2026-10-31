@@ -8,6 +8,10 @@ import { AppButton } from '@/components/ui/Button'
 import { useAuth } from '@/context/AuthContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import type { AppPlatform } from '@/lib/api/client'
+import {
+  DEFAULT_CREDENTIALS,
+  type DefaultCredential,
+} from '@/lib/auth/defaultCredentials'
 import { error as errorPalette } from '@/theme/colors'
 
 const PLATFORMS: Array<{ label: string; value: AppPlatform }> = [
@@ -16,13 +20,31 @@ const PLATFORMS: Array<{ label: string; value: AppPlatform }> = [
 ]
 
 export function SignInForm() {
-  const { error, signIn } = useAuth()
+  const { clearError, error, signIn } = useAuth()
   const { brandColor } = useTemplateConfig()
   const [platform, setPlatform] = useState<AppPlatform>('oam')
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  const [credentials, setCredentials] = useState<Record<AppPlatform, DefaultCredential>>(() => ({
+    oam: { ...DEFAULT_CREDENTIALS.oam },
+    charging: { ...DEFAULT_CREDENTIALS.charging },
+  }))
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
+  const { username, password } = credentials[platform]
+
+  const updateCredential = (field: keyof DefaultCredential, value: string) => {
+    setCredentials((prev) => ({
+      ...prev,
+      [platform]: { ...prev[platform], [field]: value },
+    }))
+  }
+
+  const selectPlatform = (next: AppPlatform) => {
+    if (next === platform) return
+    setPlatform(next)
+    setShowPassword(false)
+    clearError()
+  }
 
   const handleSubmit = async () => {
     if (submitting || !username.trim() || !password) return
@@ -41,7 +63,7 @@ export function SignInForm() {
           登录 Dianrui
         </Text>
         <Text fontSize={14} color="$gray10">
-          使用 aofeine 运维 / 营账账号登录
+          选择平台后将自动填入对应的默认账号
         </Text>
       </YStack>
 
@@ -51,7 +73,7 @@ export function SignInForm() {
           {PLATFORMS.map((item) => {
             const active = platform === item.value
             return (
-              <Pressable key={item.value} onPress={() => setPlatform(item.value)}>
+              <Pressable key={item.value} onPress={() => selectPlatform(item.value)}>
                 <XStack
                   px={14}
                   py={10}
@@ -69,6 +91,9 @@ export function SignInForm() {
             )
           })}
         </XStack>
+        <Text fontSize={12} color="$gray9">
+          已填入默认账号，可直接登录，也可修改为其他账号。
+        </Text>
       </YStack>
 
       <YStack gap="$4">
@@ -78,7 +103,7 @@ export function SignInForm() {
           </Label>
           <AppInput
             value={username}
-            onChangeText={setUsername}
+            onChangeText={(value) => updateCredential('username', value)}
             placeholder="手机号 / 用户名"
             keyboardType="default"
           />
@@ -92,7 +117,7 @@ export function SignInForm() {
             <YStack flex={1}>
               <AppInput
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(value) => updateCredential('password', value)}
                 secureTextEntry={!showPassword}
                 placeholder="请输入密码"
                 paddingRight={56}
