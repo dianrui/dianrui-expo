@@ -1,0 +1,14 @@
+# Normalize text files to LF so Windows and macOS/Linux checkouts match
+* text=auto eol=lf
+
+# Binary assets — never diff or convert
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

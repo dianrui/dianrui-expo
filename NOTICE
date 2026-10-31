@@ -1,0 +1,38 @@
+# Third-party notices
+
+**Verdant** is an independent Tamagui (web + React Native) admin dashboard template.
+
+It is **not** affiliated with, endorsed by, or an official product of TailAdmin,
+tweakcn, or Tamagui Inc. Do not confuse this template with TailAdmin Pro or
+Tamagui Pro / Bento / Takeout commercial offerings.
+
+## Inspiration
+
+### TailAdmin (free / community edition)
+
+- https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template
+- React reference: https://github.com/TailAdmin/free-react-tailwind-admin-dashboard
+- License: MIT
+- Copyright (c) 2023 TailAdmin
+
+Used as structural/layout inspiration for a free admin page inventory. This
+project does not claim to be TailAdmin and does not ship TailAdmin Pro content.
+
+### tweakcn (Light Green theme mood)
+
+- Theme preview: https://tweakcn.com/themes/cmlhfpjhw000004l4f4ax3m7z?p=dashboard
+- Project: https://github.com/jnsahaj/tweakcn
+- License: Apache License 2.0
+
+Color mood (soft green primary), KPI card rhythm, and documents-table structure
+are inspired by the public Light Green dashboard preview. We did not copy
+proprietary assets; tokens were reinterpreted for Tamagui.
+
+## Tamagui (open source)
+
+- https://github.com/tamagui/tamagui
+- License: MIT
+
+## Expo
+
+Bootstrapped with Expo templates (MIT).

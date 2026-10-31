@@ -1,0 +1,11 @@
+{
+  "generatedAt": "2026-09-10T19:00:14.613Z",
+  "version": "0.2.5",
+  "packedBytes": 629750,
+  "packedLabel": "615.0 KB",
+  "packedFile": "verdant-tamagui-admin-template-0.2.5.tgz",
+  "componentTsxCount": 60,
+  "appTsxCount": 25,
+  "dashboardRouteCount": 19,
+  "navHrefCount": 21
+}
