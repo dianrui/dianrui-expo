@@ -58,7 +58,7 @@ export const mainNav: NavItem[] = [
       pending('告警消缺工单', '/DevOps/workOrder/ALARM_LOSS_ORDER'),
       pending('巡检工单', '/DevOps/workOrder/INSPECTION_ORDER'),
       pending('组串维护工单', '/DevOps/workOrder/STRING_UPHOLD_ORDER'),
-      pending('工单时间线', '/DevOps/workOrderTimeline'),
+      { name: '工单时间线', href: '/oam/work-orders/timeline' },
     ],
   },
   {
@@ -67,8 +67,9 @@ export const mainNav: NavItem[] = [
     platform: 'oam',
     subItems: [
       { name: '电站清洗分析', href: '/analysis/cleaning' },
-      pending('电站组串分析', '/Analysis/StringInverterAnalysis'),
-      pending('异常组串派单', '/Analysis/StringHealth'),
+      { name: '电站分析', href: '/oam/analysis/power-station' },
+      { name: '电站组串分析', href: '/oam/analysis/string-analysis' },
+      { name: '异常组串派单', href: '/oam/analysis/string-health' },
     ],
   },
   {
@@ -78,7 +79,7 @@ export const mainNav: NavItem[] = [
     subItems: [
       pending('发电量统计', '/Statistical/powerGeneration'),
       { name: '发电曲线', href: '/oam/statistics/curve' },
-      pending('运维目标报表', '/Statistical/operationsObjectivesReport'),
+      { name: '运维目标报表', href: '/oam/statistics/objectives-report' },
       pending('运维目标看板', '/Statistical/operationAndMaintenanceTargetPanel'),
       { name: '减排统计', href: '/oam/statistics/emission' },
     ],
@@ -89,7 +90,7 @@ export const mainNav: NavItem[] = [
     platform: 'oam',
     subItems: [
       { name: '结算组织', href: '/oam/system/settlement-organ' },
-      pending('账号管理', '/System/account'),
+      { name: '账号管理', href: '/oam/system/account' },
       { name: '角色管理', href: '/oam/system/role' },
       { name: '字典管理', href: '/oam/system/dictionary' },
       { name: '登录日志', href: '/oam/system/login-log' },

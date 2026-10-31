@@ -29,7 +29,7 @@
 | `/DevOps/workOrder/ALARM_LOSS_ORDER` | 告警消缺工单 | — | ❌ |
 | `/DevOps/workOrder/INSPECTION_ORDER` | 巡检工单 | — | ❌ |
 | `/DevOps/workOrder/STRING_UPHOLD_ORDER` | 组串维护工单 | — | ❌ |
-| `/DevOps/workOrderTimeline` | 工单时间线 | `/oam/work-orders/timeline` | ⏳ |
+| `/DevOps/workOrderTimeline` | 工单时间线 | `/oam/work-orders/timeline` | ✅ |
 | `/DevOps/workOrder` | 工单管理 | — | ❌ |
 | `/DevOps/maintenance` | 巡检记录 | — | ⛔ 0 条 |
 | `/DevOps/workOrder/edit/:id` | 编辑工单 | — | ❌ |
@@ -49,10 +49,10 @@
 
 | 源路由 | 页面 | 目标 | 状态 |
 |---|---|---|---|
-| `/Analysis/powerstation` | 电站分析 | `/oam/analysis/power-station` | ⏳ |
+| `/Analysis/powerstation` | 电站分析 | `/oam/analysis/power-station` | ✅ |
 | `/Analysis/powerPlantCleaningAnalysis` | 电站清洗分析 | `/analysis/cleaning` | ✅ |
-| `/Analysis/StringInverterAnalysis` | 电站组串分析 | `/oam/analysis/string-analysis` | ⏳ |
-| `/Analysis/StringHealth/:defaultSiteId?` | 异常组串派单 | `/oam/analysis/string-health` | ⏳ |
+| `/Analysis/StringInverterAnalysis` | 电站组串分析 | `/oam/analysis/string-analysis` | ✅ |
+| `/Analysis/StringHealth/:defaultSiteId?` | 异常组串派单 | `/oam/analysis/string-health` | ✅ |
 | `/Analysis/area` | 区域分析 | — | ❌ |
 | `/Analysis/inverter` | 逆变器分析 | — | ❌ |
 | `/Analysis/string` | 异常组串分析 | — | ❌ |
@@ -63,7 +63,7 @@
 |---|---|---|---|
 | `/Statistical/powerGeneration` | 发电量统计 | — | ❌ |
 | `/Statistical/curve` | 发电曲线 | `/oam/statistics/curve` | ✅ |
-| `/Statistical/operationsObjectivesReport/:defaultFullName?` | 运维目标报表 | `/oam/statistics/objectives-report` | ⏳ |
+| `/Statistical/operationsObjectivesReport/:defaultFullName?` | 运维目标报表 | `/oam/statistics/objectives-report` | ✅ |
 | `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?` | 运维目标看板 | — | ❌ |
 | `/Statistical/emissionReduction` | 减排统计 | `/oam/statistics/emission` | ✅ |
 | `/Statistical/alarm` | 告警统计 | — | ⛔ 500 |
@@ -75,7 +75,7 @@
 | 源路由 | 页面 | 目标 | 状态 |
 |---|---|---|---|
 | `/System/settlementOrgan` | 结算组织 | `/oam/system/settlement-organ` | ✅ |
-| `/System/account` | 账号管理 | `/oam/system/account` | ⏳ |
+| `/System/account` | 账号管理 | `/oam/system/account` | ✅ |
 | `/System/account/edit/:id` | 编辑账号 | — | ❌ |
 | `/System/role` | 角色管理 | `/oam/system/role` | ✅ |
 | `/System/role/edit/:id` | 编辑角色 | — | ⛔ 详情 404 |
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 20
-- 子任务进行中:6
-- 未开始:约 30(其中部分后端不可用)
+- 已迁/已覆盖:约 26
+- 子任务进行中:0
+- 未开始:约 29(其中部分后端不可用)

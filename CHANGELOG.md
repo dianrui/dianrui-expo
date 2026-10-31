@@ -31,6 +31,12 @@
 - OAM device monitoring: station/device picker with gauge/inverter live metrics (other device types show a pending note).
 - OAM domestic home: station/capacity/inverter KPIs, top provinces, recent stations, quick links.
 - OAM generation curve: station picker and per-day generation chart from the real curve API.
+- OAM account management: real role tabs (13 roles), account list/filters, reset password, delete.
+- OAM station analysis: per-station generation table and inverter power chart.
+- OAM string analysis: per-station string analysis with filters/pagination.
+- OAM string health dispatch: batches, health-level filters, summaries, selection and draft dispatch.
+- OAM objectives report: manager/station/year filters, annual/monthly views, KPIs, CSV export.
+- OAM work-order timeline: station/date filters and date-grouped timeline cards.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 
