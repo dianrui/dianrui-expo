@@ -1,6 +1,7 @@
 import Svg, {
   Defs,
   Ellipse,
+  G,
   LinearGradient,
   Path,
   Stop,
@@ -14,11 +15,14 @@ export type FunnelItem = {
   value: number
 }
 
+/** 与原站 funnel-chart.vue 保持同一套几何参数，保证 5 层圆锥在图表区内居中 */
 const CENTER_X = 62
 const TOP_Y = 14
 const ROW_HEIGHT = 22
 const TOP_HALF_WIDTH = 50
 const BOTTOM_HALF_WIDTH = 18
+/** 文字基线偏移：字号 11 时 +3 才能让数字落在每层的垂直中心 */
+const TEXT_BASELINE = 3
 
 function shade(color: string, amount: number) {
   const value = color.replace('#', '')
@@ -41,12 +45,13 @@ export function FunnelChart({ items }: { items: FunnelItem[] }) {
       label: `${'-'.repeat(index + 1)}${item.name} ${item.value}串`,
       path: `M ${CENTER_X - w0} ${y0} L ${CENTER_X + w0} ${y0} L ${CENTER_X + w1} ${y1} L ${CENTER_X - w1} ${y1} Z`,
       percent: `${Math.round(item.proportion * 10) / 10}%`,
+      shine: `M ${CENTER_X + TOP_HALF_WIDTH - 8} ${y0} L ${CENTER_X + TOP_HALF_WIDTH} ${y0} L ${CENTER_X + TOP_HALF_WIDTH - 29} ${y1} L ${CENTER_X + TOP_HALF_WIDTH - 37} ${y1} Z`,
       y0,
     }
   })
 
   return (
-    <Svg width="100%" height={170} viewBox="0 0 230 150">
+    <Svg width="100%" height={160} viewBox="0 0 230 140">
       <Defs>
         {segments.map((segment, index) => (
           <LinearGradient
@@ -69,35 +74,40 @@ export function FunnelChart({ items }: { items: FunnelItem[] }) {
         </LinearGradient>
       </Defs>
 
-      <Ellipse cx={CENTER_X} cy={TOP_Y + 8} rx={TOP_HALF_WIDTH} ry={8} fill="url(#funnel-top)" />
+      <G transform="translate(0, 8)">
+        <Ellipse
+          cx={CENTER_X}
+          cy={TOP_Y}
+          rx={TOP_HALF_WIDTH}
+          ry={8}
+          fill="url(#funnel-top)"
+        />
 
-      {segments.map((segment, index) => (
-        <Path key={segment.name} d={segment.path} fill={`url(#funnel-gradient-${index})`} />
-      ))}
-
-      {segments.map((segment) => (
-        <SvgText
-          key={`${segment.name}-pct`}
-          x={CENTER_X}
-          y={segment.centerY + 11}
-          fontSize={10}
-          fill="#ffffff"
-          textAnchor="middle"
-        >
-          {segment.percent}
-        </SvgText>
-      ))}
-      {segments.map((segment) => (
-        <SvgText
-          key={`${segment.name}-label`}
-          x={CENTER_X + TOP_HALF_WIDTH + 14}
-          y={segment.centerY + 11}
-          fontSize={10}
-          fill="#4b5563"
-        >
-          {segment.label}
-        </SvgText>
-      ))}
+        {segments.map((segment, index) => (
+          <G key={segment.name}>
+            <Path d={segment.path} fill={`url(#funnel-gradient-${index})`} />
+            <Path d={segment.shine} fill="#ffffff" opacity={0.13} />
+            <SvgText
+              x={CENTER_X}
+              y={segment.centerY + TEXT_BASELINE}
+              fontSize={11}
+              fontWeight={600}
+              fill="#ffffff"
+              textAnchor="middle"
+            >
+              {segment.percent}
+            </SvgText>
+            <SvgText
+              x={CENTER_X + TOP_HALF_WIDTH + 14}
+              y={segment.centerY + TEXT_BASELINE}
+              fontSize={11}
+              fill="#424242"
+            >
+              {segment.label}
+            </SvgText>
+          </G>
+        ))}
+      </G>
     </Svg>
   )
 }

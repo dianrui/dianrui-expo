@@ -18,6 +18,7 @@ type AppInputProps = {
   success?: boolean
   hint?: string
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad'
+  onSubmitEditing?: () => void
   paddingLeft?: number
   paddingRight?: number
 }
@@ -33,6 +34,7 @@ export function AppInput({
   success,
   hint,
   keyboardType = 'default',
+  onSubmitEditing,
   paddingLeft,
   paddingRight,
 }: AppInputProps) {
@@ -61,6 +63,7 @@ export function AppInput({
         {...(webSecureProps as any)}
         disabled={disabled}
         keyboardType={keyboardType}
+        onSubmitEditing={onSubmitEditing ? () => onSubmitEditing() : undefined}
         height={44}
         width="100%"
         rounded={8}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Image } from 'expo-image'
 import { Platform, Pressable, Share, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
@@ -8,9 +8,16 @@ import { FunnelChart } from '@/components/FunnelChart'
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { AppInput } from '@/components/form/Input'
 import { AppButton } from '@/components/ui/Button'
-import dashboardJson from '@/assets/data/platform-homepage.json'
-
-const dashboard = dashboardJson as any
+import {
+  getHomeManagerProgress,
+  getHomeProvinceProgress,
+  getHomeSiteProgress,
+  getHomeStatistics,
+  type HomeManagerRow,
+  type HomeProvinceRow,
+  type HomeSiteRow,
+  type HomeStatisticsRow,
+} from '@/lib/api/platform-homepage'
 
 const IMAGES = {
   capacity: require('@/assets/images/platform-homepage/install.png'),
@@ -19,6 +26,17 @@ const IMAGES = {
   stations: require('@/assets/images/platform-homepage/stations.png'),
   year: require('@/assets/images/platform-homepage/year.png'),
   yearGoal: require('@/assets/images/platform-homepage/year-goal.png'),
+}
+
+/** 与原站一致：进入页面即查询，之后每 30 分钟刷新一次 */
+const REFRESH_INTERVAL = 30 * 60 * 1000
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+type Accuracy = 'MONTH' | 'YEAR'
+
+function currentMonth() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 function toUnit(raw: unknown, start = 0, units = ['kWh', 'MWh', 'GWh', 'TWh']) {
@@ -45,16 +63,24 @@ function progressPercent(raw: unknown) {
   return Math.max(0, Math.min(100, Math.round(Number(raw || 0) * 10_000) / 100))
 }
 
-function provinceTarget(row: any, mode: 'serviceHours' | 'energyKwh') {
+function provinceTarget(row: HomeProvinceRow | HomeSiteRow, mode: 'serviceHours' | 'energyKwh') {
   return mode === 'serviceHours'
     ? Number(row.energyKwhAsOfTodayServiceHours || 0).toFixed(2)
     : (Number(row.energyKwhAsOfToday || 0) / 1000).toFixed(2)
 }
 
-function provinceCurrent(row: any, mode: 'serviceHours' | 'energyKwh') {
+function provinceCurrent(row: HomeProvinceRow | HomeSiteRow, mode: 'serviceHours' | 'energyKwh') {
   return mode === 'serviceHours'
     ? Number(row.energyKwhCurrentAsOfTodayServiceHours || 0).toFixed(2)
     : (Number(row.energyKwhCurrentAsOfToday || 0) / 1000).toFixed(2)
+}
+
+function errorMessage(error: unknown) {
+  if (error instanceof Error) {
+    const message = error.message.trim()
+    if (message && !/notlogin|not login|401/i.test(message)) return message
+  }
+  return '登录状态已失效，请重新登录后查看国内首页'
 }
 
 function ProgressBar({ percent, color }: { percent: number; color: string }) {
@@ -138,43 +164,177 @@ function MetricCard({
 export default function OamHomePage() {
   const { width } = useWindowDimensions()
   const wide = width >= 1024
-  const [accuracy, setAccuracy] = useState<'MONTH' | 'YEAR'>('MONTH')
+  const [accuracy, setAccuracy] = useState<Accuracy>('MONTH')
   const [metricMode, setMetricMode] = useState<'energyKwh' | 'serviceHours'>('serviceHours')
-  const [month, setMonth] = useState('2026-10')
+  const [month, setMonth] = useState(currentMonth)
+  const [monthInput, setMonthInput] = useState(currentMonth)
   const [selectedProvince, setSelectedProvince] = useState<null | string>(null)
   const [page, setPage] = useState(0)
 
-  const statistics = dashboard.statistics?.data ?? {}
-  const provinceRows: any[] =
-    (accuracy === 'MONTH' ? dashboard.month?.data : dashboard.year?.data) ?? []
-  const managerRows: any[] =
-    (accuracy === 'MONTH' ? dashboard.managersMonth?.data : dashboard.managersYear?.data) ?? []
-  const provincePages: any[][] = []
-  for (let index = 0; index < provinceRows.length; index += 9) {
-    provincePages.push(provinceRows.slice(index, index + 9))
-  }
+  const [statistics, setStatistics] = useState<HomeStatisticsRow | null>(null)
+  const [provinceRows, setProvinceRows] = useState<HomeProvinceRow[]>([])
+  const [managerRows, setManagerRows] = useState<HomeManagerRow[]>([])
+  const [siteRows, setSiteRows] = useState<HomeSiteRow[]>([])
+  const [boardsLoading, setBoardsLoading] = useState(true)
+  const [sitesLoading, setSitesLoading] = useState(false)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+
+  const statsRequest = useRef(0)
+  const boardsRequest = useRef(0)
+  const sitesRequest = useRef(0)
+
+  /** 分数据源记录失败原因：某一块失败时其他块仍可正常展示 */
+  const reportError = useCallback((key: string, err: unknown) => {
+    setErrors((prev) => ({ ...prev, [key]: errorMessage(err) }))
+  }, [])
+
+  const clearError = useCallback((key: string) => {
+    setErrors((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }, [])
+
+  const error = Object.values(errors)[0] ?? null
+
+  /** 顶部指标（当年 / 当月发电量等）走实时接口，和原站同一数据源 */
+  const loadStatistics = useCallback(async () => {
+    const request = statsRequest.current + 1
+    statsRequest.current = request
+    try {
+      const data = await getHomeStatistics()
+      if (statsRequest.current !== request) return
+      setStatistics(data)
+      clearError('statistics')
+    } catch (err) {
+      if (statsRequest.current !== request) return
+      setStatistics(null)
+      reportError('statistics', err)
+    }
+  }, [clearError, reportError])
+
+  /** 全国省市看板 + 运维经理看板 */
+  const loadBoards = useCallback(async () => {
+    const request = boardsRequest.current + 1
+    boardsRequest.current = request
+    setBoardsLoading(true)
+    try {
+      const [provinces, managers] = await Promise.all([
+        getHomeProvinceProgress({ accuracy, month }),
+        getHomeManagerProgress({ accuracy, month }),
+      ])
+      if (boardsRequest.current !== request) return
+      setProvinceRows(provinces)
+      setManagerRows(managers)
+      clearError('boards')
+    } catch (err) {
+      if (boardsRequest.current !== request) return
+      setProvinceRows([])
+      setManagerRows([])
+      reportError('boards', err)
+    } finally {
+      if (boardsRequest.current === request) setBoardsLoading(false)
+    }
+  }, [accuracy, month, clearError, reportError])
+
+  /** 省份下钻：该省电站明细 */
+  const loadSites = useCallback(
+    async (province: string) => {
+      const request = sitesRequest.current + 1
+      sitesRequest.current = request
+      setSitesLoading(true)
+      try {
+        const list = await getHomeSiteProgress({ accuracy, month, province })
+        if (sitesRequest.current !== request) return
+        setSiteRows(list)
+        clearError('sites')
+      } catch (err) {
+        if (sitesRequest.current !== request) return
+        setSiteRows([])
+        reportError('sites', err)
+      } finally {
+        if (sitesRequest.current === request) setSitesLoading(false)
+      }
+    },
+    [accuracy, clearError, month, reportError]
+  )
+
+  const refreshAll = useCallback(() => {
+    void loadStatistics()
+    void loadBoards()
+    if (selectedProvince) void loadSites(selectedProvince)
+  }, [loadBoards, loadSites, loadStatistics, selectedProvince])
+
+  useEffect(() => {
+    void loadStatistics()
+  }, [loadStatistics])
+
+  // 年 / 月切换、月份变化后重新查询两个看板
+  useEffect(() => {
+    void loadBoards()
+  }, [loadBoards])
+
+  // 原站每 30 分钟自动刷新一次，保证发电量与线上一致
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void loadStatistics()
+      void loadBoards()
+    }, REFRESH_INTERVAL)
+    return () => clearInterval(timer)
+  }, [loadBoards, loadStatistics])
+
+  // 月份输入：格式合法后防抖生效，避免每次击键都打后端
+  useEffect(() => {
+    if (!MONTH_PATTERN.test(monthInput) || monthInput === month) return
+    // 与原站一致：不允许查询未来月份
+    if (monthInput > currentMonth()) return
+    const timer = setTimeout(() => setMonth(monthInput), 500)
+    return () => clearTimeout(timer)
+  }, [month, monthInput])
+
+  // 切换省份 / 月份 / 年视图时重新取下钻明细
+  useEffect(() => {
+    if (!selectedProvince) {
+      setSiteRows([])
+      clearError('sites')
+      return
+    }
+    void loadSites(selectedProvince)
+  }, [clearError, loadSites, selectedProvince])
+
+  const provincePages = useMemo(() => {
+    const pages: HomeProvinceRow[][] = []
+    for (let index = 0; index < provinceRows.length; index += 9) {
+      pages.push(provinceRows.slice(index, index + 9))
+    }
+    return pages
+  }, [provinceRows])
   const currentPage = Math.min(page, Math.max(0, provincePages.length - 1))
   const pageRows = provincePages[currentPage] ?? []
 
-  const periodText =
-    accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
+  useEffect(() => {
+    setPage(0)
+  }, [accuracy, month])
+
+  const periodText = accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
   const modeLabel = metricMode === 'serviceHours' ? '满发' : '电量'
   const unit = metricMode === 'serviceHours' ? 'h' : 'MWh'
+  const monthInvalid = monthInput !== '' && !MONTH_PATTERN.test(monthInput)
+  const monthInFuture = MONTH_PATTERN.test(monthInput) && monthInput > currentMonth()
 
-  const siteRows: any[] = selectedProvince
-    ? ((accuracy === 'MONTH'
-        ? dashboard.sites?.[selectedProvince]?.data
-        : dashboard.sitesYear?.[selectedProvince]?.data) ?? []
-      ).map((row: any, index: number) => ({
+  const tableSiteRows = useMemo(
+    () =>
+      siteRows.map((row, index) => ({
         ...row,
-        // The static source data contains duplicate numeric ids and, in some
-        // snapshots, duplicate siteUuid values. Use the row position so React
-        // keys stay unique regardless of upstream data quality.
-        id: `site-${index}`,
-      }))
-    : []
+        // 原站存在重复 id / 重复 siteUuid 的历史数据，用行号保证 key 唯一
+        id: `site-${row.siteUuid ?? row.siteName ?? index}-${index}`,
+      })),
+    [siteRows]
+  )
 
-  const siteColumns: DataTableColumn<any>[] = [
+  const siteColumns: DataTableColumn<(typeof tableSiteRows)[number]>[] = [
     {
       key: 'siteName',
       title: '电站名称',
@@ -236,54 +396,63 @@ export default function OamHomePage() {
       image: IMAGES.yearGoal,
       progress: null,
       title: '全年目标电量',
-      ...toUnit(statistics.energyKwh),
+      ...toUnit(statistics?.energyKwh),
     },
     {
       bg: '#FFE6EC',
       color: '#F379BA',
       image: IMAGES.year,
-      progress: progressPercent(statistics.progressAsOfToday),
+      progress: statistics ? progressPercent(statistics.progressAsOfToday) : null,
       title: '当年发电量',
-      ...toUnit(statistics.energyKwhCurrentAsOfToday),
+      ...toUnit(statistics?.energyKwhCurrentAsOfToday),
     },
     {
       bg: '#DCFCE7',
       image: IMAGES.monthGoal,
       progress: null,
       title: '当月目标电量',
-      ...toUnit(statistics.energyKwhMonth),
+      ...toUnit(statistics?.energyKwhMonth),
     },
     {
       bg: '#FDF4EB',
       color: '#FEA047',
       image: IMAGES.month,
-      progress: progressPercent(statistics.progressMonthAsOfToday),
+      progress: statistics ? progressPercent(statistics.progressMonthAsOfToday) : null,
       title: '当月发电量',
-      ...toUnit(statistics.energyKwhMonthCurrentAsOfToday),
+      ...toUnit(statistics?.energyKwhMonthCurrentAsOfToday),
     },
   ]
 
   const exportCsv = async () => {
-    const source = selectedProvince ? siteRows : provinceRows
-    if (source.length === 0) return
-    const headers = selectedProvince
-      ? ['电站名称', '装机容量(kWp)', '目标满发(h)', '当前达成满发(h)', '达成率']
-      : ['省份', '电站数量', '装机容量(kWp)', '目标满发(h)', '当前达成率']
-    const rows = selectedProvince
-      ? source.map((row) => [
-          row.siteName,
-          Number(row.installcapacity).toFixed(2),
-          row.energyKwhAsOfTodayServiceHours,
-          row.energyKwhCurrentAsOfTodayServiceHours,
-          progressPercent(row.progressAsOfToday),
-        ])
-      : source.map((row) => [
-          row.province,
-          row.stationNum,
-          Number(row.installcapacity).toFixed(2),
-          row.energyKwhAsOfTodayServiceHours,
-          progressPercent(row.progressAsOfToday),
-        ])
+    let headers: string[]
+    let rows: Array<Array<number | string | undefined>>
+    if (selectedProvince) {
+      if (tableSiteRows.length === 0) return
+      headers = [
+        '电站名称',
+        '装机容量(kWp)',
+        `目标${modeLabel}(${unit})`,
+        `当前达成${modeLabel}(${unit})`,
+        '达成率',
+      ]
+      rows = tableSiteRows.map((row) => [
+        row.siteName,
+        Number(row.installcapacity).toFixed(2),
+        provinceTarget(row, metricMode),
+        provinceCurrent(row, metricMode),
+        progressPercent(row.progressAsOfToday),
+      ])
+    } else {
+      if (provinceRows.length === 0) return
+      headers = ['省份', '电站数量', '装机容量(kWp)', `目标${modeLabel}(${unit})`, '当前达成率']
+      rows = provinceRows.map((row) => [
+        row.province,
+        row.stationNum,
+        Number(row.installcapacity).toFixed(2),
+        provinceTarget(row, metricMode),
+        progressPercent(row.progressAsOfToday),
+      ])
+    }
     const content = [headers, ...rows]
       .map((line) => line.map((cell) => `"${cell ?? ''}"`).join(','))
       .join('\r\n')
@@ -312,13 +481,17 @@ export default function OamHomePage() {
               image={IMAGES.stations}
               label="电站数量"
               unit="个"
-              value={String(statistics.stationNum ?? 0)}
+              value={statistics ? String(statistics.stationNum ?? 0) : '—'}
             />
             <MetricCard
               image={IMAGES.capacity}
               label="装机容量"
-              unit={toUnit(statistics.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).unit}
-              value={toUnit(statistics.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).value}
+              unit={toUnit(statistics?.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).unit}
+              value={
+                statistics
+                  ? toUnit(statistics.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp']).value
+                  : '—'
+              }
             />
           </XStack>
 
@@ -348,10 +521,10 @@ export default function OamHomePage() {
                   </Text>
                   <XStack items="baseline" gap={3}>
                     <Text fontSize={18} fontWeight="600" color="$color">
-                      {metric.value}
+                      {statistics ? metric.value : '—'}
                     </Text>
                     <Text fontSize={11} color="$gray10">
-                      {metric.unit}
+                      {statistics ? metric.unit : ''}
                     </Text>
                   </XStack>
                   {metric.progress !== null ? (
@@ -367,6 +540,19 @@ export default function OamHomePage() {
             ))}
           </XStack>
         </XStack>
+
+        {error ? (
+          <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10} gap={8}>
+            <Text fontSize={13} color="$red10">
+              {error}
+            </Text>
+            <XStack>
+              <AppButton onPress={refreshAll} size="sm" variant="outline">
+                重试
+              </AppButton>
+            </XStack>
+          </YStack>
+        ) : null}
 
         <XStack flexDirection={wide ? 'row' : 'column'} gap={16} width="100%" items="flex-start">
           <YStack
@@ -393,8 +579,13 @@ export default function OamHomePage() {
                   onChange={(value) => setMetricMode(value as 'energyKwh' | 'serviceHours')}
                 />
                 {accuracy === 'MONTH' ? (
-                  <YStack width={104}>
-                    <AppInput value={month} onChangeText={setMonth} placeholder="2026-10" />
+                  <YStack width={132}>
+                    <AppInput
+                      value={monthInput}
+                      onChangeText={setMonthInput}
+                      placeholder="2026-10"
+                      error={monthInvalid || monthInFuture}
+                    />
                   </YStack>
                 ) : null}
                 <Segmented
@@ -403,13 +594,24 @@ export default function OamHomePage() {
                     { label: '月', value: 'MONTH' },
                   ]}
                   value={accuracy}
-                  onChange={(value) => setAccuracy(value as 'MONTH' | 'YEAR')}
+                  onChange={(value) => setAccuracy(value as Accuracy)}
                 />
+                <AppButton size="sm" variant="outline" onPress={refreshAll}>
+                  刷新
+                </AppButton>
                 <AppButton size="sm" onPress={() => void exportCsv()}>
                   导出
                 </AppButton>
               </XStack>
             </XStack>
+
+            {accuracy === 'MONTH' && (monthInvalid || monthInFuture) ? (
+              <Text fontSize={12} color="$red10">
+                {monthInvalid
+                  ? '月份格式需为 YYYY-MM，例如 2026-10'
+                  : '不能查询未来月份，请选择当前月或更早的月份'}
+              </Text>
+            ) : null}
 
             {selectedProvince ? (
               <YStack gap={10}>
@@ -428,15 +630,38 @@ export default function OamHomePage() {
                     返回全国
                   </AppButton>
                 </XStack>
-                <DataTable columns={siteColumns} rows={siteRows} />
+                {sitesLoading ? (
+                  <Text fontSize={13} color="$gray10">
+                    正在加载电站明细…
+                  </Text>
+                ) : null}
+                {!sitesLoading && tableSiteRows.length === 0 ? (
+                  <Text fontSize={13} color="$gray10">
+                    该省份在 {periodText} 暂无电站达成数据
+                  </Text>
+                ) : null}
+                {tableSiteRows.length > 0 ? (
+                  <DataTable columns={siteColumns} rows={tableSiteRows} />
+                ) : null}
               </YStack>
             ) : (
               <YStack gap={10}>
+                {boardsLoading && provinceRows.length === 0 ? (
+                  <Text fontSize={13} color="$gray10">
+                    正在加载全国省市发电数据…
+                  </Text>
+                ) : null}
+                {!boardsLoading && provinceRows.length === 0 ? (
+                  <Text fontSize={13} color="$gray10">
+                    暂无 {periodText} 的省市发电数据
+                  </Text>
+                ) : null}
+
                 <XStack flexWrap="wrap" gap={10} width="100%">
                   {pageRows.map((province) => (
                     <Pressable
                       key={province.province}
-                      onPress={() => setSelectedProvince(province.province)}
+                      onPress={() => province.province && setSelectedProvince(province.province)}
                       style={{ flexGrow: 1, flexBasis: wide ? '31%' : '100%', minWidth: 220 }}
                     >
                       <YStack
@@ -556,8 +781,13 @@ export default function OamHomePage() {
               </Text>
               <XStack gap={8} items="center">
                 {accuracy === 'MONTH' ? (
-                  <YStack width={100}>
-                    <AppInput value={month} onChangeText={setMonth} placeholder="2026-10" />
+                  <YStack width={132}>
+                    <AppInput
+                      value={monthInput}
+                      onChangeText={setMonthInput}
+                      placeholder="2026-10"
+                      error={monthInvalid || monthInFuture}
+                    />
                   </YStack>
                 ) : null}
                 <Segmented
@@ -566,13 +796,24 @@ export default function OamHomePage() {
                     { label: '月', value: 'MONTH' },
                   ]}
                   value={accuracy}
-                  onChange={(value) => setAccuracy(value as 'MONTH' | 'YEAR')}
+                  onChange={(value) => setAccuracy(value as Accuracy)}
                 />
               </XStack>
             </XStack>
 
             <YStack gap={10}>
-              {managerRows.map((manager) => {
+              {boardsLoading && managerRows.length === 0 ? (
+                <Text fontSize={13} color="$gray10">
+                  正在加载运维经理看板…
+                </Text>
+              ) : null}
+              {!boardsLoading && managerRows.length === 0 ? (
+                <Text fontSize={13} color="$gray10">
+                  暂无 {periodText} 的运维经理看板数据
+                </Text>
+              ) : null}
+
+              {managerRows.map((manager, managerIndex) => {
                 const total = Number(manager.normalTotal || 1)
                 const funnel = [
                   ['优', manager.niceTotal, '#60D8AA'],
@@ -589,7 +830,7 @@ export default function OamHomePage() {
 
                 return (
                   <XStack
-                    key={manager.uuid ?? manager.id}
+                    key={`${manager.uuid ?? manager.id ?? managerIndex}-${managerIndex}`}
                     gap={12}
                     rounded={10}
                     borderWidth={1}
@@ -677,7 +918,7 @@ export default function OamHomePage() {
                       </YStack>
                     </YStack>
 
-                    <YStack width={230} minW={210} justify="center">
+                    <YStack width={220} minW={210} justify="center">
                       <FunnelChart items={funnel} />
                     </YStack>
                   </XStack>

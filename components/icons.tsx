@@ -130,6 +130,129 @@ export function NavIcon({ name, color = '#667085', size = 24 }: IconProps) {
   }
 }
 
+export type UiGlyphName = 'chevron-left' | 'chevron-right' | 'eye' | 'pencil' | 'refresh' | 'trash'
+
+/**
+ * Line glyphs for inline row / card actions, mirroring the lucide icons the
+ * source admin (`aofeine-yz`) renders in Ant Design card action bars.
+ */
+export function UiGlyph({
+  name,
+  color = '#667085',
+  size = 18,
+}: {
+  name: UiGlyphName
+  color?: ColorValue
+  size?: number
+}) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none' as const }
+
+  switch (name) {
+    case 'chevron-left':
+      return (
+        <Svg {...common}>
+          <Path
+            d="M15 5l-7 7 7 7"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      )
+    case 'chevron-right':
+      return (
+        <Svg {...common}>
+          <Path
+            d="M9 5l7 7-7 7"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      )
+    case 'eye':
+      return (
+        <Svg {...common}>
+          <Path
+            d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+          />
+          <Circle cx="12" cy="12" r="3" stroke={color} strokeWidth={1.75} />
+        </Svg>
+      )
+    case 'pencil':
+      return (
+        <Svg {...common}>
+          <Path d="M12 20h9" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+          <Path
+            d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+          />
+        </Svg>
+      )
+    case 'refresh':
+      return (
+        <Svg {...common}>
+          <Path
+            d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M21 3v5h-5"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M8 16H3v5"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      )
+    case 'trash':
+      return (
+        <Svg {...common}>
+          <Path d="M3 6h18" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+          <Path
+            d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+          />
+          <Path d="M10 11v6M14 11v6" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+        </Svg>
+      )
+    default:
+      return null
+  }
+}
+
 export function SunIcon({ color = '#667085', size = 20 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">

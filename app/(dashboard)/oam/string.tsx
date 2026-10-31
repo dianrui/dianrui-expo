@@ -211,7 +211,7 @@ export default function StringInfoPage() {
             const open = expandedSn === row.sn
             return (
               <YStack
-                key={row.uuid}
+                key={`${row.uuid}-${row.sn}`}
                 rounded={14}
                 borderWidth={1}
                 borderColor="$borderColor"

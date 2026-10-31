@@ -46,11 +46,13 @@
 - OAM work-order create/edit form, Huawei cloud station/device pages, and charging aging statistics.
 - UI cleanup: removed duplicate page titles and all "数据来自 …" subtitles across pages.
 - OAM 国内首页 rebuilt to match the source dashboard: metric cards, province board with drill-down, manager funnel cards, using the source dataset and assets.
+- OAM 国内首页 now reads the live dashboard APIs (`/statistics`, `/progress`, `/progress/operationManager`, `/progress/site`) with a 30-minute auto refresh, so 当年/当月发电量 track the original site instead of a frozen snapshot.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 
 ### Fixed
 - Password inputs on web rendered as plain text because Tamagui ignores `secureTextEntry`; `AppInput` now sets `type="password"` so the 显示/隐藏 toggle works.
+- 运维经理看板 funnel: each layer's percentage was drawn on the layer's bottom edge (`centerY + 11`); it now uses the original chart's baseline (`centerY + 3`) and cone geometry, so the values sit in the vertical center of every layer.
 
 ## [1.0.0] — 2026-10-31
 

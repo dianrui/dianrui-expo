@@ -240,7 +240,7 @@ export function AppSidebar() {
                     const subActive = pathMatches(pathname, sub.href)
                     return (
                       <Button
-                        key={sub.href}
+                        key={`${sub.href}-${sub.name}`}
                         unstyled
                         onPress={() => {
                           setOpenKey(null)

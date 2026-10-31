@@ -80,15 +80,17 @@ function normalizeVoltage(value?: null | string) {
 
 function Chip({
   active,
+  disabled,
   label,
   onPress,
 }: {
   active: boolean
+  disabled?: boolean
   label: string
   onPress: () => void
 }) {
   return (
-    <Pressable onPress={onPress}>
+    <Pressable disabled={disabled} onPress={disabled ? undefined : onPress}>
       <YStack
         px={12}
         py={8}
@@ -96,6 +98,7 @@ function Chip({
         borderWidth={1}
         borderColor={(active ? '$blue9' : '$borderColor') as any}
         bg={(active ? '$blue3' : '$background') as any}
+        opacity={disabled ? 0.55 : 1}
       >
         <Text fontSize={12} color="$color">
           {label}
@@ -127,8 +130,10 @@ function Field({
 
 export default function StationEditPage() {
   const router = useRouter()
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, mode } = useLocalSearchParams<{ id?: string; mode?: string }>()
   const editing = Boolean(id && id !== '0')
+  /** 源站「查看」进入本页时带 mode=look：字段只读、隐藏保存 */
+  const look = mode === 'look' && editing
   const [form, setForm] = useState<FormState>(EMPTY)
   const [categories, setCategories] = useState<StationCategory[]>([])
   const [loading, setLoading] = useState(editing)
@@ -185,6 +190,7 @@ export default function StationEditPage() {
   }, [editing, id])
 
   const save = useCallback(async () => {
+    if (look) return
     if (!form.name.trim()) {
       setError('请填写电站名称')
       return
@@ -231,16 +237,16 @@ export default function StationEditPage() {
     } finally {
       setSaving(false)
     }
-  }, [editing, form, id, router])
+  }, [editing, form, id, look, router])
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={editing ? '编辑电站' : '新增电站'}  hideTitle />
+      <PageBreadcrumb pageTitle={look ? '电站详情' : editing ? '编辑电站' : '新增电站'} hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
           <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {editing ? '编辑电站' : '新增电站'}
+            {look ? form.name || '电站详情' : editing ? '编辑电站' : '新增电站'}
           </Text>
           <Text fontSize={13} color="$gray10">
             {editing ? `ID ${id}` : '填写电站基础信息，保存后回到电站列表'}
@@ -250,9 +256,11 @@ export default function StationEditPage() {
           <AppButton size="sm" variant="outline" onPress={() => router.back()}>
             返回
           </AppButton>
-          <AppButton size="sm" disabled={saving || loading} onPress={() => void save()}>
-            {saving ? '保存中…' : '保存'}
-          </AppButton>
+          {look ? null : (
+            <AppButton size="sm" disabled={saving || loading} onPress={() => void save()}>
+              {saving ? '保存中…' : '保存'}
+            </AppButton>
+          )}
         </XStack>
       </XStack>
 
@@ -279,7 +287,11 @@ export default function StationEditPage() {
         >
           <XStack flexWrap="wrap" gap={14}>
             <Field label="电站名称" required>
-              <AppInput value={form.name} onChangeText={(value) => update('name', value)} />
+              <AppInput
+                value={form.name}
+                onChangeText={(value) => update('name', value)}
+                disabled={look}
+              />
             </Field>
             {editing ? (
               <Field label="能源公司">
@@ -295,27 +307,35 @@ export default function StationEditPage() {
                 value={form.provincecitydistrict}
                 onChangeText={(value) => update('provincecitydistrict', value)}
                 placeholder="省-市-区"
+                disabled={look}
               />
             </Field>
             <Field label="负责人">
               <AppInput
                 value={form.chargeperson}
                 onChangeText={(value) => update('chargeperson', value)}
+                disabled={look}
               />
             </Field>
             <Field label="负责人电话">
-              <AppInput value={form.phone} onChangeText={(value) => update('phone', value)} />
+              <AppInput
+                value={form.phone}
+                onChangeText={(value) => update('phone', value)}
+                disabled={look}
+              />
             </Field>
             <Field label="业主">
               <AppInput
                 value={form.contactOwner}
                 onChangeText={(value) => update('contactOwner', value)}
+                disabled={look}
               />
             </Field>
             <Field label="业主电话">
               <AppInput
                 value={form.contactPhone}
                 onChangeText={(value) => update('contactPhone', value)}
+                disabled={look}
               />
             </Field>
             <Field label="装机容量 (kWp)">
@@ -323,6 +343,7 @@ export default function StationEditPage() {
                 value={form.installcapacity}
                 onChangeText={(value) => update('installcapacity', value)}
                 keyboardType="numeric"
+                disabled={look}
               />
             </Field>
             <Field label="投资总额 (元)">
@@ -330,6 +351,7 @@ export default function StationEditPage() {
                 value={form.investmentTotal}
                 onChangeText={(value) => update('investmentTotal', value)}
                 keyboardType="numeric"
+                disabled={look}
               />
             </Field>
             <Field label="建站日期">
@@ -337,6 +359,7 @@ export default function StationEditPage() {
                 value={form.builddate}
                 onChangeText={(value) => update('builddate', value)}
                 placeholder="YYYY-MM-DD"
+                disabled={look}
               />
             </Field>
             <Field label="经度">
@@ -344,6 +367,7 @@ export default function StationEditPage() {
                 value={form.longitude}
                 onChangeText={(value) => update('longitude', value)}
                 keyboardType="numeric"
+                disabled={look}
               />
             </Field>
             <Field label="纬度">
@@ -351,6 +375,7 @@ export default function StationEditPage() {
                 value={form.latitude}
                 onChangeText={(value) => update('latitude', value)}
                 keyboardType="numeric"
+                disabled={look}
               />
             </Field>
           </XStack>
@@ -364,6 +389,7 @@ export default function StationEditPage() {
                 <Chip
                   key={item.value}
                   active={form.powerstationtype === item.value}
+                  disabled={look}
                   label={item.label}
                   onPress={() => update('powerstationtype', item.value)}
                 />
@@ -380,6 +406,7 @@ export default function StationEditPage() {
                 <Chip
                   key={item.value}
                   active={form.powergenerationmode === item.value}
+                  disabled={look}
                   label={item.label}
                   onPress={() => update('powergenerationmode', item.value)}
                 />
@@ -396,6 +423,7 @@ export default function StationEditPage() {
                 <Chip
                   key={item.value}
                   active={form.gridsupplypointvoltage === item.value}
+                  disabled={look}
                   label={item.label}
                   onPress={() => update('gridsupplypointvoltage', item.value)}
                 />
@@ -412,6 +440,7 @@ export default function StationEditPage() {
                 <Chip
                   key={item.uuid}
                   active={form.powerstationcategory === item.uuid}
+                  disabled={look}
                   label={item.name}
                   onPress={() => update('powerstationcategory', item.uuid)}
                 />
@@ -424,16 +453,25 @@ export default function StationEditPage() {
               value={form.address}
               onChangeText={(value) => update('address', value)}
               placeholder="详细地址"
+              disabled={look}
             />
           </Field>
 
           <XStack gap={8} justify="flex-end" width="100%">
-            <AppButton variant="outline" size="md" onPress={() => router.back()}>
-              取消
-            </AppButton>
-            <AppButton size="md" disabled={saving || loading} onPress={() => void save()}>
-              {saving ? '保存中…' : '保存'}
-            </AppButton>
+            {look ? (
+              <AppButton variant="outline" size="md" onPress={() => router.back()}>
+                返回
+              </AppButton>
+            ) : (
+              <>
+                <AppButton variant="outline" size="md" onPress={() => router.back()}>
+                  取消
+                </AppButton>
+                <AppButton size="md" disabled={saving || loading} onPress={() => void save()}>
+                  {saving ? '保存中…' : '保存'}
+                </AppButton>
+              </>
+            )}
           </XStack>
         </YStack>
       )}
