@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'expo-router'
 import { Alert, Platform, Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -30,6 +31,7 @@ async function confirmDelete(name: string) {
 }
 
 export default function RoleListPage() {
+  const router = useRouter()
   const [rows, setRows] = useState<RoleRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -132,13 +134,27 @@ export default function RoleListPage() {
     {
       key: 'operation',
       title: '操作',
-      width: 80,
+      width: 120,
       render: (row) => (
-        <Pressable onPress={() => void handleDelete(row)}>
-          <Text fontSize={12} color="$red10">
-            删除
-          </Text>
-        </Pressable>
+        <XStack gap={10}>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/oam/system/role-edit',
+                params: { id: row.id },
+              } as any)
+            }
+          >
+            <Text fontSize={12} color="$blue10">
+              编辑
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => void handleDelete(row)}>
+            <Text fontSize={12} color="$red10">
+              删除
+            </Text>
+          </Pressable>
+        </XStack>
       ),
     },
   ]
@@ -147,14 +163,22 @@ export default function RoleListPage() {
     <YStack gap={20} width="100%">
       <PageBreadcrumb pageTitle="角色管理" />
 
-      <YStack gap={4}>
-        <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-          角色管理
-        </Text>
-        <Text fontSize={13} color="$gray10">
-          共 {total} 个角色 · 数据来自 aofeine 系统服务
-        </Text>
-      </YStack>
+      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
+        <YStack gap={4}>
+          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
+            角色管理
+          </Text>
+          <Text fontSize={13} color="$gray10">
+            共 {total} 个角色 · 数据来自 aofeine 系统服务
+          </Text>
+        </YStack>
+        <AppButton
+          size="sm"
+          onPress={() => router.push('/oam/system/role-edit?id=0' as any)}
+        >
+          新增角色
+        </AppButton>
+      </XStack>
 
       <YStack
         rounded={14}

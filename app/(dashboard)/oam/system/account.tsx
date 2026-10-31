@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'expo-router'
 import { Alert, Platform, Pressable, ScrollView } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -85,6 +86,7 @@ function succeeded(code: number) {
 }
 
 export default function AccountListPage() {
+  const router = useRouter()
   const [roles, setRoles] = useState<AccountRole[]>([])
   const [roleId, setRoleId] = useState('')
   const [rows, setRows] = useState<AccountRow[]>([])
@@ -309,6 +311,18 @@ export default function AccountListPage() {
       width: 210,
       render: (row) => (
         <XStack gap={12} flexWrap="wrap">
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/oam/system/account-edit',
+                params: { id: row.id },
+              } as any)
+            }
+          >
+            <Text fontSize={12} color="$blue10">
+              编辑
+            </Text>
+          </Pressable>
           <Pressable onPress={() => void handleResetPassword(row)}>
             <Text fontSize={12} color="$blue10">
               重置密码

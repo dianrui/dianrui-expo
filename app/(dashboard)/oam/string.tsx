@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'expo-router'
 import { Pressable, ScrollView } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -24,7 +25,13 @@ function number(value: unknown, digits = 2) {
   return Number.isFinite(parsed) ? parsed.toFixed(digits) : '-'
 }
 
-function StringTable({ rows }: { rows: StringDetailItem[] }) {
+function StringTable({
+  onOpen,
+  rows,
+}: {
+  onOpen: (id: string) => void
+  rows: StringDetailItem[]
+}) {
   const columns = [
     { key: 'pvIndex', title: '组串号', width: 80 },
     { key: 'moduleQuantity', title: '组件数量', width: 90 },
@@ -52,11 +59,17 @@ function StringTable({ rows }: { rows: StringDetailItem[] }) {
           <XStack key={row.id} borderTopWidth={1} borderColor="$borderColor">
             {columns.map((column) => (
               <XStack key={column.key} width={column.width} px={8} py={7}>
-                <Text fontSize={11} color={column.key === 'pvIndex' ? '$color' : '$gray11'}>
-                  {column.key === 'pvIndex'
-                    ? display(row.pvIndex)
-                    : number((row as Record<string, unknown>)[column.key])}
-                </Text>
+                {column.key === 'pvIndex' ? (
+                  <Pressable onPress={() => onOpen(row.id)}>
+                    <Text fontSize={11} color="$blue10">
+                      {display(row.pvIndex)}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text fontSize={11} color="$gray11">
+                    {number((row as Record<string, unknown>)[column.key])}
+                  </Text>
+                )}
               </XStack>
             ))}
           </XStack>
@@ -72,6 +85,7 @@ function StringTable({ rows }: { rows: StringDetailItem[] }) {
 }
 
 export default function StringInfoPage() {
+  const router = useRouter()
   const [rows, setRows] = useState<StringDeviceRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -226,7 +240,15 @@ export default function StringInfoPage() {
                         组串明细加载中…
                       </Text>
                     ) : (
-                      <StringTable rows={strings[row.sn] ?? []} />
+                      <StringTable
+                        onOpen={(id) =>
+                          router.push({
+                            pathname: '/oam/string-detail',
+                            params: { id },
+                          } as any)
+                        }
+                        rows={strings[row.sn] ?? []}
+                      />
                     )}
                   </YStack>
                 ) : null}

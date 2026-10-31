@@ -13,12 +13,12 @@
 | `/PowerStation/powerStation` | 电站列表(运维看板) | `/oam/station-dashboard` | ✅ |
 | `/PowerStation/powerStationList` | 电站列表(营账) | `/charging/stations` | ✅(营账) |
 | `/PowerStation/device` | 设备列表 | `/oam/device` | ✅ |
-| `/PowerStation/device/edit/:id` | 设备信息 | — | ❌ |
+| `/PowerStation/device/edit/:id` | 设备信息 | `/oam/device-edit` | ✅ |
 | `/PowerStation/huawei/powerstation` | 获取电站 | — | ⛔ 0 条 |
 | `/PowerStation/huawei/device` | 获取设备 | — | ⛔ 0 条 |
 | `/PowerStation/powerStation/edit/:id` | 电站信息 | `/oam/station-edit` | ✅ |
 | `/PowerStation/string` | 组串信息 | `/oam/string` | ✅ |
-| `/PowerStation/string/edit/:id` | 组串详情 | — | ❌ |
+| `/PowerStation/string/edit/:id` | 组串详情 | `/oam/string-detail` | ✅ |
 | `/PowerStation/RealTimeMonitoring` | 实时监测 | `/oam/realtime` | ✅ |
 | `/PowerStation/deviceMonitor` | 设备监测 | `/oam/device-monitor` | ✅ |
 
@@ -76,9 +76,9 @@
 |---|---|---|---|
 | `/System/settlementOrgan` | 结算组织 | `/oam/system/settlement-organ` | ✅ |
 | `/System/account` | 账号管理 | `/oam/system/account` | ✅ |
-| `/System/account/edit/:id` | 编辑账号 | — | ❌ |
+| `/System/account/edit/:id` | 编辑账号 | `/oam/system/account-edit` | ✅ |
 | `/System/role` | 角色管理 | `/oam/system/role` | ✅ |
-| `/System/role/edit/:id` | 编辑角色 | — | ⛔ 详情 404 |
+| `/System/role/edit/:id` | 编辑角色 | `/oam/system/role-edit` | 🟡 详情 404,支持新增/部分编辑 |
 | `/System/log/action` | 操作日志 | — | ⛔ MySQL 异常 |
 | `/System/log/login` | 登录日志 | `/oam/system/login-log` | ✅ |
 | `/System/dataDictionary` | 字典管理 | `/oam/system/dictionary` | ✅ |
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 33
+- 已迁/已覆盖:约 37
 - 子任务进行中:0
-- 未开始:约 23(其中部分后端不可用)
+- 未开始:约 19(其中部分后端不可用)

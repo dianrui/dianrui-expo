@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-31T07:44:04.321Z",
+  "generatedAt": "2026-10-31T07:56:23.445Z",
   "version": "1.0.0",
-  "packedBytes": 779677,
-  "packedLabel": "761.4 KB",
+  "packedBytes": 808451,
+  "packedLabel": "789.5 KB",
   "packedFile": "dianrui-expo-1.0.0.tgz",
   "componentTsxCount": 63,
-  "appTsxCount": 69,
+  "appTsxCount": 73,
   "dashboardRouteCount": 20,
   "navHrefCount": 31
 }

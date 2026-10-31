@@ -237,7 +237,7 @@ export default function DeviceListPage() {
           <Cell header width={160}>
             离线时间
           </Cell>
-          <Cell header width={120}>
+          <Cell header width={160}>
             操作
           </Cell>
         </XStack>
@@ -261,7 +261,7 @@ export default function DeviceListPage() {
             <Cell width={160}>
               {row.alarmstate === 'Offline' ? display(row.offlinetime) : '-'}
             </Cell>
-            <XStack width={120} px={8} py={8} gap={10}>
+            <XStack width={160} px={8} py={8} gap={10}>
               <Pressable
                 onPress={() =>
                   router.push({
@@ -272,6 +272,18 @@ export default function DeviceListPage() {
               >
                 <Text fontSize={12} color="$blue10">
                   详情
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: '/oam/device-edit',
+                    params: { id: row.id },
+                  } as any)
+                }
+              >
+                <Text fontSize={12} color="$blue10">
+                  编辑
                 </Text>
               </Pressable>
               <Pressable onPress={() => void handleDelete(row)}>
@@ -479,6 +491,18 @@ export default function DeviceListPage() {
                   }
                 >
                   详情
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="outline"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/oam/device-edit',
+                      params: { id: row.id },
+                    } as any)
+                  }
+                >
+                  编辑
                 </AppButton>
                 <AppButton size="sm" variant="outline" onPress={() => void handleDelete(row)}>
                   删除
