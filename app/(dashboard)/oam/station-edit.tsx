@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Platform, Pressable } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { Platform, useWindowDimensions } from 'react-native'
+import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import { CardBox } from '@/components/kit/TableShell'
+import { FormItem } from '@/components/kit/FormItem'
+import { DateField } from '@/components/kit/DateField'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
+import { AppTextArea } from '@/components/form/TextArea'
+import { RadioGroupField } from '@/components/form/Radio'
 import { AppButton } from '@/components/ui/Button'
 import {
   addStation,
@@ -15,17 +21,41 @@ import {
   type StationPayload,
 } from '@/lib/api/station'
 
+/**
+ * 电站新增 / 编辑页 —— 结构对齐 aofeine-yz `oam/powerstation/station/edit.vue`：
+ * Page(标题) → 单张表单卡（参考页无分组标题、零新增，layout="horizontal" label-col 92）
+ * → 底部操作条（保存 primary / 返回 default，参考页在卡片底部）。
+ *
+ * 字段顺序与参考页 schema 完全一致：
+ * 能源公司（仅编辑，只读）· 电站名称* · 电站类型 · 所在地区 · 负责人 · 手机号码
+ * · 业主名 · 业主电话 · 装机容量 · 投资总额 · 建站时间 · 发电模式 · 电站类别
+ * · 并网点电压 · 经度 · 纬度 · 详细地址（整行 Textarea）。
+ *
+ * 有意偏差：参考页表单为 vertical + 1/2/4 列，本页按作业书要求改为横排
+ * label（92px）+ 1/2/3 列，避免 4 列时控件被 label 挤压。
+ */
+
+/** AntD 默认 label-col，与参考项 labelWidth 一致 */
+const LABEL_WIDTH = 92
+/** 卡片内响应式列间距 / 行间距，同 §3 表单栅格 */
+const GRID_GAP_X = 24
+const GRID_GAP_Y = 16
+/** CardBox 内边距，参考页 `p-4`（桌面 24） */
+const CARD_PADDING = 24
+
 const TYPE_OPTIONS = [
   { label: '集中式', value: 'Centralization' },
   { label: '分布式', value: 'Distributed' },
 ]
 
+/** 对齐参考页 `station.enum.powergenerationmode` */
 const MODE_OPTIONS = [
   { label: '自发自用余电上网', value: 'UserInternet' },
-  { label: '自发自用', value: 'Use' },
+  { label: '自用', value: 'Use' },
   { label: '全额上网', value: 'Internet' },
 ]
 
+/** 参考页并网点电压：接口存 `_380V`，页面展示 `380V` */
 const VOLTAGE_OPTIONS = ['220V', '380V', '10kV', '35kV', '100kV'].map((value) => ({
   label: value,
   value: `_${value}`,
@@ -78,70 +108,60 @@ function normalizeVoltage(value?: null | string) {
   return VOLTAGE_OPTIONS.some((item) => item.value === prefixed) ? prefixed : value
 }
 
-function Chip({
-  active,
-  disabled,
-  label,
-  onPress,
-}: {
-  active: boolean
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable disabled={disabled} onPress={disabled ? undefined : onPress}>
-      <YStack
-        px={12}
-        py={8}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        opacity={disabled ? 0.55 : 1}
-      >
-        <Text fontSize={12} color="$color">
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
+/**
+ * AntD `InputNumber` 行为的轻量替代：过滤非法字符，`precision` 限制小数位。
+ * 参考页仅对经度/纬度设置 precision 6。
+ */
+function numericText(text: string, precision?: number) {
+  const cleaned = text.replace(/[^0-9.]/g, '')
+  if (!/\d/.test(cleaned)) return ''
+  const [head, ...tail] = cleaned.split('.')
+  if (tail.length === 0) return head
+  const decimals = tail.join('')
+  return `${head}.${precision == null ? decimals : decimals.slice(0, precision)}`
 }
 
-function Field({
-  children,
-  label,
-  required,
-}: {
-  children: ReactNode
-  label: string
-  required?: boolean
-}) {
-  return (
-    <YStack gap={5} flex={1} minW={220}>
-      <Text fontSize={12} color="$gray10">
-        {label}
-        {required ? <Text color="$red10"> *</Text> : null}
-      </Text>
-      {children}
-    </YStack>
-  )
+/** 详情里的数字/字符串数值 → 表单文本，保留 0 值 */
+function textOf(value?: null | number | string) {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+/** 参考页 `grid-cols-1 md:grid-cols-2 xl:grid-cols-4`，横排 label 下取 1 / 2 / 3 列 */
+function useGridColumns() {
+  const { width } = useWindowDimensions()
+  return width >= 1280 ? 3 : width >= 768 ? 2 : 1
+}
+
+function chunkFields(
+  fields: { key: string; node: ReactNode }[],
+  columns: number
+): { key: string; node: ReactNode }[][] {
+  const rows: { key: string; node: ReactNode }[][] = []
+  for (let index = 0; index < fields.length; index += columns) {
+    rows.push(fields.slice(index, index + columns))
+  }
+  return rows
 }
 
 export default function StationEditPage() {
   const router = useRouter()
   const { id, mode } = useLocalSearchParams<{ id?: string; mode?: string }>()
-  const editing = Boolean(id && id !== '0')
+  const routeId = String(id ?? '0')
+  const editing = routeId !== '0'
   /** 源站「查看」进入本页时带 mode=look：字段只读、隐藏保存 */
   const look = mode === 'look' && editing
+
   const [form, setForm] = useState<FormState>(EMPTY)
   const [categories, setCategories] = useState<StationCategory[]>([])
   const [loading, setLoading] = useState(editing)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
+  const [nameError, setNameError] = useState<null | string>(null)
+  const columns = useGridColumns()
 
-  const update = (key: keyof FormState, value: string) =>
+  const update = (key: keyof FormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -150,15 +170,19 @@ export default function StationEditPage() {
         const list = await getStationCategories()
         if (!cancelled) setCategories(list ?? [])
       } catch {
-        // categories are optional in the form
+        // 电站类别选项加载失败时保留空下拉，不阻塞信息回显（同参考页）
       }
-      if (!editing || !id) {
+      if (!editing) {
         if (!cancelled) setLoading(false)
         return
       }
       try {
-        const detail = await getStationDetail(String(id))
+        const detail = await getStationDetail(routeId)
         if (cancelled) return
+        if (!detail || !detail.uuid) {
+          setError('加载电站信息失败！')
+          return
+        }
         setForm({
           address: detail.address ?? '',
           builddate: detail.builddate ?? '',
@@ -166,10 +190,10 @@ export default function StationEditPage() {
           contactOwner: detail.contactOwner ?? '',
           contactPhone: detail.contactPhone ?? '',
           gridsupplypointvoltage: normalizeVoltage(detail.gridsupplypointvoltage),
-          installcapacity: detail.installcapacity ? String(detail.installcapacity) : '',
-          investmentTotal: detail.investmentTotal ? String(detail.investmentTotal) : '',
-          latitude: detail.latitude ? String(detail.latitude) : '',
-          longitude: detail.longitude ? String(detail.longitude) : '',
+          installcapacity: textOf(detail.installcapacity),
+          investmentTotal: textOf(detail.investmentTotal),
+          latitude: textOf(detail.latitude),
+          longitude: textOf(detail.longitude),
           name: detail.name ?? '',
           phone: detail.phone ?? '',
           powergenerationmode: detail.powergenerationmode ?? 'Internet',
@@ -179,7 +203,9 @@ export default function StationEditPage() {
           settlementorganizationname: detail.settlementorganizationname ?? '',
         })
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : '加载电站详情失败')
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : '加载电站信息失败！')
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -187,14 +213,26 @@ export default function StationEditPage() {
     return () => {
       cancelled = true
     }
-  }, [editing, id])
+  }, [editing, routeId])
 
-  const save = useCallback(async () => {
-    if (look) return
+  const categoryOptions = useMemo(
+    () => categories.map((item) => ({ label: item.name, value: item.uuid })),
+    [categories]
+  )
+
+  /** 参考页只对「电站名称」设 rules: 'required'，失败文案 `station.edit.tips` */
+  const validate = () => {
     if (!form.name.trim()) {
-      setError('请填写电站名称')
-      return
+      setNameError('请填写必填字段')
+      return false
     }
+    setNameError(null)
+    return true
+  }
+
+  const save = async () => {
+    if (look || saving) return
+    if (!validate()) return
     setSaving(true)
     setError(null)
     const payload: StationPayload = {
@@ -215,16 +253,14 @@ export default function StationEditPage() {
       powerstationtype: form.powerstationtype || undefined,
       provincecitydistrict: form.provincecitydistrict || undefined,
     }
-    if (editing && id) {
-      payload.uuid = String(id)
+    if (editing) {
+      payload.uuid = routeId
       payload.settlementorganizationname = form.settlementorganizationname || undefined
     }
     try {
-      const result = editing
-        ? await updateStation(payload)
-        : await addStation(payload)
+      const result = editing ? await updateStation(payload) : await addStation(payload)
       if (result.code !== 200) {
-        setError(result.msg || '保存失败')
+        setError(result.msg || '保存失败！')
         return
       }
       if (Platform.OS === 'web') {
@@ -233,248 +269,331 @@ export default function StationEditPage() {
         router.back()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败')
+      setError(err instanceof Error ? err.message : '保存失败！')
     } finally {
       setSaving(false)
     }
-  }, [editing, form, id, look, router])
+  }
+
+  const fields: { key: string; node: ReactNode }[] = []
+
+  // 源站仅在编辑时展示「能源公司」，取结算组织名称，只读
+  if (editing) {
+    fields.push({
+      key: 'settlementorganizationname',
+      node: (
+        <FormItem label="能源公司" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput value={form.settlementorganizationname} disabled />
+        </FormItem>
+      ),
+    })
+  }
+
+  fields.push(
+    {
+      key: 'name',
+      node: (
+        <FormItem
+          label="电站名称"
+          required
+          horizontal
+          labelWidth={LABEL_WIDTH}
+          error={nameError ?? undefined}
+        >
+          <AppInput
+            value={form.name}
+            onChangeText={(value) => {
+              update('name', value)
+              if (nameError) setNameError(null)
+            }}
+            placeholder="请输入电站名称"
+            disabled={look}
+            error={Boolean(nameError)}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'powerstationtype',
+      node: (
+        <FormItem label="电站类型" horizontal labelWidth={LABEL_WIDTH}>
+          <RadioGroupField
+            value={form.powerstationtype}
+            onChange={(value) => update('powerstationtype', value)}
+            orientation="horizontal"
+            options={TYPE_OPTIONS}
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'provincecitydistrict',
+      node: (
+        <FormItem label="所在地区" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.provincecitydistrict}
+            onChangeText={(value) => update('provincecitydistrict', value)}
+            placeholder="省-市-区"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'chargeperson',
+      node: (
+        <FormItem label="负责人" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.chargeperson}
+            onChangeText={(value) => update('chargeperson', value)}
+            placeholder="请输入负责人"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'phone',
+      node: (
+        <FormItem label="手机号码" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.phone}
+            onChangeText={(value) => update('phone', value)}
+            placeholder="请输入手机号码"
+            keyboardType="phone-pad"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'contactOwner',
+      node: (
+        <FormItem label="业主名" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.contactOwner}
+            onChangeText={(value) => update('contactOwner', value)}
+            placeholder="请输入业主名"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'contactPhone',
+      node: (
+        <FormItem label="业主电话" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.contactPhone}
+            onChangeText={(value) => update('contactPhone', value)}
+            placeholder="请输入业主电话"
+            keyboardType="phone-pad"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'installcapacity',
+      node: (
+        <FormItem label="装机容量" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.installcapacity}
+            onChangeText={(value) => update('installcapacity', numericText(value))}
+            placeholder="请输入装机容量"
+            keyboardType="decimal-pad"
+            suffix={
+              <Text fontSize={13} lineHeight={18} color="$gray10">
+                kwp
+              </Text>
+            }
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'investmentTotal',
+      node: (
+        <FormItem label="投资总额" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.investmentTotal}
+            onChangeText={(value) => update('investmentTotal', numericText(value))}
+            placeholder="请输入投资总额"
+            keyboardType="decimal-pad"
+            suffix={
+              <Text fontSize={13} lineHeight={18} color="$gray10">
+                元
+              </Text>
+            }
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'builddate',
+      node: (
+        <FormItem label="建站时间" horizontal labelWidth={LABEL_WIDTH}>
+          <DateField
+            value={form.builddate}
+            onChange={(value) => update('builddate', value)}
+            mode="date"
+            placeholder="请选择日期"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'powergenerationmode',
+      node: (
+        <FormItem label="发电模式" horizontal labelWidth={LABEL_WIDTH}>
+          <AppSelect
+            value={form.powergenerationmode}
+            onChange={(value) => update('powergenerationmode', value)}
+            options={MODE_OPTIONS}
+            placeholder="请选择"
+            allowClear
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'powerstationcategory',
+      node: (
+        <FormItem label="电站类别" horizontal labelWidth={LABEL_WIDTH}>
+          <AppSelect
+            value={form.powerstationcategory}
+            onChange={(value) => update('powerstationcategory', value)}
+            options={categoryOptions}
+            placeholder="请选择"
+            allowClear
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'gridsupplypointvoltage',
+      node: (
+        <FormItem label="并网点电压" horizontal labelWidth={LABEL_WIDTH}>
+          <AppSelect
+            value={form.gridsupplypointvoltage}
+            onChange={(value) => update('gridsupplypointvoltage', value)}
+            options={VOLTAGE_OPTIONS}
+            placeholder="请选择"
+            allowClear
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'longitude',
+      node: (
+        <FormItem label="经度" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.longitude}
+            onChangeText={(value) => update('longitude', numericText(value, 6))}
+            placeholder="请输入经度"
+            keyboardType="decimal-pad"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'latitude',
+      node: (
+        <FormItem label="纬度" horizontal labelWidth={LABEL_WIDTH}>
+          <AppInput
+            value={form.latitude}
+            onChangeText={(value) => update('latitude', numericText(value, 6))}
+            placeholder="请输入纬度"
+            keyboardType="decimal-pad"
+            disabled={look}
+          />
+        </FormItem>
+      ),
+    }
+  )
+
+  const title = look
+    ? form.name || '编辑电站'
+    : editing
+      ? '编辑电站'
+      : '新建电站'
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={look ? '电站详情' : editing ? '编辑电站' : '新增电站'} hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {look ? form.name || '电站详情' : editing ? '编辑电站' : '新增电站'}
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {editing ? `ID ${id}` : '填写电站基础信息，保存后回到电站列表'}
-          </Text>
-        </YStack>
-        <XStack gap={8}>
-          <AppButton size="sm" variant="outline" onPress={() => router.back()}>
-            返回
-          </AppButton>
-          {look ? null : (
-            <AppButton size="sm" disabled={saving || loading} onPress={() => void save()}>
-              {saving ? '保存中…' : '保存'}
-            </AppButton>
-          )}
-        </XStack>
-      </XStack>
-
+    <PageShell title={title}>
       {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
+        <Text fontSize={13} color="$red10">
+          {error}
+        </Text>
       ) : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <CardBox p={28} items="center">
+          <Spinner size="large" color="$gray9" />
+        </CardBox>
       ) : (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={18}
-          gap={16}
-        >
-          <XStack flexWrap="wrap" gap={14}>
-            <Field label="电站名称" required>
-              <AppInput
-                value={form.name}
-                onChangeText={(value) => update('name', value)}
-                disabled={look}
-              />
-            </Field>
-            {editing ? (
-              <Field label="能源公司">
-                <AppInput
-                  value={form.settlementorganizationname}
-                  onChangeText={(value) => update('settlementorganizationname', value)}
-                  disabled
-                />
-              </Field>
-            ) : null}
-            <Field label="所在地区">
-              <AppInput
-                value={form.provincecitydistrict}
-                onChangeText={(value) => update('provincecitydistrict', value)}
-                placeholder="省-市-区"
-                disabled={look}
-              />
-            </Field>
-            <Field label="负责人">
-              <AppInput
-                value={form.chargeperson}
-                onChangeText={(value) => update('chargeperson', value)}
-                disabled={look}
-              />
-            </Field>
-            <Field label="负责人电话">
-              <AppInput
-                value={form.phone}
-                onChangeText={(value) => update('phone', value)}
-                disabled={look}
-              />
-            </Field>
-            <Field label="业主">
-              <AppInput
-                value={form.contactOwner}
-                onChangeText={(value) => update('contactOwner', value)}
-                disabled={look}
-              />
-            </Field>
-            <Field label="业主电话">
-              <AppInput
-                value={form.contactPhone}
-                onChangeText={(value) => update('contactPhone', value)}
-                disabled={look}
-              />
-            </Field>
-            <Field label="装机容量 (kWp)">
-              <AppInput
-                value={form.installcapacity}
-                onChangeText={(value) => update('installcapacity', value)}
-                keyboardType="numeric"
-                disabled={look}
-              />
-            </Field>
-            <Field label="投资总额 (元)">
-              <AppInput
-                value={form.investmentTotal}
-                onChangeText={(value) => update('investmentTotal', value)}
-                keyboardType="numeric"
-                disabled={look}
-              />
-            </Field>
-            <Field label="建站日期">
-              <AppInput
-                value={form.builddate}
-                onChangeText={(value) => update('builddate', value)}
-                placeholder="YYYY-MM-DD"
-                disabled={look}
-              />
-            </Field>
-            <Field label="经度">
-              <AppInput
-                value={form.longitude}
-                onChangeText={(value) => update('longitude', value)}
-                keyboardType="numeric"
-                disabled={look}
-              />
-            </Field>
-            <Field label="纬度">
-              <AppInput
-                value={form.latitude}
-                onChangeText={(value) => update('latitude', value)}
-                keyboardType="numeric"
-                disabled={look}
-              />
-            </Field>
-          </XStack>
-
-          <YStack gap={6}>
-            <Text fontSize={12} color="$gray10">
-              电站类型
-            </Text>
-            <XStack gap={8} flexWrap="wrap">
-              {TYPE_OPTIONS.map((item) => (
-                <Chip
-                  key={item.value}
-                  active={form.powerstationtype === item.value}
-                  disabled={look}
-                  label={item.label}
-                  onPress={() => update('powerstationtype', item.value)}
-                />
-              ))}
-            </XStack>
+        <CardBox p={CARD_PADDING} gap={20}>
+          <YStack width="100%" gap={GRID_GAP_Y}>
+            {chunkFields(fields, columns).map((row) => (
+              <XStack
+                key={row.map((field) => field.key).join('-')}
+                width="100%"
+                gap={GRID_GAP_X}
+                items="flex-start"
+              >
+                {row.map((field) => (
+                  <YStack key={field.key} flex={1} minW={0}>
+                    {field.node}
+                  </YStack>
+                ))}
+                {Array.from({ length: columns - row.length }).map((_, index) => (
+                  <YStack
+                    key={`${row[0]?.key ?? 'row'}-filler-${index}`}
+                    flex={1}
+                    minW={0}
+                  />
+                ))}
+              </XStack>
+            ))}
           </YStack>
 
-          <YStack gap={6}>
-            <Text fontSize={12} color="$gray10">
-              上网模式
-            </Text>
-            <XStack gap={8} flexWrap="wrap">
-              {MODE_OPTIONS.map((item) => (
-                <Chip
-                  key={item.value}
-                  active={form.powergenerationmode === item.value}
-                  disabled={look}
-                  label={item.label}
-                  onPress={() => update('powergenerationmode', item.value)}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack gap={6}>
-            <Text fontSize={12} color="$gray10">
-              并网点电压
-            </Text>
-            <XStack gap={8} flexWrap="wrap">
-              {VOLTAGE_OPTIONS.map((item) => (
-                <Chip
-                  key={item.value}
-                  active={form.gridsupplypointvoltage === item.value}
-                  disabled={look}
-                  label={item.label}
-                  onPress={() => update('gridsupplypointvoltage', item.value)}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack gap={6}>
-            <Text fontSize={12} color="$gray10">
-              电站类别
-            </Text>
-            <XStack gap={8} flexWrap="wrap">
-              {categories.map((item) => (
-                <Chip
-                  key={item.uuid}
-                  active={form.powerstationcategory === item.uuid}
-                  disabled={look}
-                  label={item.name}
-                  onPress={() => update('powerstationcategory', item.uuid)}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <Field label="地址">
-            <AppInput
+          {/* 参考页：地址占满整行（md:col-span-2 xl:col-span-4），rows 3 */}
+          <FormItem label="详细地址" horizontal labelWidth={LABEL_WIDTH}>
+            <AppTextArea
               value={form.address}
               onChangeText={(value) => update('address', value)}
-              placeholder="详细地址"
+              placeholder="请输入详细地址"
+              numberOfLines={3}
               disabled={look}
             />
-          </Field>
+          </FormItem>
 
-          <XStack gap={8} justify="flex-end" width="100%">
-            {look ? (
-              <AppButton variant="outline" size="md" onPress={() => router.back()}>
-                返回
+          {/* 底部操作条：参考页在卡片底部，保存(primary) 在前、返回(default) 在后 */}
+          <XStack width="100%" items="center" justify="flex-end" gap={10}>
+            {look ? null : (
+              <AppButton
+                variant="primary"
+                onPress={() => void save()}
+                loading={saving}
+                disabled={loading}
+              >
+                保存
               </AppButton>
-            ) : (
-              <>
-                <AppButton variant="outline" size="md" onPress={() => router.back()}>
-                  取消
-                </AppButton>
-                <AppButton size="md" disabled={saving || loading} onPress={() => void save()}>
-                  {saving ? '保存中…' : '保存'}
-                </AppButton>
-              </>
             )}
+            <AppButton variant="default" onPress={() => router.back()}>
+              返回
+            </AppButton>
           </XStack>
-        </YStack>
+        </CardBox>
       )}
-    </YStack>
+    </PageShell>
   )
 }

@@ -9,6 +9,10 @@
 2. **控件只用 Tamagui**：不得再出现 `Pressable` 自绘控件、`react-native` 的 `Modal`、手写下拉面板。全部走 `components/kit/**` 或 `components/form/**`，其内部实现必须是 Tamagui 组件。
 3. **功能不动**：接口调用、参数、校验、分页/筛选逻辑保持现有实现（`lib/api/*`），只替换视图层。
 
+## 0.1 优先级：参考页 > 本文件骨架
+
+本文件的骨架是"参考页用 AntD 表格/表单时"的默认写法。若参考页本身不是表格页（例如 `oam/powerstation/station/index.vue` 是三列卡片栅格 + 9 条/页分页），**按参考页实现**，不要硬套 `TableCard + DataTable`。
+
 ## 1. 参考页的三种骨架
 
 ### A. 列表页（`oam/components/table-page-layout.vue` / `power-station/components/list-page-view.vue`）

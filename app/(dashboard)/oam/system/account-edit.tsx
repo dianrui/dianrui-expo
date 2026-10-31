@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Pressable, ScrollView } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import { CardBox } from '@/components/kit/TableShell'
+import { FormItem } from '@/components/kit/FormItem'
+import { DateField } from '@/components/kit/DateField'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
+import { Checkbox } from '@/components/form/Checkbox'
+import { RadioGroupField } from '@/components/form/Radio'
 import { AppButton } from '@/components/ui/Button'
 import {
   getAccountDetail,
@@ -17,6 +21,12 @@ import {
   type AccountSavePayload,
   type AccountStationOption,
 } from '@/lib/api/account-edit'
+
+/**
+ * 账号新增 / 编辑页 —— 结构对齐 aofeine-yz `oam/system/account/edit.vue`：
+ * Page → 基本信息卡（FormItem 横排）+ 区域权限分配卡 → 区域外授权 / 区域内屏蔽
+ * 两张折叠卡（双栏电站穿梭）→ 底部 重置 / 提交 操作条。
+ */
 
 /** 与 Vue 源页面保持一致的省级区域选项 */
 const PROVINCES = [
@@ -70,7 +80,8 @@ const EXPIRE_OPTIONS = [
 ]
 
 const MAX_DESCRIPTION = 255
-const MAX_STATION_ROWS = 200
+/** 参考页 Transfer 每页 10 条 */
+const TRANSFER_PAGE_SIZE = 10
 
 type AccountFormState = {
   areaPermissions: string[]
@@ -154,9 +165,7 @@ function isDateText(value: string) {
   const month = Number(match[2] ?? 0)
   const day = Number(match[3] ?? 0)
   const date = new Date(year, month - 1, day)
-  return (
-    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
-  )
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
 }
 
 function validateForm(form: AccountFormState) {
@@ -173,11 +182,7 @@ function validateForm(form: AccountFormState) {
   return errors
 }
 
-function buildPayload(
-  form: AccountFormState,
-  id?: string,
-  includePassword = false
-): AccountSavePayload {
+function buildPayload(form: AccountFormState, id?: string): AccountSavePayload {
   const phone = form.phone.trim()
   const expireDate = form.serviceExpireDate.trim()
   const payload: AccountSavePayload = {
@@ -197,199 +202,224 @@ function buildPayload(
     serviceExpireType: form.serviceExpireType,
     state: form.state,
     username: phone,
-    validityPeriod:
-      form.serviceExpireType === 'temporary' ? expireDate || '临时' : '长期',
+    validityPeriod: form.serviceExpireType === 'temporary' ? expireDate || '临时' : '长期',
   }
   if (id) payload.id = id
-  if (includePassword && form.password) payload.password = form.password
+  if (form.password) payload.password = form.password
   return payload
 }
 
-function stationLocation(station: AccountStationOption) {
-  return [station.province, station.city, station.district]
-    .filter((item): item is string => typeof item === 'string' && item.length > 0)
-    .join(' · ')
-}
-
-function Chip({
-  active,
-  label,
-  onPress,
-}: {
-  active: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable onPress={onPress}>
-      <YStack
-        px={12}
-        py={8}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-      >
-        <Text fontSize={12} color="$color">
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
+function matchesKeyword(station: AccountStationOption, keyword: string) {
+  const search = keyword.trim()
+  if (!search) return true
+  return [station.name, station.province, station.city, station.district].some(
+    (value) => typeof value === 'string' && value.includes(search)
   )
 }
 
-function Field({
+function pageSlice<T>(items: T[], page: number) {
+  const pages = Math.max(1, Math.ceil(items.length / TRANSFER_PAGE_SIZE))
+  const current = Math.min(Math.max(page, 1), pages)
+  const start = (current - 1) * TRANSFER_PAGE_SIZE
+  return {
+    current,
+    items: items.slice(start, start + TRANSFER_PAGE_SIZE),
+    pages,
+  }
+}
+
+/** 折叠卡：标题行点击展开 / 收起（参考页 `account-collapse-head`）。 */
+function CollapseCard({
+  title,
+  open,
+  onToggle,
   children,
-  label,
-  required,
 }: {
   children: ReactNode
-  label: string
-  required?: boolean
+  onToggle: () => void
+  open: boolean
+  title: string
 }) {
   return (
-    <YStack gap={5} flex={1} minW={220}>
-      <Text fontSize={12} color="$gray10">
-        {label}
-        {required ? <Text color="$red10"> *</Text> : null}
+    <CardBox flex={1} minW={320} p={24} gap={12}>
+      <XStack
+        items="center"
+        justify="space-between"
+        gap={12}
+        cursor="pointer"
+        onPress={onToggle}
+        aria-label={open ? `收起${title}` : `展开${title}`}
+        hoverStyle={{ opacity: 0.85 }}
+      >
+        <Text fontSize={16} fontWeight="600" color="$color">
+          {title}
+        </Text>
+        <Text fontSize={12} color="$gray10">
+          {open ? '▾' : '▸'}
+        </Text>
+      </XStack>
+      {open ? <YStack gap={12}>{children}</YStack> : null}
+    </CardBox>
+  )
+}
+
+/** 参考页 `a-transfer` 的左右双栏电站选择（未选择 / 已选择，每页 10 条）。 */
+function StationPanel({
+  title,
+  keyword,
+  onKeywordChange,
+  items,
+  page,
+  onPageChange,
+  checked,
+  onToggle,
+}: {
+  checked: string[]
+  items: AccountStationOption[]
+  keyword: string
+  onKeywordChange: (value: string) => void
+  onPageChange: (page: number) => void
+  onToggle: (name: string) => void
+  page: number
+  title: string
+}) {
+  const { current, items: visible, pages } = pageSlice(items, page)
+
+  return (
+    <YStack flex={1} minW={240} gap={8}>
+      <Text fontSize={14} fontWeight="600" color="$color">
+        {title}
       </Text>
-      {children}
+      <AppInput
+        size="sm"
+        value={keyword}
+        onChangeText={onKeywordChange}
+        placeholder="请输入搜索内容"
+        allowClear
+      />
+      <YStack
+        borderWidth={1}
+        borderColor="$borderColor"
+        rounded={6}
+        p={10}
+        minH={280}
+        overflow="hidden"
+      >
+        {visible.length === 0 ? (
+          <Text fontSize={13} color="$gray10">
+            暂无数据
+          </Text>
+        ) : (
+          <ScrollView maxH={256} showsVerticalScrollIndicator>
+            <YStack gap={8}>
+              {visible.map((station) => (
+                <Checkbox
+                  key={station.name}
+                  label={station.name}
+                  checked={checked.includes(station.name)}
+                  onChange={() => onToggle(station.name)}
+                />
+              ))}
+            </YStack>
+          </ScrollView>
+        )}
+      </YStack>
+      <XStack items="center" justify="space-between" gap={8} flexWrap="wrap">
+        <Text fontSize={12} color="$gray10">
+          第 {items.length === 0 ? 0 : (current - 1) * TRANSFER_PAGE_SIZE + 1}-
+          {Math.min(current * TRANSFER_PAGE_SIZE, items.length)} 条/总共 {items.length} 条
+        </Text>
+        <XStack gap={6}>
+          <AppButton
+            size="xs"
+            variant="default"
+            disabled={current <= 1}
+            onPress={() => onPageChange(current - 1)}
+          >
+            上一页
+          </AppButton>
+          <AppButton
+            size="xs"
+            variant="default"
+            disabled={current >= pages}
+            onPress={() => onPageChange(current + 1)}
+          >
+            下一页
+          </AppButton>
+        </XStack>
+      </XStack>
     </YStack>
   )
 }
 
-function StationPicker({
+function StationTransfer({
   options,
   selected,
   onChange,
-  title,
-  tip,
 }: {
   onChange: (next: string[]) => void
   options: AccountStationOption[]
   selected: string[]
-  tip: string
-  title: string
 }) {
-  const [keyword, setKeyword] = useState('')
+  const [leftKeyword, setLeftKeyword] = useState('')
+  const [rightKeyword, setRightKeyword] = useState('')
+  const [leftPage, setLeftPage] = useState(1)
+  const [rightPage, setRightPage] = useState(1)
 
-  const filtered = useMemo(() => {
-    const search = keyword.trim()
-    if (!search) return options
-    return options.filter((station) =>
-      [station.name, station.province, station.city, station.district].some(
-        (value) => typeof value === 'string' && value.includes(search)
-      )
-    )
-  }, [keyword, options])
+  const leftItems = useMemo(
+    () =>
+      options.filter(
+        (station) => !selected.includes(station.name) && matchesKeyword(station, leftKeyword)
+      ),
+    [leftKeyword, options, selected]
+  )
 
-  const visible = filtered.slice(0, MAX_STATION_ROWS)
+  const rightItems = useMemo<AccountStationOption[]>(
+    () =>
+      selected
+        .map((name) => options.find((station) => station.name === name) ?? { name })
+        .filter((station) => matchesKeyword(station, rightKeyword)),
+    [options, rightKeyword, selected]
+  )
 
-  const toggle = (name: string) => {
-    if (selected.includes(name)) onChange(selected.filter((item) => item !== name))
-    else onChange([...selected, name])
+  const add = (name: string) => {
+    if (selected.includes(name)) return
+    onChange([...selected, name])
+  }
+
+  const remove = (name: string) => {
+    onChange(selected.filter((item) => item !== name))
   }
 
   return (
-    <YStack gap={10}>
-      <XStack justify="space-between" items="center" gap={12} flexWrap="wrap">
-        <Text fontSize={16} fontWeight="600" color="$color">
-          {title}
-        </Text>
-        <XStack gap={10} items="center">
-          <Text fontSize={12} color="$gray10">
-            已选 {selected.length} 个
-          </Text>
-          {selected.length > 0 ? (
-            <Pressable onPress={() => onChange([])}>
-              <Text fontSize={12} color="$red10">
-                清空
-              </Text>
-            </Pressable>
-          ) : null}
-        </XStack>
-      </XStack>
-      <Text fontSize={12} color="$gray10">
-        {tip}
-      </Text>
-
-      {selected.length > 0 ? (
-        <XStack gap={6} flexWrap="wrap">
-          {selected.map((name) => (
-            <Chip key={name} active label={name} onPress={() => toggle(name)} />
-          ))}
-        </XStack>
-      ) : null}
-
-      <AppInput
-        value={keyword}
-        onChangeText={setKeyword}
-        placeholder="搜索电站名称 / 省份 / 城市"
+    <XStack gap={16} flexWrap="wrap" items="flex-start">
+      <StationPanel
+        title="未选择电站"
+        keyword={leftKeyword}
+        onKeywordChange={(value) => {
+          setLeftKeyword(value)
+          setLeftPage(1)
+        }}
+        items={leftItems}
+        page={leftPage}
+        onPageChange={setLeftPage}
+        checked={[]}
+        onToggle={add}
       />
-
-      <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled>
-        <YStack gap={2}>
-          {visible.length > 0 ? (
-            visible.map((station, index) => {
-              const active = selected.includes(station.name)
-              const location = stationLocation(station)
-              return (
-                <Pressable
-                  key={station.uuid ?? `${station.name}-${index}`}
-                  onPress={() => toggle(station.name)}
-                >
-                  <XStack
-                    items="center"
-                    gap={10}
-                    px={10}
-                    py={9}
-                    rounded={8}
-                    bg={(active ? '$blue2' : 'transparent') as any}
-                  >
-                    <YStack
-                      width={16}
-                      height={16}
-                      rounded={4}
-                      borderWidth={1}
-                      borderColor={(active ? '$blue9' : '$borderColor') as any}
-                      bg={(active ? '$blue9' : '$background') as any}
-                      items="center"
-                      justify="center"
-                    >
-                      {active ? (
-                        <Text fontSize={11} color="#fff">
-                          ✓
-                        </Text>
-                      ) : null}
-                    </YStack>
-                    <YStack flex={1} minW={0}>
-                      <Text fontSize={13} color="$color" numberOfLines={1}>
-                        {station.name}
-                      </Text>
-                      {location ? (
-                        <Text fontSize={11} color="$gray10" numberOfLines={1}>
-                          {location}
-                        </Text>
-                      ) : null}
-                    </YStack>
-                  </XStack>
-                </Pressable>
-              )
-            })
-          ) : (
-            <Text fontSize={13} color="$gray10" py={10}>
-              {options.length === 0 ? '暂无可选电站' : '没有匹配的电站'}
-            </Text>
-          )}
-        </YStack>
-      </ScrollView>
-
-      {filtered.length > visible.length ? (
-        <Text fontSize={11} color="$gray10">
-          匹配 {filtered.length} 个电站，仅显示前 {MAX_STATION_ROWS} 个，请输入关键字缩小范围
-        </Text>
-      ) : null}
-    </YStack>
+      <StationPanel
+        title="已选择电站"
+        keyword={rightKeyword}
+        onKeywordChange={(value) => {
+          setRightKeyword(value)
+          setRightPage(1)
+        }}
+        items={rightItems}
+        page={rightPage}
+        onPageChange={setRightPage}
+        checked={selected}
+        onToggle={remove}
+      />
+    </XStack>
   )
 }
 
@@ -404,7 +434,6 @@ export default function AccountEditPage() {
   const [form, setForm] = useState<AccountFormState>(EMPTY_FORM)
   const [roles, setRoles] = useState<AccountRoleOption[]>([])
   const [stations, setStations] = useState<AccountStationOption[]>([])
-  const [roleKeyword, setRoleKeyword] = useState('')
   const [areaKeyword, setAreaKeyword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -416,6 +445,8 @@ export default function AccountEditPage() {
   const [optionsError, setOptionsError] = useState<null | string>(null)
   const [formError, setFormError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
+  const [outsideOpen, setOutsideOpen] = useState(false)
+  const [blockedOpen, setBlockedOpen] = useState(false)
   const redirectTimer = useRef<null | ReturnType<typeof setTimeout>>(null)
 
   useEffect(() => {
@@ -474,12 +505,6 @@ export default function AccountEditPage() {
     }
   }, [editing, reloadKey, routeId])
 
-  const filteredRoles = useMemo(() => {
-    const search = roleKeyword.trim()
-    if (!search) return roles
-    return roles.filter((role) => role.name.includes(search))
-  }, [roleKeyword, roles])
-
   const filteredProvinces = useMemo(() => {
     const search = areaKeyword.trim()
     if (!search) return PROVINCES
@@ -493,10 +518,7 @@ export default function AccountEditPage() {
 
   const preservedAreaCount = form.areaPermissions.length - selectedProvinceKeys.length
 
-  function update<K extends keyof AccountFormState>(
-    key: K,
-    value: AccountFormState[K]
-  ) {
+  function update<K extends keyof AccountFormState>(key: K, value: AccountFormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => {
       if (!prev[key]) return prev
@@ -537,11 +559,6 @@ export default function AccountEditPage() {
     setReloadKey((key) => key + 1)
   }, [])
 
-  const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back()
-    else router.replace('/oam/system/account' as any)
-  }, [router])
-
   const reset = useCallback(() => {
     if (redirectTimer.current) clearTimeout(redirectTimer.current)
     setErrors({})
@@ -553,7 +570,6 @@ export default function AccountEditPage() {
       return
     }
     setForm({ ...EMPTY_FORM })
-    setRoleKeyword('')
     setAreaKeyword('')
   }, [editing])
 
@@ -570,7 +586,7 @@ export default function AccountEditPage() {
 
     setSaving(true)
     try {
-      await saveAccount(buildPayload(form, editing ? routeId : undefined, !editing))
+      await saveAccount(buildPayload(form, editing ? routeId : undefined))
       setSaved(true)
       setNotice(editing ? '保存成功，正在返回账号列表…' : '账号创建成功，正在返回账号列表…')
       if (redirectTimer.current) clearTimeout(redirectTimer.current)
@@ -585,417 +601,321 @@ export default function AccountEditPage() {
   }, [detailLoaded, editing, form, routeId, router, saved, saving])
 
   const submitDisabled = saving || saved || loading || !detailLoaded
-  const subtitle = editing
-    ? `账号 ID ${routeId} · 保存后返回账号列表`
-    : '填写账号基本信息，保存后返回账号列表'
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={title}  hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {title}
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {subtitle}
-          </Text>
-        </YStack>
-        <XStack gap={8}>
-          <AppButton size="sm" variant="outline" onPress={goBack}>
-            返回
-          </AppButton>
-          <AppButton size="sm" disabled={submitDisabled} onPress={() => void submit()}>
-            {saving ? '保存中…' : saved ? '已保存' : '保存'}
-          </AppButton>
-        </XStack>
-      </XStack>
-
+    <PageShell title={title}>
       {loadError ? (
-        <XStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$red7"
-          bg="$red2"
-          px={14}
-          py={10}
-          gap={12}
-          items="center"
-          flexWrap="wrap"
-        >
+        <XStack gap={12} items="center" flexWrap="wrap">
           <Text flex={1} minW={0} fontSize={13} color="$red10">
             账号详情加载失败：{loadError}
           </Text>
-          <AppButton size="sm" variant="outline" disabled={loading} onPress={reload}>
+          <AppButton size="xs" variant="link" disabled={loading} onPress={reload}>
             重试
           </AppButton>
         </XStack>
       ) : null}
 
       {optionsError ? (
-        <XStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$yellow7"
-          bg="$yellow2"
-          px={14}
-          py={10}
-          gap={12}
-          items="center"
-          flexWrap="wrap"
-        >
+        <XStack gap={12} items="center" flexWrap="wrap">
           <Text flex={1} minW={0} fontSize={13} color="$yellow11">
             {optionsError}，角色或电站选项可能不完整
           </Text>
-          <AppButton size="sm" variant="outline" disabled={loading} onPress={reload}>
+          <AppButton size="xs" variant="link" disabled={loading} onPress={reload}>
             重新加载
           </AppButton>
         </XStack>
       ) : null}
 
       {formError ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {formError}
-          </Text>
-        </YStack>
+        <Text fontSize={13} color="$red10">
+          {formError}
+        </Text>
       ) : null}
 
       {notice ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$green7" bg="$green2" px={14} py={10}>
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
-        </YStack>
+        <Text fontSize={13} color="$green10">
+          {notice}
+        </Text>
       ) : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <YStack width="100%" items="center" py={40}>
+          <Spinner size="large" color="$gray9" />
+        </YStack>
       ) : !detailLoaded ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={12}
-        >
+        <CardBox p={28} gap={12} items="center">
           <Text fontSize={14} color="$gray10">
             暂时无法读取账号详情，请重试
           </Text>
           <AppButton size="sm" onPress={reload}>
             重试
           </AppButton>
-        </YStack>
+        </CardBox>
       ) : (
         <>
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={16}
-          >
-            <Text fontSize={16} fontWeight="600" color="$color">
-              基本信息
-            </Text>
+          <XStack gap={16} flexWrap="wrap" items="stretch">
+            {/* 基本信息 */}
+            <CardBox flex={1} minW={320} p={24} gap={16}>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                基本信息
+              </Text>
 
-            <XStack flexWrap="wrap" gap={14}>
-              <Field label="姓名" required>
-                <AppInput
-                  value={form.fullName}
-                  onChangeText={(value) => update('fullName', value)}
-                  placeholder="请输入"
-                  error={Boolean(errors.fullName)}
-                  hint={errors.fullName}
-                />
-              </Field>
+              <YStack gap={16}>
+                <FormItem
+                  label="姓名"
+                  required
+                  error={errors.fullName}
+                  horizontal
+                  labelWidth={120}
+                >
+                  <AppInput
+                    value={form.fullName}
+                    onChangeText={(value) => update('fullName', value)}
+                    placeholder="请输入"
+                    error={Boolean(errors.fullName)}
+                  />
+                </FormItem>
 
-              <Field label="登录手机号" required>
-                <AppInput
-                  value={form.phone}
-                  onChangeText={(value) =>
-                    update('phone', value.replace(/\D/g, '').slice(0, 11))
-                  }
-                  placeholder="请输入"
-                  keyboardType="phone-pad"
-                  error={Boolean(errors.phone)}
-                  hint={errors.phone}
-                />
-              </Field>
+                <FormItem
+                  label="角色"
+                  required
+                  error={errors.roleNames}
+                  horizontal
+                  labelWidth={120}
+                >
+                  <YStack
+                    width="100%"
+                    gap={8}
+                    borderWidth={1}
+                    borderColor={(errors.roleNames ? '$red9' : '$borderColor') as any}
+                    rounded={6}
+                    p={10}
+                  >
+                    {roles.length === 0 ? (
+                      <Text fontSize={13} color="$gray10">
+                        暂无可选角色
+                      </Text>
+                    ) : (
+                      <ScrollView maxH={150} showsVerticalScrollIndicator>
+                        <YStack gap={8}>
+                          {roles.map((role) => (
+                            <Checkbox
+                              key={role.id}
+                              label={role.name}
+                              checked={form.roleNames.includes(role.name)}
+                              onChange={() => toggleRole(role.name)}
+                            />
+                          ))}
+                        </YStack>
+                      </ScrollView>
+                    )}
+                  </YStack>
+                </FormItem>
 
-              <Field label="登录账号">
-                <AppInput
-                  value={form.phone}
-                  disabled
-                  placeholder="与登录手机号一致"
-                  hint="保存时登录账号取登录手机号"
-                />
-              </Field>
+                <FormItem
+                  label="登录手机号"
+                  required
+                  error={errors.phone}
+                  horizontal
+                  labelWidth={120}
+                >
+                  <AppInput
+                    value={form.phone}
+                    onChangeText={(value) =>
+                      update('phone', value.replace(/\D/g, '').slice(0, 11))
+                    }
+                    placeholder="请输入"
+                    keyboardType="phone-pad"
+                    error={Boolean(errors.phone)}
+                  />
+                </FormItem>
 
-              <Field label="用户工号">
-                <AppInput
-                  value={form.jobNumber}
-                  onChangeText={(value) => update('jobNumber', value)}
-                  placeholder="请输入"
-                />
-              </Field>
-
-              <Field label="职位">
-                <AppInput
-                  value={form.position}
-                  onChangeText={(value) => update('position', value)}
-                  placeholder="请输入"
-                />
-              </Field>
-
-              {!editing ? (
-                <Field label="登录密码">
+                <FormItem label="登陆密码" horizontal labelWidth={120}>
                   <AppInput
                     value={form.password}
                     onChangeText={(value) => update('password', value)}
-                    placeholder="新增账号时可设置登录密码"
+                    placeholder="请输入"
                     secureTextEntry
                   />
-                </Field>
-              ) : null}
-            </XStack>
+                </FormItem>
 
-            <XStack flexWrap="wrap" gap={14}>
-              <Field label="性别">
-                <XStack gap={8} flexWrap="wrap">
-                  {GENDER_OPTIONS.map((option) => (
-                    <Chip
-                      key={option.value}
-                      active={form.gender === option.value}
-                      label={option.label}
-                      onPress={() => update('gender', option.value)}
-                    />
-                  ))}
-                </XStack>
-              </Field>
-
-              <Field label="状态">
-                <XStack gap={8} flexWrap="wrap">
-                  {STATE_OPTIONS.map((option) => (
-                    <Chip
-                      key={option.value}
-                      active={form.state === option.value}
-                      label={option.label}
-                      onPress={() => update('state', option.value)}
-                    />
-                  ))}
-                </XStack>
-              </Field>
-
-              <Field label="服务到期时间">
-                <YStack gap={8}>
-                  <XStack gap={8} flexWrap="wrap">
-                    {EXPIRE_OPTIONS.map((option) => (
-                      <Chip
-                        key={option.value}
-                        active={form.serviceExpireType === option.value}
-                        label={option.label}
-                        onPress={() => update('serviceExpireType', option.value)}
-                      />
-                    ))}
-                  </XStack>
-                  {form.serviceExpireType === 'temporary' ? (
-                    <AppInput
-                      value={form.serviceExpireDate}
-                      onChangeText={(value) => update('serviceExpireDate', value)}
-                      placeholder="YYYY-MM-DD"
-                      error={Boolean(errors.serviceExpireDate)}
-                      hint={errors.serviceExpireDate}
-                    />
-                  ) : null}
-                </YStack>
-              </Field>
-            </XStack>
-
-            <YStack gap={6}>
-              <XStack justify="space-between" items="center">
-                <Text fontSize={12} color="$gray10">
-                  描述
-                </Text>
-                <Text fontSize={11} color="$gray10">
-                  {form.description.length}/{MAX_DESCRIPTION}
-                </Text>
-              </XStack>
-              <AppTextArea
-                value={form.description}
-                onChangeText={(value) =>
-                  update('description', value.slice(0, MAX_DESCRIPTION))
-                }
-                placeholder="请输入账号描述"
-                numberOfLines={4}
-              />
-            </YStack>
-
-            <XStack gap={8} justify="flex-end" width="100%">
-              <AppButton variant="outline" size="md" disabled={saving} onPress={reset}>
-                重置
-              </AppButton>
-              <AppButton size="md" disabled={submitDisabled} onPress={() => void submit()}>
-                {saving ? '提交中…' : saved ? '已保存' : '提交'}
-              </AppButton>
-            </XStack>
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={12}
-          >
-            <XStack justify="space-between" items="center" gap={12} flexWrap="wrap">
-              <Text fontSize={16} fontWeight="600" color="$color">
-                角色
-              </Text>
-              <Text fontSize={12} color="$gray10">
-                已选 {form.roleNames.length} 个
-              </Text>
-            </XStack>
-            <Text fontSize={12} color="$gray10">
-              可多选，保存时按角色名称提交
-            </Text>
-
-            {errors.roleNames ? (
-              <Text fontSize={12} color="$red10">
-                {errors.roleNames}
-              </Text>
-            ) : null}
-
-            {form.roleNames.length > 0 ? (
-              <XStack gap={6} flexWrap="wrap">
-                {form.roleNames.map((name) => (
-                  <Chip
-                    key={name}
-                    active
-                    label={`${name} ×`}
-                    onPress={() => toggleRole(name)}
+                <FormItem label="用户工号" horizontal labelWidth={120}>
+                  <AppInput
+                    value={form.jobNumber}
+                    onChangeText={(value) => update('jobNumber', value)}
+                    placeholder="请输入"
                   />
-                ))}
+                </FormItem>
+
+                <FormItem label="职位" horizontal labelWidth={120}>
+                  <AppInput
+                    value={form.position}
+                    onChangeText={(value) => update('position', value)}
+                    placeholder="请输入"
+                  />
+                </FormItem>
+
+                <FormItem label="性别" horizontal labelWidth={120}>
+                  <RadioGroupField
+                    value={form.gender}
+                    onChange={(value) => update('gender', value)}
+                    orientation="horizontal"
+                    options={GENDER_OPTIONS}
+                  />
+                </FormItem>
+
+                <FormItem label="状态" horizontal labelWidth={120}>
+                  <RadioGroupField
+                    value={form.state}
+                    onChange={(value) => update('state', value)}
+                    orientation="horizontal"
+                    options={STATE_OPTIONS}
+                  />
+                </FormItem>
+
+                <FormItem
+                  label="服务到期时间"
+                  error={errors.serviceExpireDate}
+                  horizontal
+                  labelWidth={120}
+                >
+                  <YStack gap={10} width="100%">
+                    <RadioGroupField
+                      value={form.serviceExpireType}
+                      onChange={(value) => update('serviceExpireType', value)}
+                      orientation="horizontal"
+                      options={EXPIRE_OPTIONS}
+                    />
+                    {form.serviceExpireType === 'temporary' ? (
+                      <YStack maxW={260} width="100%">
+                        <DateField
+                          value={form.serviceExpireDate}
+                          onChange={(value) => update('serviceExpireDate', value)}
+                          mode="date"
+                          placeholder="请选择日期"
+                        />
+                      </YStack>
+                    ) : null}
+                  </YStack>
+                </FormItem>
+
+                <FormItem label="描述" horizontal labelWidth={120}>
+                  <YStack gap={4} width="100%">
+                    <AppTextArea
+                      value={form.description}
+                      onChangeText={(value) =>
+                        update('description', value.slice(0, MAX_DESCRIPTION))
+                      }
+                      placeholder="请输入"
+                      numberOfLines={4}
+                    />
+                    <Text fontSize={12} color="$gray10" self="flex-end">
+                      {form.description.length}/{MAX_DESCRIPTION}
+                    </Text>
+                  </YStack>
+                </FormItem>
+              </YStack>
+            </CardBox>
+
+            {/* 区域权限分配 */}
+            <CardBox flex={1} minW={320} p={24} gap={12}>
+              <XStack justify="space-between" items="baseline" gap={8} flexWrap="wrap">
+                <Text fontSize={16} fontWeight="600" color="$color">
+                  区域权限分配
+                </Text>
+                <Text fontSize={13} color="$gray10">
+                  （默认自动分配已勾选区域下的全部电站）
+                </Text>
               </XStack>
-            ) : null}
 
-            <AppInput
-              value={roleKeyword}
-              onChangeText={setRoleKeyword}
-              placeholder="搜索角色名称"
-            />
-
-            <XStack gap={8} flexWrap="wrap">
-              {filteredRoles.map((role) => (
-                <Chip
-                  key={role.id}
-                  active={form.roleNames.includes(role.name)}
-                  label={role.name}
-                  onPress={() => toggleRole(role.name)}
+              <YStack maxW={508} width="100%">
+                <AppInput
+                  value={areaKeyword}
+                  onChangeText={setAreaKeyword}
+                  placeholder="请输入查询"
+                  allowClear
                 />
-              ))}
-            </XStack>
+              </YStack>
 
-            {roles.length === 0 ? (
-              <Text fontSize={13} color="$gray10">
-                暂无可选角色
-              </Text>
-            ) : filteredRoles.length === 0 ? (
-              <Text fontSize={13} color="$gray10">
-                没有匹配的角色
-              </Text>
-            ) : null}
-          </YStack>
+              <YStack
+                borderWidth={1}
+                borderColor="$borderColor"
+                rounded={6}
+                p={12}
+                minH={360}
+                overflow="hidden"
+              >
+                {filteredProvinces.length === 0 ? (
+                  <Text fontSize={13} color="$gray10">
+                    没有匹配的区域
+                  </Text>
+                ) : (
+                  <ScrollView maxH={496} showsVerticalScrollIndicator>
+                    <YStack gap={8}>
+                      {filteredProvinces.map((province) => (
+                        <Checkbox
+                          key={province}
+                          label={province}
+                          checked={selectedProvinceKeys.includes(`province:${province}`)}
+                          onChange={() => toggleProvince(province)}
+                        />
+                      ))}
+                    </YStack>
+                  </ScrollView>
+                )}
+              </YStack>
 
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={12}
-          >
-            <XStack justify="space-between" items="center" gap={12} flexWrap="wrap">
-              <Text fontSize={16} fontWeight="600" color="$color">
-                区域权限分配
-              </Text>
-              <Text fontSize={12} color="$gray10">
-                已选 {selectedProvinceKeys.length} 个省份
-              </Text>
-            </XStack>
-            <Text fontSize={12} color="$gray10">
-              按省级快速授权；已有区域树授权项保存时保持不变。
-            </Text>
-            {preservedAreaCount > 0 ? (
-              <Text fontSize={12} color="$gray10">
-                另有 {preservedAreaCount} 项区域树授权将原样保留
-              </Text>
-            ) : null}
+              {preservedAreaCount > 0 ? (
+                <Text fontSize={12} color="$gray10">
+                  另有 {preservedAreaCount} 项区域树授权将原样保留
+                </Text>
+              ) : null}
+            </CardBox>
+          </XStack>
 
-            <AppInput
-              value={areaKeyword}
-              onChangeText={setAreaKeyword}
-              placeholder="搜索省份"
-            />
-
-            <XStack gap={8} flexWrap="wrap">
-              {filteredProvinces.map((province) => (
-                <Chip
-                  key={province}
-                  active={selectedProvinceKeys.includes(`province:${province}`)}
-                  label={province}
-                  onPress={() => toggleProvince(province)}
-                />
-              ))}
-            </XStack>
-
-            {filteredProvinces.length === 0 ? (
-              <Text fontSize={13} color="$gray10">
-                没有匹配的省份
-              </Text>
-            ) : null}
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-          >
-            <StationPicker
+          {/* 区域权限外授权 / 内屏蔽单个电站（参考页底部两列栅格） */}
+          <XStack gap={16} flexWrap="wrap" items="flex-start">
+            <CollapseCard
               title="区域权限外授权单个电站"
-              tip="在区域权限之外，额外授权所选电站。"
-              options={stations}
-              selected={form.outsideStations}
-              onChange={(next) => update('outsideStations', next)}
-            />
-          </YStack>
+              open={outsideOpen}
+              onToggle={() => setOutsideOpen((prev) => !prev)}
+            >
+              <StationTransfer
+                options={stations}
+                selected={form.outsideStations}
+                onChange={(next) => update('outsideStations', next)}
+              />
+            </CollapseCard>
 
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-          >
-            <StationPicker
+            <CollapseCard
               title="区域权限内屏蔽单个电站"
-              tip="在已授权区域中，屏蔽所选电站。"
-              options={stations}
-              selected={form.blockedStations}
-              onChange={(next) => update('blockedStations', next)}
-            />
-          </YStack>
+              open={blockedOpen}
+              onToggle={() => setBlockedOpen((prev) => !prev)}
+            >
+              <StationTransfer
+                options={stations}
+                selected={form.blockedStations}
+                onChange={(next) => update('blockedStations', next)}
+              />
+            </CollapseCard>
+          </XStack>
+
+          {/* 底部操作条 */}
+          <XStack justify="flex-end" items="center" gap={10} width="100%">
+            <AppButton variant="default" onPress={reset} disabled={saving}>
+              重置
+            </AppButton>
+            <AppButton
+              variant="primary"
+              onPress={() => void submit()}
+              loading={saving}
+              disabled={submitDisabled}
+            >
+              提交
+            </AppButton>
+          </XStack>
         </>
       )}
-    </YStack>
+    </PageShell>
   )
 }

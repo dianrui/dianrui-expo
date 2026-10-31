@@ -59,7 +59,7 @@ function levelVariant(label: string): TagVariant {
 function LevelTag({ value }: { value: null | string | undefined }) {
   const label = levelText(value)
   return (
-    <Tag size="sm" variant={levelVariant(label)}>
+    <Tag size="md" variant={levelVariant(label)}>
       {label}
     </Tag>
   )
@@ -154,7 +154,9 @@ export default function AlarmMappingPage() {
       setColumnError('请至少保留一列')
       return
     }
-    setVisibleKeys(OPTIONAL_COLUMNS.map((column) => column.key).filter((key) => draftKeys.includes(key)))
+    setVisibleKeys(
+      OPTIONAL_COLUMNS.map((column) => column.key).filter((key) => draftKeys.includes(key))
+    )
     setColumnOpen(false)
   }
 

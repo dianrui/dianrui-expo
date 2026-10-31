@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Children, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Platform, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Modal, Platform, Pressable, ScrollView } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import { CardBox } from '@/components/kit/TableShell'
+import { FormItem } from '@/components/kit/FormItem'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { AppModal } from '@/components/kit/Modal'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
+import { RadioGroupField } from '@/components/form/Radio'
+import { Checkbox } from '@/components/form/Checkbox'
 import { AppButton } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { request } from '@/lib/api/client'
 import {
   addDevice,
   addDeviceValues,
@@ -22,6 +31,13 @@ import {
   type HardwareModelOption,
 } from '@/lib/api/device-edit'
 
+/**
+ * 设备新增 / 编辑 —— 对照 aofeine-yz `oam/powerstation/device/edit.vue`：
+ * `Page(title)` + 「基本信息」卡（设备类型 / 设备名称 / 所属电站 / 设备SN号 / 设备型号 /
+ * 所属区域 + 按类型追加的字段 + 通讯/使用/告警状态）+「参数信息」卡（型号动态字段）
+ * + 底部取消/保存。接口、校验与保存逻辑保持原实现（`@/lib/api/device-edit`）。
+ */
+
 const GAUGE_TYPE = 'GaugeTable'
 const INVERTER_TYPE = 'Inverter'
 
@@ -30,38 +46,45 @@ type Option = {
   value: string
 }
 
+/** 源站 `enum.gaugetablecategory` */
 const GAUGE_CATEGORY_OPTIONS: Option[] = [
-  { label: '发电表', value: 'GenerateElectricity' },
-  { label: '上网表', value: 'OnGrid' },
+  { label: '发电电表', value: 'GenerateElectricity' },
+  { label: '上网电表', value: 'OnGrid' },
 ]
 
+/** 源站 `enum.acquisitionfrequency` */
 const ACQUISITION_FREQUENCY_OPTIONS: Option[] = [
-  { label: '实时', value: 'RealTime' },
-  { label: '按日', value: 'Day' },
+  { label: '实时采集', value: 'RealTime' },
+  { label: '按天采集', value: 'Day' },
 ]
 
+/** 源站 `enum.photovoltaicdevicetype` */
 const PHASE_OPTIONS: Option[] = [
   { label: '三相', value: 'ThreePhase' },
   { label: '单相', value: 'SinglePhase' },
 ]
 
+/** 源站 `enum.generateelectricitytype` */
 const GENERATION_TYPE_OPTIONS: Option[] = [
   { label: '光伏', value: 'Photovoltaic' },
   { label: '风电', value: 'Windpower' },
 ]
 
+/** 源站 `enum.is` */
 const BOOLEAN_OPTIONS: Option[] = [
   { label: '是', value: 'true' },
   { label: '否', value: 'false' },
 ]
 
+/** 源站 `enum.usagestatus` */
 const USAGE_OPTIONS: Option[] = [
   { label: '使用中', value: 'InUse' },
-  { label: '已废弃', value: 'Discard' },
+  { label: '已弃用', value: 'Discard' },
 ]
 
+/** 源站 `enum.alarmstate` */
 const ALARM_OPTIONS: Option[] = [
-  { label: '正常', value: 'Normal' },
+  { label: '在线', value: 'Normal' },
   { label: '离线', value: 'Offline' },
   { label: '告警', value: 'Alarm' },
 ]
@@ -101,6 +124,13 @@ const DEFAULT_BASIC: BasicForm = {
   usagestatus: 'InUse',
 }
 
+/* 源站「生成SN号」使用 `/aofei-online-monitor/app/power_device/getDeviceByIot` */
+function getDeviceByIot(id: string) {
+  return request<null | Record<string, unknown>>(
+    `/api/aofei-online-monitor/app/power_device/getDeviceByIot/${encodeURIComponent(id)}`
+  )
+}
+
 function toText(value: unknown): string {
   if (value === null || value === undefined) return ''
   return String(value)
@@ -123,109 +153,28 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
 }
 
-function Chip({
-  active,
-  disabled,
-  label,
-  onPress,
-}: {
-  active: boolean
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable onPress={disabled ? undefined : onPress} disabled={disabled}>
-      <YStack
-        px={12}
-        py={8}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        opacity={disabled ? 0.7 : 1}
-      >
-        <Text fontSize={12} color="$color">
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
-}
+/**
+ * 表单栅格（§3）：1 列（<768）、2 列（≥768）、3 列（≥1280），
+ * 间距用单元格 padding 实现（gap-x 24 / gap-y 20），避免百分宽 + gap 溢出。
+ */
+function FormGrid({ children }: { children: ReactNode }) {
+  const { width } = useWindowDimensions()
+  const columns = width >= 1280 ? 3 : width >= 768 ? 2 : 1
+  const items = Children.toArray(children)
 
-function Field({
-  children,
-  label,
-  required,
-}: {
-  children: ReactNode
-  label: string
-  required?: boolean
-}) {
   return (
-    <YStack gap={5} flex={1} minW={220}>
-      <Text fontSize={12} color="$gray10">
-        {label}
-        {required ? <Text color="$red10"> *</Text> : null}
-      </Text>
-      {children}
-    </YStack>
-  )
-}
-
-function OptionRow({
-  onChange,
-  options,
-  value,
-}: {
-  onChange: (value: string) => void
-  options: Option[]
-  value: string
-}) {
-  return (
-    <XStack gap={8} flexWrap="wrap">
-      {options.map((option) => (
-        <Chip
-          key={option.value}
-          active={value === option.value}
-          label={option.label}
-          onPress={() => onChange(option.value)}
-        />
+    <XStack width="100%" flexWrap="wrap" mx={-12} my={-10}>
+      {items.map((child, index) => (
+        <YStack key={index} width={`${100 / columns}%`} px={12} py={10}>
+          {child}
+        </YStack>
       ))}
     </XStack>
   )
 }
 
-function Banner({
-  message,
-  tone,
-}: {
-  message: string
-  tone: 'error' | 'notice' | 'warning'
-}) {
-  const palette =
-    tone === 'error'
-      ? { bg: '$red2', border: '$red7', color: '$red10' }
-      : tone === 'notice'
-        ? { bg: '$green2', border: '$green7', color: '$green10' }
-        : { bg: '$orange2', border: '$orange7', color: '$orange10' }
-  return (
-    <YStack
-      rounded={10}
-      borderWidth={1}
-      borderColor={palette.border as any}
-      bg={palette.bg as any}
-      px={14}
-      py={10}
-    >
-      <Text fontSize={13} color={palette.color as any}>
-        {message}
-      </Text>
-    </YStack>
-  )
-}
-
-function StationPicker({
+/** 所属电站多选（AntD `Select mode="tags"` 的 kit 替代：弹窗 + Checkbox 列表） */
+function StationPickerModal({
   onClose,
   onConfirm,
   open,
@@ -263,117 +212,43 @@ function StationPicker({
     )
 
   return (
-    <Modal animationType="fade" onRequestClose={onClose} transparent visible={open}>
-      <YStack flex={1} bg={'rgba(0, 0, 0, 0.45)' as any} items="center" justify="center" p={16}>
-        <YStack
-          width="100%"
-          maxW={520}
-          maxH={'90%' as any}
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          overflow="hidden"
-        >
-          <XStack
-            px={18}
-            py={14}
-            justify="space-between"
-            items="center"
-            borderBottomWidth={1}
-            borderColor="$borderColor"
-          >
-            <Text fontSize={16} fontWeight="700" color="$color">
-              选择所属电站
-            </Text>
-            <Pressable hitSlop={8} onPress={onClose}>
-              <Text fontSize={20} color="$gray10">
-                ×
-              </Text>
-            </Pressable>
-          </XStack>
-
-          <YStack p={14} gap={10}>
-            <AppInput value={query} onChangeText={setQuery} placeholder="搜索电站名称或省份" />
-            <ScrollView style={{ maxHeight: 360 }}>
-              <YStack gap={6}>
-                {filtered.length === 0 ? (
-                  <Text fontSize={13} color="$gray10" py={12}>
-                    没有匹配的电站
-                  </Text>
-                ) : (
-                  filtered.map((option) => {
-                    const active = draft.includes(option.uuid)
-                    return (
-                      <Pressable key={option.uuid} onPress={() => toggle(option.uuid)}>
-                        <XStack
-                          items="center"
-                          gap={10}
-                          px={10}
-                          py={10}
-                          rounded={8}
-                          bg={(active ? '$blue2' : 'transparent') as any}
-                          hoverStyle={{ bg: '$backgroundHover' }}
-                        >
-                          <YStack
-                            width={18}
-                            height={18}
-                            rounded={4}
-                            borderWidth={1}
-                            borderColor={(active ? '$blue9' : '$borderColor') as any}
-                            bg={(active ? '$blue9' : 'transparent') as any}
-                            items="center"
-                            justify="center"
-                          >
-                            {active ? (
-                              <Text fontSize={11} color="#fff">
-                                ✓
-                              </Text>
-                            ) : null}
-                          </YStack>
-                          <YStack flex={1} minW={0}>
-                            <Text fontSize={13} color="$color" numberOfLines={1}>
-                              {option.name}
-                            </Text>
-                            {option.province ? (
-                              <Text fontSize={11} color="$gray10" numberOfLines={1}>
-                                {option.province}
-                              </Text>
-                            ) : null}
-                          </YStack>
-                        </XStack>
-                      </Pressable>
-                    )
-                  })
-                )}
-              </YStack>
-            </ScrollView>
-          </YStack>
-
-          <XStack
-            px={18}
-            py={12}
-            justify="space-between"
-            items="center"
-            gap={8}
-            borderTopWidth={1}
-            borderColor="$borderColor"
-          >
-            <Text fontSize={12} color="$gray10">
-              已选 {draft.length} 座
-            </Text>
-            <XStack gap={8}>
-              <AppButton size="sm" variant="outline" onPress={onClose}>
-                取消
-              </AppButton>
-              <AppButton size="sm" onPress={() => onConfirm(draft)}>
-                确定
-              </AppButton>
-            </XStack>
-          </XStack>
-        </YStack>
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="选择所属电站"
+      width={520}
+      footer={
+        <>
+          <AppButton variant="default" onPress={onClose}>
+            取消
+          </AppButton>
+          <AppButton variant="primary" onPress={() => onConfirm(draft)}>
+            确定
+          </AppButton>
+        </>
+      }
+    >
+      <AppInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="搜索电站名称或省份"
+        allowClear
+      />
+      <YStack gap={10} maxH={360} overflow="scroll" width="100%">
+        {filtered.length === 0 ? (
+          <EmptyState text="没有匹配的电站" compact />
+        ) : (
+          filtered.map((option) => (
+            <Checkbox
+              key={option.uuid}
+              label={option.province ? `${option.name}（${option.province}）` : option.name}
+              checked={draft.includes(option.uuid)}
+              onChange={() => toggle(option.uuid)}
+            />
+          ))
+        )}
       </YStack>
-    </Modal>
+    </AppModal>
   )
 }
 
@@ -536,17 +411,26 @@ export default function DeviceEditPage() {
   const isGauge = basic.dynamictype === GAUGE_TYPE
   const isInverter = basic.dynamictype === INVERTER_TYPE
 
-  const typeTitle = useMemo(
-    () => deviceTypes.find((item) => item.name === basic.dynamictype)?.title ?? basic.dynamictype,
-    [basic.dynamictype, deviceTypes]
+  const typeOptions = useMemo(
+    () => deviceTypes.map((item) => ({ label: item.title, value: item.name })),
+    [deviceTypes]
   )
 
-  const selectedStations = useMemo(
-    () => stations.filter((station) => basic.powerstationuuids.includes(station.uuid)),
+  const hardwareModelOptions = useMemo(
+    () => modelOptions.map((item) => ({ label: item.modelname, value: item.uuid })),
+    [modelOptions]
+  )
+
+  const selectedStationNames = useMemo(
+    () =>
+      stations
+        .filter((station) => basic.powerstationuuids.includes(station.uuid))
+        .map((station) => station.name),
     [basic.powerstationuuids, stations]
   )
 
-  const pageTitle = editing ? '编辑设备' : '新增设备'
+  /** 源站 `pageTitle`：编辑时优先展示设备名称，新增为「新建设备」 */
+  const pageTitle = editing ? basic.name || '基本信息' : '新建设备'
 
   const handleTypeChange = (type: string) => {
     if (editing || type === basic.dynamictype) return
@@ -561,13 +445,24 @@ export default function DeviceEditPage() {
     void loadHardware(type)
   }
 
-  const toggleStation = (uuid: string) => {
-    setBasic((prev) => ({
-      ...prev,
-      powerstationuuids: prev.powerstationuuids.includes(uuid)
-        ? prev.powerstationuuids.filter((item) => item !== uuid)
-        : [...prev.powerstationuuids, uuid],
-    }))
+  /** 源站「生成SN号」：按设备类型 + 时间戳生成，已存在则提示 */
+  const handleGetSn = async () => {
+    const type = basic.dynamictype
+    if (!type) return
+    const meterNumber = `${type}${Date.now()}`
+    try {
+      const res = await getDeviceByIot(meterNumber)
+      if (res && Object.keys(res).length > 0) {
+        setError('该设备已存在')
+        setNotice(null)
+        return
+      }
+    } catch {
+      // 查询异常时按不存在处理
+    }
+    updateBasic({ sn: meterNumber })
+    setError(null)
+    setNotice('获取SN号成功')
   }
 
   const save = useCallback(async () => {
@@ -650,7 +545,7 @@ export default function DeviceEditPage() {
         return
       }
 
-      setNotice(editing ? '保存成功，正在返回设备列表…' : '保存成功，可继续新增设备。')
+      setNotice('保存成功！')
       if (editing) {
         if (Platform.OS === 'web') router.push('/oam/device' as any)
         else router.back()
@@ -684,401 +579,263 @@ export default function DeviceEditPage() {
     else router.back()
   }
 
+  const typeHint =
+    hardwareLoading
+      ? '正在加载型号…'
+      : modelOptions.length === 0
+        ? (hardwareError ?? '该设备类型暂无可选型号')
+        : undefined
+
+  const stationLabel =
+    selectedStationNames.length > 0
+      ? selectedStationNames.join('、')
+      : editing && stationName
+        ? stationName
+        : ''
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={pageTitle}  hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {pageTitle}
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {editing
-              ? `${basic.name || '设备'} · ${basic.sn || '暂无 SN'}`
-              : '填写设备基础信息与扩展参数，保存后回到设备列表'}
-          </Text>
-        </YStack>
-        <XStack gap={8}>
-          <AppButton size="sm" variant="outline" onPress={() => router.back()}>
-            返回
-          </AppButton>
-          <AppButton
-            size="sm"
-            disabled={saving || loading || hardwareLoading || Boolean(detailError)}
-            onPress={() => void save()}
-          >
-            {saving ? '保存中…' : '保存'}
-          </AppButton>
-        </XStack>
-      </XStack>
-
-      {typesError ? <Banner message={typesError} tone="warning" /> : null}
-      {stationsError ? <Banner message={stationsError} tone="warning" /> : null}
-      {error ? <Banner message={error} tone="error" /> : null}
-      {notice ? <Banner message={notice} tone="notice" /> : null}
+    <PageShell title={pageTitle}>
+      {typesError ? <Alert variant="warning" title="设备类型" message={typesError} /> : null}
+      {stationsError ? <Alert variant="warning" title="电站列表" message={stationsError} /> : null}
+      {error ? <Alert variant="error" title="操作失败" message={error} /> : null}
+      {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <XStack width="100%" justify="center" py={60}>
+          <Spinner size="large" color="$gray9" />
+        </XStack>
       ) : detailError ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          gap={14}
-          items="center"
-        >
+        <CardBox p={24} gap={14} items="center">
           <Text fontSize={14} color="$red10">
             {detailError}
           </Text>
           <XStack gap={8}>
-            <AppButton size="sm" variant="outline" onPress={backToList}>
+            <AppButton variant="default" onPress={backToList}>
               返回列表
             </AppButton>
-            <AppButton size="sm" onPress={() => setReloadToken((token) => token + 1)}>
+            <AppButton variant="primary" onPress={() => setReloadToken((token) => token + 1)}>
               重新加载
             </AppButton>
           </XStack>
-        </YStack>
+        </CardBox>
       ) : (
         <>
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={16}
-          >
+          {/* 基本信息 */}
+          <CardBox p={24} gap={16}>
             <Text fontSize={16} fontWeight="600" color="$color">
-              基础信息
+              基本信息
             </Text>
+            <FormGrid>
+              <FormItem label="设备类型" required horizontal>
+                <AppSelect
+                  options={typeOptions}
+                  value={basic.dynamictype}
+                  placeholder="请选择"
+                  disabled={editing}
+                  onChange={handleTypeChange}
+                />
+              </FormItem>
 
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                设备类型
-                <Text color="$red10"> *</Text>
-              </Text>
-              {deviceTypes.length === 0 ? (
-                <Text fontSize={12} color="$gray10">
-                  暂无可选设备类型
-                </Text>
-              ) : (
-                <XStack gap={8} flexWrap="wrap">
-                  {deviceTypes.map((item) => (
-                    <Chip
-                      key={item.name}
-                      active={basic.dynamictype === item.name}
-                      disabled={editing}
-                      label={item.title}
-                      onPress={() => handleTypeChange(item.name)}
-                    />
-                  ))}
-                </XStack>
-              )}
-              {editing ? (
-                <Text fontSize={11} color="$gray10">
-                  编辑时不可修改设备类型
-                </Text>
-              ) : null}
-            </YStack>
-
-            <XStack flexWrap="wrap" gap={14}>
-              <Field label="设备名称" required>
+              <FormItem label="设备名称" required horizontal>
                 <AppInput
                   value={basic.name}
                   onChangeText={(value) => updateBasic({ name: value.slice(0, 20) })}
-                  placeholder="最多 20 个字符"
+                  placeholder="请输入"
+                  maxLength={20}
                 />
-              </Field>
-              <Field label="设备 SN" required>
+              </FormItem>
+
+              <FormItem label="所属电站" horizontal>
+                <XStack
+                  height={32}
+                  minH={32}
+                  width="100%"
+                  items="center"
+                  gap={8}
+                  px={11}
+                  rounded={6}
+                  borderWidth={1}
+                  borderColor="$borderColor"
+                  bg="$backgroundStrong"
+                  cursor="pointer"
+                  onPress={() => setStationPickerOpen(true)}
+                  hoverStyle={{ borderColor: '$borderColorHover' }}
+                >
+                  <Text
+                    flex={1}
+                    minW={0}
+                    fontSize={14}
+                    color={stationLabel ? '$color' : '$gray9'}
+                    numberOfLines={1}
+                  >
+                    {stationLabel || '所属电站'}
+                  </Text>
+                  <Text fontSize={10} color="$gray10">
+                    ▾
+                  </Text>
+                </XStack>
+              </FormItem>
+
+              <FormItem label="设备SN号" required horizontal>
                 <AppInput
                   value={basic.sn}
                   onChangeText={(value) => updateBasic({ sn: value })}
-                  placeholder="请输入设备 SN"
+                  placeholder="请输入"
                   disabled={editing}
+                  suffix={
+                    editing ? undefined : (
+                      <AppButton size="xs" variant="link" onPress={() => void handleGetSn()}>
+                        生成SN号
+                      </AppButton>
+                    )
+                  }
                 />
-              </Field>
-              <Field label="区域">
+              </FormItem>
+
+              <FormItem label="设备型号" required horizontal hint={typeHint}>
+                <AppSelect
+                  options={hardwareModelOptions}
+                  value={basic.modeluuid}
+                  placeholder="请选择"
+                  disabled={hardwareLoading || hardwareModelOptions.length === 0}
+                  onChange={(value) => updateBasic({ modeluuid: value })}
+                />
+              </FormItem>
+
+              <FormItem label="所属区域" horizontal>
                 <AppInput
                   value={basic.area}
                   onChangeText={(value) => updateBasic({ area: value })}
-                  placeholder="区域（选填）"
+                  placeholder="请输入"
                 />
-              </Field>
-            </XStack>
+              </FormItem>
 
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                所属电站
-              </Text>
-              <XStack gap={8} flexWrap="wrap" items="center">
-                {selectedStations.map((station) => (
-                  <XStack
-                    key={station.uuid}
-                    gap={6}
-                    items="center"
-                    px={10}
-                    py={7}
-                    rounded={8}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$background"
-                  >
-                    <Text fontSize={12} color="$color">
-                      {station.name}
-                    </Text>
-                    {editing ? null : (
-                      <Pressable hitSlop={6} onPress={() => toggleStation(station.uuid)}>
-                        <Text fontSize={14} color="$gray10">
-                          ×
-                        </Text>
-                      </Pressable>
-                    )}
-                  </XStack>
-                ))}
-                {selectedStations.length === 0 && stationName ? (
-                  <XStack
-                    gap={6}
-                    items="center"
-                    px={10}
-                    py={7}
-                    rounded={8}
-                    borderWidth={1}
-                    borderColor="$borderColor"
-                    bg="$background"
-                  >
-                    <Text fontSize={12} color="$color">
-                      {stationName}
-                    </Text>
-                  </XStack>
-                ) : null}
-                {basic.powerstationuuids.length === 0 && !stationName ? (
-                  <Text fontSize={12} color="$gray10">
-                    未选择电站
-                  </Text>
-                ) : null}
-                {editing ? null : (
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    disabled={stations.length === 0}
-                    onPress={() => setStationPickerOpen(true)}
-                  >
-                    选择电站
-                  </AppButton>
-                )}
-              </XStack>
-              {editing ? (
-                <Text fontSize={11} color="$gray10">
-                  编辑时不可修改所属电站
-                </Text>
-              ) : null}
-            </YStack>
-
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                设备型号
-                <Text color="$red10"> *</Text>
-              </Text>
-              {hardwareLoading ? (
-                <Text fontSize={12} color="$gray10">
-                  正在加载型号…
-                </Text>
-              ) : modelOptions.length === 0 ? (
-                <Text fontSize={12} color="$gray10">
-                  {hardwareError ? '型号加载失败，暂不可选择' : '该设备类型暂无可选型号'}
-                </Text>
-              ) : (
-                <XStack gap={8} flexWrap="wrap">
-                  {modelOptions.map((model) => (
-                    <Chip
-                      key={model.uuid}
-                      active={basic.modeluuid === model.uuid}
-                      label={model.modelname}
-                      onPress={() => updateBasic({ modeluuid: model.uuid })}
+              {isGauge ? (
+                <>
+                  <FormItem label="计量表类型" required horizontal>
+                    <AppSelect
+                      options={GAUGE_CATEGORY_OPTIONS}
+                      value={basic.gaugetablecategory}
+                      placeholder="请选择"
+                      onChange={(value) => updateBasic({ gaugetablecategory: value })}
                     />
-                  ))}
-                </XStack>
-              )}
-            </YStack>
-
-            {isGauge ? (
-              <YStack gap={12}>
-                <Text fontSize={14} fontWeight="600" color="$color">
-                  计量表参数
-                </Text>
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$gray10">
-                    计量表类别
-                    <Text color="$red10"> *</Text>
-                  </Text>
-                  <OptionRow
-                    options={GAUGE_CATEGORY_OPTIONS}
-                    value={basic.gaugetablecategory}
-                    onChange={(value) => updateBasic({ gaugetablecategory: value })}
-                  />
-                </YStack>
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$gray10">
-                    采集频率
-                    <Text color="$red10"> *</Text>
-                  </Text>
-                  <OptionRow
-                    options={ACQUISITION_FREQUENCY_OPTIONS}
-                    value={basic.acquisitionfrequency}
-                    onChange={(value) => updateBasic({ acquisitionfrequency: value })}
-                  />
-                </YStack>
-              </YStack>
-            ) : null}
-
-            {isInverter ? (
-              <YStack gap={12}>
-                <Text fontSize={14} fontWeight="600" color="$color">
-                  逆变器参数
-                </Text>
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$gray10">
-                    相数
-                  </Text>
-                  <OptionRow
-                    options={PHASE_OPTIONS}
-                    value={basic.photovoltaicdevicetype}
-                    onChange={(value) => updateBasic({ photovoltaicdevicetype: value })}
-                  />
-                </YStack>
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$gray10">
-                    发电类型
-                  </Text>
-                  <OptionRow
-                    options={GENERATION_TYPE_OPTIONS}
-                    value={basic.generateelectricitytype}
-                    onChange={(value) => updateBasic({ generateelectricitytype: value })}
-                  />
-                </YStack>
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$gray10">
-                    直流
-                  </Text>
-                  <OptionRow
-                    options={BOOLEAN_OPTIONS}
-                    value={basic.isdirectcurrent}
-                    onChange={(value) => updateBasic({ isdirectcurrent: value })}
-                  />
-                </YStack>
-              </YStack>
-            ) : null}
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={14}
-          >
-            <Text fontSize={16} fontWeight="600" color="$color">
-              运行状态
-            </Text>
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                通信状态
-              </Text>
-              <OptionRow
-                options={BOOLEAN_OPTIONS}
-                value={basic.iscommunication}
-                onChange={(value) => updateBasic({ iscommunication: value })}
-              />
-            </YStack>
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                使用状态
-              </Text>
-              <OptionRow
-                options={USAGE_OPTIONS}
-                value={basic.usagestatus}
-                onChange={(value) => updateBasic({ usagestatus: value })}
-              />
-            </YStack>
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                告警状态
-              </Text>
-              <OptionRow
-                options={ALARM_OPTIONS}
-                value={basic.alarmstate}
-                onChange={(value) => updateBasic({ alarmstate: value })}
-              />
-            </YStack>
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={18}
-            gap={14}
-          >
-            <XStack justify="space-between" items="center" gap={8} flexWrap="wrap">
-              <Text fontSize={16} fontWeight="600" color="$color">
-                设备参数
-              </Text>
-              {typeTitle ? (
-                <Text fontSize={12} color="$gray10">
-                  {typeTitle}
-                </Text>
+                  </FormItem>
+                  <FormItem label="数据采集频率" required horizontal>
+                    <AppSelect
+                      options={ACQUISITION_FREQUENCY_OPTIONS}
+                      value={basic.acquisitionfrequency}
+                      placeholder="请选择"
+                      onChange={(value) => updateBasic({ acquisitionfrequency: value })}
+                    />
+                  </FormItem>
+                </>
               ) : null}
-            </XStack>
 
-            {hardwareError ? <Banner message={hardwareError} tone="warning" /> : null}
+              {isInverter ? (
+                <>
+                  <FormItem label="类型" horizontal>
+                    <AppSelect
+                      options={PHASE_OPTIONS}
+                      value={basic.photovoltaicdevicetype}
+                      placeholder="请选择"
+                      onChange={(value) => updateBasic({ photovoltaicdevicetype: value })}
+                    />
+                  </FormItem>
+                  <FormItem label="发电类型" horizontal>
+                    <AppSelect
+                      options={GENERATION_TYPE_OPTIONS}
+                      value={basic.generateelectricitytype}
+                      placeholder="请选择"
+                      onChange={(value) => updateBasic({ generateelectricitytype: value })}
+                    />
+                  </FormItem>
+                  <FormItem label="设备是否直流" horizontal>
+                    <RadioGroupField
+                      value={basic.isdirectcurrent}
+                      onChange={(value) => updateBasic({ isdirectcurrent: value })}
+                      orientation="horizontal"
+                      options={BOOLEAN_OPTIONS}
+                    />
+                  </FormItem>
+                </>
+              ) : null}
 
+              <FormItem label="设备是否通讯" horizontal>
+                <RadioGroupField
+                  value={basic.iscommunication}
+                  onChange={(value) => updateBasic({ iscommunication: value })}
+                  orientation="horizontal"
+                  options={BOOLEAN_OPTIONS}
+                />
+              </FormItem>
+
+              <FormItem label="使用状态" horizontal>
+                <RadioGroupField
+                  value={basic.usagestatus}
+                  onChange={(value) => updateBasic({ usagestatus: value })}
+                  orientation="horizontal"
+                  options={USAGE_OPTIONS}
+                />
+              </FormItem>
+
+              <FormItem label="状态" horizontal>
+                <RadioGroupField
+                  value={basic.alarmstate}
+                  onChange={(value) => updateBasic({ alarmstate: value })}
+                  orientation="horizontal"
+                  options={ALARM_OPTIONS}
+                />
+              </FormItem>
+            </FormGrid>
+          </CardBox>
+
+          {/* 参数信息 */}
+          <CardBox p={24} gap={16}>
+            <Text fontSize={16} fontWeight="600" color="$color">
+              参数信息
+            </Text>
             {hardwareLoading ? (
-              <Text fontSize={12} color="$gray10">
-                正在加载设备参数…
-              </Text>
+              <Spinner size="small" color="$gray9" />
             ) : textboxFields.length === 0 ? (
-              <Text fontSize={13} color="$gray10">
-                该设备类型未配置扩展参数
-              </Text>
+              <EmptyState text="该设备类型未配置扩展参数" compact />
             ) : (
-              <XStack flexWrap="wrap" gap={14}>
+              <FormGrid>
                 {textboxFields.map((field) => (
-                  <Field
+                  <FormItem
                     key={field.fieldId}
                     label={field.title}
                     required={field.validationtype === 'Required'}
+                    horizontal
                   >
                     <AppInput
                       value={paramValues[field.fieldId] ?? ''}
                       onChangeText={(value) => updateParam(field.fieldId, value)}
                       placeholder="请输入"
                     />
-                  </Field>
+                  </FormItem>
                 ))}
-              </XStack>
+              </FormGrid>
             )}
-          </YStack>
+          </CardBox>
 
-          <XStack gap={8} justify="flex-end" width="100%">
-            <AppButton variant="outline" size="md" onPress={() => router.back()}>
+          {/* 底部操作条 */}
+          <XStack width="100%" justify="flex-end" gap={8}>
+            <AppButton variant="default" onPress={backToList}>
               取消
             </AppButton>
-            <AppButton size="md" disabled={saving || hardwareLoading} onPress={() => void save()}>
-              {saving ? '保存中…' : '保存'}
+            <AppButton
+              variant="primary"
+              loading={saving}
+              disabled={loading || hardwareLoading || Boolean(detailError)}
+              onPress={() => void save()}
+            >
+              保存
             </AppButton>
           </XStack>
         </>
       )}
 
-      <StationPicker
+      <StationPickerModal
         open={stationPickerOpen}
         options={stations}
         selected={basic.powerstationuuids}
@@ -1088,6 +845,6 @@ export default function DeviceEditPage() {
           setStationPickerOpen(false)
         }}
       />
-    </YStack>
+    </PageShell>
   )
 }

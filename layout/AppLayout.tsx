@@ -14,7 +14,7 @@ function LayoutContent() {
   const { contentOffset } = useSidebar()
   const { width } = useWindowDimensions()
   const { config } = useTemplateConfig()
-  const pad = config.density === 'compact' ? 12 : width >= 768 ? 24 : 16
+  const pad = config.density === 'compact' ? 12 : width >= 768 ? 20 : 16
 
   const page = (
     <YStack

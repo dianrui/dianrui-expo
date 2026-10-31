@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Platform, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Text, XStack, YStack } from 'tamagui'
+import { Button, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
-import { AppButton } from '@/components/ui/Button'
+import { Descriptions } from '@/components/kit/Descriptions'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { ConfirmModal } from '@/components/kit/Modal'
+import { FilterCard, FilterRow, TableCard, CardBox } from '@/components/kit/TableShell'
+import { Tooltip } from '@/components/kit/Tooltip'
 import { UiGlyph, type UiGlyphName } from '@/components/icons'
+import { Alert } from '@/components/ui/Alert'
+import { AppButton } from '@/components/ui/Button'
+import { error as errorPalette, gray } from '@/theme/colors'
 import {
   deleteStation,
   getStationPage,
@@ -14,13 +21,24 @@ import {
   type StationRow,
 } from '@/lib/api/station'
 
+/**
+ * 电站列表 —— 对照 aofeine-yz `oam/powerstation/station/index.vue`。
+ *
+ * 参考页是「筛选 + 卡片栅格 + 分页」，不是表格页：
+ * Page(电站列表, extra=获取电站/新建电站) → 筛选卡（电站名称 + 查询/重置）
+ * → Row/Col span=8 的三列 Card（title=电站名，Card actions 查看/编辑/同步/删除，
+ * Descriptions 两列：负责人、电话、建设日期、装机容量、并网点电压、地址）
+ * → 右对齐 Pagination（9 条/页，关闭 size changer）。
+ * 参考页没有页签 / 表格 / 工具栏 / 批量操作，因此这里不引入 DataTable、TableTabs。
+ */
+
 /** 与源站一致：卡片栅格每页 9 条 */
 const PAGE_SIZE = 9
-/** 卡片栅格间距，用于按容器宽度均分三列 */
+/** 卡片栅格间距，用于按容器宽度均分三列（Row gutter 16） */
 const GRID_GAP = 16
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '请求失败，请稍后重试'
+function errorMessage(err: unknown) {
+  return err instanceof Error ? err.message : '请求失败，请稍后重试'
 }
 
 function display(value: unknown, fallback = '-') {
@@ -28,203 +46,106 @@ function display(value: unknown, fallback = '-') {
   return String(value)
 }
 
-async function confirmAction(title: string, message: string) {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return window.confirm(`${title}\n\n${message}`)
-  }
-  return new Promise<boolean>((resolve) => {
-    Alert.alert(title, message, [
-      { text: '取消', style: 'cancel', onPress: () => resolve(false) },
-      { text: '确定', style: 'destructive', onPress: () => resolve(true) },
-    ])
-  })
-}
-
-/** 源站 Descriptions（两列）的单项：标签左、值右 */
-function DescriptionItem({
-  full,
-  label,
-  stacked,
-  value,
-}: {
-  full?: boolean
-  label: string
-  stacked?: boolean
-  value: string
-}) {
-  return (
-    <XStack width={stacked || full ? '100%' : '50%'} gap={8} py={4} pr={8}>
-      <Text width={76} shrink={0} fontSize={12} color="$gray10">
-        {label}
-      </Text>
-      <Text flex={1} minW={0} fontSize={12} color="$color" numberOfLines={2}>
-        {value}
-      </Text>
-    </XStack>
-  )
-}
-
-/** 源站 Card actions：四个等宽图标按钮，带左侧分隔线 */
+/** 源站 Card actions：等宽图标按钮，带左侧分隔线 + Tooltip */
 function CardAction({
-  danger,
+  color,
   first,
   icon,
   label,
   onPress,
 }: {
-  danger?: boolean
+  color: string
   first?: boolean
   icon: UiGlyphName
   label: string
   onPress: () => void
 }) {
   return (
-    <XStack
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      cursor="pointer"
-      flex={1}
-      items="center"
-      justify="center"
-      py={11}
-      borderLeftWidth={first ? 0 : 1}
-      borderColor="$borderColor"
-      hoverStyle={{ bg: '$backgroundHover' }}
-      pressStyle={{ opacity: 0.6 }}
-      onPress={onPress}
-    >
-      <UiGlyph name={icon} color={danger ? '#f04438' : '#667085'} size={17} />
-    </XStack>
+    <Tooltip label={label}>
+      <Button
+        unstyled
+        flex={1}
+        height={44}
+        items="center"
+        justify="center"
+        cursor="pointer"
+        aria-label={label}
+        borderLeftWidth={first ? 0 : 1}
+        borderColor="$borderColor"
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.6 }}
+        onPress={onPress}
+      >
+        <UiGlyph name={icon} color={color} size={17} />
+      </Button>
+    </Tooltip>
   )
 }
 
+/** 源站 Card：标题 + Descriptions（column=2, small）+ 底部 action bar */
 function StationCard({
+  dangerColor,
+  iconColor,
   onDelete,
   onEdit,
   onLook,
   onSync,
   row,
-  stacked,
   width,
 }: {
+  dangerColor: string
+  iconColor: string
   onDelete: () => void
   onEdit: () => void
   onLook: () => void
   onSync: () => void
   row: StationRow
-  stacked?: boolean
-  width: number | string
+  width: number | '100%'
 }) {
   return (
-    <YStack
-      width={width as any}
-      rounded={12}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$backgroundStrong"
-      overflow="hidden"
-    >
-      <YStack flex={1}>
-        <Text
-          px={20}
-          py={14}
-          fontSize={16}
-          fontWeight="600"
-          color="$color"
-          numberOfLines={2}
-          borderBottomWidth={1}
-          borderColor="$borderColor"
-        >
+    <CardBox width={width} overflow="hidden">
+      <YStack px={24} py={16} borderBottomWidth={1} borderColor="$borderColor">
+        <Text fontSize={16} fontWeight="600" color="$color" numberOfLines={2}>
           {display(row.name)}
         </Text>
-        <YStack px={20} pt={10} pb={12}>
-          <XStack flexWrap="wrap">
-            <DescriptionItem stacked={stacked} label="负责人" value={display(row.chargeperson)} />
-            <DescriptionItem stacked={stacked} label="电话" value={display(row.phone)} />
-            <DescriptionItem stacked={stacked} label="建站日期" value={display(row.builddate)} />
-            <DescriptionItem
-              stacked={stacked}
-              label="装机容量"
-              value={`${display(row.installcapacity)} kWp`}
-            />
-            <DescriptionItem
-              stacked={stacked}
-              label="并网点电压"
-              value={display(row.gridsupplypointvoltage)}
-            />
-            <DescriptionItem full label="地址" value={display(row.address)} />
-          </XStack>
-        </YStack>
       </YStack>
 
-      <XStack borderTopWidth={1} borderColor="$borderColor">
-        <CardAction first icon="eye" label="查看" onPress={onLook} />
-        <CardAction icon="pencil" label="编辑" onPress={onEdit} />
-        <CardAction icon="refresh" label="同步设备名称与SN号" onPress={onSync} />
-        <CardAction danger icon="trash" label="删除" onPress={onDelete} />
+      <YStack px={24} py={20}>
+        <Descriptions
+          columns={2}
+          size="sm"
+          items={[
+            { label: '负责人', value: display(row.chargeperson) },
+            { label: '电话', value: display(row.phone) },
+            { label: '建设日期', value: display(row.builddate) },
+            { label: '装机容量', value: `${display(row.installcapacity)} kWp` },
+            { label: '并网点电压', value: display(row.gridsupplypointvoltage) },
+            { label: '地址', value: display(row.address), span: 2 },
+          ]}
+        />
+      </YStack>
+
+      <XStack borderTopWidth={1} borderColor="$borderColor" items="stretch">
+        <CardAction first color={iconColor} icon="eye" label="查看" onPress={onLook} />
+        <CardAction color={iconColor} icon="pencil" label="编辑" onPress={onEdit} />
+        <CardAction
+          color={iconColor}
+          icon="refresh"
+          label="同步设备名称与SN号"
+          onPress={onSync}
+        />
+        <CardAction color={dangerColor} icon="trash" label="删除" onPress={onDelete} />
       </XStack>
-    </YStack>
+    </CardBox>
   )
-}
-
-function PagerCell({
-  active,
-  disabled,
-  icon,
-  label,
-  onPress,
-}: {
-  active?: boolean
-  disabled?: boolean
-  icon?: UiGlyphName
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <YStack
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      cursor={disabled ? 'default' : 'pointer'}
-      height={32}
-      minW={32}
-      px={8}
-      items="center"
-      justify="center"
-      rounded={6}
-      borderWidth={1}
-      borderColor={(active ? '$gray6' : 'transparent') as any}
-      opacity={disabled ? 0.4 : 1}
-      hoverStyle={disabled ? undefined : { bg: '$backgroundHover' }}
-      pressStyle={disabled ? undefined : { opacity: 0.6 }}
-      onPress={disabled ? undefined : onPress}
-    >
-      {icon ? (
-        <UiGlyph name={icon} color="#667085" size={14} />
-      ) : (
-        <Text fontSize={13} color={(active ? '$gray12' : '$gray10') as any}>
-          {label}
-        </Text>
-      )}
-    </YStack>
-  )
-}
-
-/** 源站 Pagination：始终显示首尾页，当前页附近展开 */
-function pagerItems(page: number, pages: number): (number | '…')[] {
-  if (pages <= 7) return Array.from({ length: pages }, (_, index) => index + 1)
-  const items: (number | '…')[] = [1]
-  const start = Math.max(2, page - 1)
-  const end = Math.min(pages - 1, page + 1)
-  if (start > 2) items.push('…')
-  for (let current = start; current <= end; current += 1) items.push(current)
-  if (end < pages - 1) items.push('…')
-  items.push(pages)
-  return items
 }
 
 export default function StationListPage() {
   const router = useRouter()
-  const { width } = useWindowDimensions()
+  const theme = useTheme()
+  const iconColor = theme.gray9?.get?.() ?? gray[700]
+  const dangerColor = theme.red9?.get?.() ?? errorPalette[500]
+
   /** 栅格容器实测宽度：源站三列（Col span=8），窄屏退化为两列 / 单列 */
   const [gridWidth, setGridWidth] = useState(0)
   const [rows, setRows] = useState<StationRow[]>([])
@@ -232,8 +153,11 @@ export default function StationListPage() {
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<null | string>(null)
+  const [error, setError] = useState<null | { message: string; title: string }>(null)
   const [notice, setNotice] = useState<null | string>(null)
+  /** 同步 / 删除二次确认（参考页 Popconfirm） */
+  const [syncTarget, setSyncTarget] = useState<null | StationRow>(null)
+  const [deleteTarget, setDeleteTarget] = useState<null | StationRow>(null)
 
   const load = useCallback(async (nextPage: number, name: string) => {
     setLoading(true)
@@ -248,7 +172,7 @@ export default function StationListPage() {
       setTotal(body.total ?? 0)
       setPage(nextPage)
     } catch (err) {
-      setError(errorMessage(err))
+      setError({ title: '加载失败', message: errorMessage(err) })
     } finally {
       setLoading(false)
     }
@@ -262,196 +186,187 @@ export default function StationListPage() {
   const columns = gridWidth >= 1000 ? 3 : gridWidth >= 620 ? 2 : 1
   const cardWidth =
     gridWidth > 0 ? (gridWidth - GRID_GAP * (columns - 1)) / columns : '100%'
-  /** 卡片过窄时描述改为单列，避免标签挤压取值 */
-  const stacked = typeof cardWidth === 'number' && cardWidth < 300
 
   const handleSearch = () => {
+    setNotice(null)
     void load(1, keyword)
   }
 
   const handleReset = () => {
+    setNotice(null)
     setKeyword('')
     void load(1, '')
   }
 
-  const handleSync = async (row: StationRow) => {
-    const confirmed = await confirmAction(
-      '同步设备名称与SN号',
-      '确定要同步该电站的设备名称与SN号吗？'
-    )
-    if (!confirmed) return
+  const handleGet = () => {
+    router.push('/oam/huawei/powerstation' as any)
+  }
+
+  const handleNew = () => {
+    router.push('/oam/station-edit?id=0' as any)
+  }
+
+  const handleSync = async () => {
+    const target = syncTarget
+    setSyncTarget(null)
+    if (!target) return
+    setError(null)
     setNotice(null)
     try {
-      const result = await syncStationDeviceSn({ siteUuid: row.uuid })
-      setNotice(
-        result.code === 200 && result.msg === 'ok'
-          ? `同步成功：${row.name}`
-          : `同步失败：${result.msg ?? ''}`
-      )
+      const result = await syncStationDeviceSn({ siteUuid: target.uuid })
+      if (result.code === 200 && result.msg === 'ok') {
+        setNotice('同步成功')
+      } else {
+        setError({ title: '同步失败', message: result.msg || '同步失败' })
+      }
     } catch (err) {
-      setError(errorMessage(err))
+      setError({ title: '同步失败', message: errorMessage(err) })
     }
   }
 
-  const handleDelete = async (row: StationRow) => {
-    const confirmed = await confirmAction('删除', '请确认是否删除该电站！')
-    if (!confirmed) return
+  const handleDelete = async () => {
+    const target = deleteTarget
+    setDeleteTarget(null)
+    if (!target) return
+    setError(null)
     setNotice(null)
     try {
-      const result = await deleteStation(row.id)
+      const result = await deleteStation(target.id)
       if (result.code !== 200) {
-        setError(result.msg || '删除失败')
+        setError({ title: '删除失败', message: result.msg || '删除失败！' })
         return
       }
-      setNotice(`删除成功：${row.name}`)
-      if (rows.length === 1 && page > 1) await load(page - 1, keyword)
-      else await load(page, keyword)
+      setNotice('删除成功！')
+      const nextPage = rows.length === 1 && page > 1 ? page - 1 : page
+      await load(nextPage, keyword)
     } catch (err) {
-      setError(errorMessage(err))
+      setError({ title: '删除失败', message: errorMessage(err) })
     }
   }
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="电站列表" hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <Text flex={1} minW={0} fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-          电站列表
-        </Text>
-        <XStack gap={8} flexWrap="wrap">
-          <AppButton
-            size="sm"
-            variant="outline"
-            onPress={() => router.push('/oam/huawei/powerstation' as any)}
-          >
+    <PageShell
+      title="电站列表"
+      extra={
+        <>
+          <AppButton variant="default" onPress={handleGet}>
             获取电站
           </AppButton>
-          <AppButton
-            size="sm"
-            onPress={() => router.push('/oam/station-edit?id=0' as any)}
-          >
+          <AppButton variant="primary" onPress={handleNew}>
             新建电站
           </AppButton>
-        </XStack>
-      </XStack>
-
-      <YStack
-        rounded={12}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        p={16}
+        </>
+      }
+    >
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="primary" disabled={loading} onPress={handleSearch}>
+              查询
+            </AppButton>
+            <AppButton variant="default" onPress={handleReset}>
+              重置
+            </AppButton>
+          </>
+        }
       >
-        <XStack gap={12} flexWrap="wrap" items="center">
-          <YStack width={width >= 640 ? 256 : '100%'}>
-            <AppInput
-              value={keyword}
-              onChangeText={setKeyword}
-              onSubmitEditing={handleSearch}
-              placeholder="电站名称"
-            />
+        <FilterRow>
+          <AppInput
+            value={keyword}
+            onChangeText={setKeyword}
+            placeholder="电站名称"
+            allowClear
+            onSubmitEditing={handleSearch}
+          />
+        </FilterRow>
+      </FilterCard>
+
+      <TableCard>
+        {error ? (
+          <YStack mb={12}>
+            <Alert variant="error" title={error.title} message={error.message} />
           </YStack>
-          <AppButton size="sm" disabled={loading} onPress={handleSearch}>
-            查询
-          </AppButton>
-          <AppButton size="sm" variant="outline" onPress={handleReset}>
-            重置
-          </AppButton>
-        </XStack>
-      </YStack>
+        ) : null}
 
-      {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
-      ) : null}
-
-      {notice ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$green7" bg="$green2" px={14} py={10}>
-          <Text fontSize={13} color="$green10">
+        {notice ? (
+          <Text fontSize={12} color="$green10" mb={8}>
             {notice}
           </Text>
-        </YStack>
-      ) : null}
+        ) : null}
 
-      <YStack
-        width="100%"
-        onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
-      >
-        {loading && rows.length === 0 ? (
-          <Text fontSize={13} color="$gray10">
-            加载中…
-          </Text>
-        ) : rows.length === 0 ? (
-          <YStack
-            rounded={12}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={28}
-            items="center"
-          >
-            <Text fontSize={14} color="$gray10">
-              没有匹配的电站
-            </Text>
-          </YStack>
-        ) : (
-          <XStack items="stretch" flexWrap="wrap" gap={GRID_GAP} width="100%">
-            {rows.map((row, index) => (
-              <StationCard
-                key={`${row.id}-${index}`}
-                row={row}
-                width={cardWidth}
-                stacked={stacked}
-                onLook={() =>
-                  router.push(`/oam/station-edit?id=${row.id}&mode=look` as any)
-                }
-                onEdit={() => router.push(`/oam/station-edit?id=${row.id}` as any)}
-                onSync={() => void handleSync(row)}
-                onDelete={() => void handleDelete(row)}
-              />
-            ))}
-          </XStack>
-        )}
-      </YStack>
-
-      <XStack justify="flex-end" items="center" gap={8} flexWrap="wrap">
-        <Text fontSize={12} color="$gray10">
-          共 {total} 条
-        </Text>
-        <XStack items="center" gap={4}>
-          <PagerCell
-            disabled={loading || page <= 1}
-            icon="chevron-left"
-            label="上一页"
-            onPress={() => void load(page - 1, keyword)}
-          />
-          {pagerItems(page, pages).map((item, index) =>
-            item === '…' ? (
-              <Text key={`gap-${index}`} px={4} fontSize={12} color="$gray10">
-                …
-              </Text>
-            ) : (
-              <PagerCell
-                key={item}
-                active={item === page}
-                disabled={loading}
-                label={`第 ${item} 页`}
-                onPress={() => void load(item, keyword)}
-              />
-            )
+        <YStack
+          width="100%"
+          onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+        >
+          {loading && rows.length === 0 ? (
+            <XStack width="100%" items="center" justify="center" py={48}>
+              <Spinner size="large" color="$color" />
+            </XStack>
+          ) : rows.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <XStack width="100%" items="stretch" flexWrap="wrap" gap={GRID_GAP}>
+              {rows.map((row, index) => (
+                <StationCard
+                  key={`${row.id}-${index}`}
+                  row={row}
+                  width={cardWidth}
+                  iconColor={iconColor as string}
+                  dangerColor={dangerColor as string}
+                  onLook={() =>
+                    router.push(`/oam/station-edit?id=${row.id}&mode=look` as any)
+                  }
+                  onEdit={() => router.push(`/oam/station-edit?id=${row.id}` as any)}
+                  onSync={() => {
+                    setNotice(null)
+                    setSyncTarget(row)
+                  }}
+                  onDelete={() => {
+                    setNotice(null)
+                    setDeleteTarget(row)
+                  }}
+                />
+              ))}
+            </XStack>
           )}
-          <PagerCell
-            disabled={loading || page >= pages}
-            icon="chevron-right"
-            label="下一页"
-            onPress={() => void load(page + 1, keyword)}
-          />
-        </XStack>
-      </XStack>
-    </YStack>
+        </YStack>
+
+        <TablePager
+          page={page}
+          pageSize={PAGE_SIZE}
+          pages={pages}
+          total={total}
+          loading={loading}
+          showSizeChanger={false}
+          onPageChange={(next) => {
+            setNotice(null)
+            void load(next, keyword)
+          }}
+        />
+      </TableCard>
+
+      {/* 同步设备名称与SN号（参考页 Popconfirm） */}
+      <ConfirmModal
+        open={syncTarget !== null}
+        title="同步设备名称与SN号"
+        message="确定要同步该电站的设备名称与SN号吗？"
+        confirmText="确认"
+        cancelText="取消"
+        onConfirm={() => void handleSync()}
+        onCancel={() => setSyncTarget(null)}
+      />
+
+      {/* 删除（参考页 Popconfirm，danger） */}
+      <ConfirmModal
+        open={deleteTarget !== null}
+        title="删除"
+        message="请确认是否删除该电站！"
+        confirmText="确认"
+        cancelText="取消"
+        danger
+        onConfirm={() => void handleDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </PageShell>
   )
 }

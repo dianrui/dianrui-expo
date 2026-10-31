@@ -36,8 +36,8 @@ const DEFAULT_PAGE_SIZE = 10
 const ROLE_TAB_ORDER = ['系统管理员', '基本角色', '小程序用户', '全部权限角色', '仅发电量角色']
 
 const STATE_OPTIONS = [
-  { label: '正常', value: 'enable' },
-  { label: '停用', value: 'disable' },
+  { label: '正常', value: '0' },
+  { label: '停用', value: '1' },
 ]
 
 const OPTIONAL_COLUMNS = [

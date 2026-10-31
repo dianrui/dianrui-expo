@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { Button, Text, Tooltip, XStack, useTheme } from 'tamagui'
 
+import { gray } from '@/theme/colors'
+
 /**
  * Table toolbar icon buttons — Ant Design text buttons + tooltips, matching the
  * Vue reference (`table-toolbar/index.vue`). A button is only rendered when its
@@ -126,7 +128,7 @@ export function ToolbarIcons({
   densityLabel = '切换密度',
 }: ToolbarIconsProps) {
   const theme = useTheme()
-  const iconColor = theme.gray9?.get?.() ?? '#667085'
+  const iconColor = theme.gray9?.get?.() ?? gray[600]
   const hasAny = onExport || onRefresh || onDensity || onSettings
 
   if (!hasAny) return null

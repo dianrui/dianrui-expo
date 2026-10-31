@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Pressable } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useWindowDimensions } from 'react-native'
+import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
-import { AppInput } from '@/components/form/Input'
+import { PageShell } from '@/components/PageShell'
+import { CardBox } from '@/components/kit/TableShell'
+import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
+import { FormItem } from '@/components/kit/FormItem'
+import { DateField } from '@/components/kit/DateField'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
 import { ApiError } from '@/lib/api/client'
 import {
   getDictByKey,
@@ -13,6 +19,12 @@ import {
   updateStringDetail,
   type StringDetail,
 } from '@/lib/api/string-detail'
+
+/**
+ * 组串详情 —— 结构对齐 aofeine-yz `oam/powerstation/string/edit.vue`：
+ * Page（标题 + 返回/编辑）→ 「组串详情」卡（字段 label / 数值单位 / 顺序同
+ * 参考页，视图态用 Descriptions 分组，编辑态换 FormItem）→ 底部 重置 / 提交。
+ */
 
 /** 与原站 edit.vue 的 MODULE_TYPE_OPTIONS 一致。 */
 const MODULE_TYPE_OPTIONS = [
@@ -80,83 +92,125 @@ const EMPTY_FORM: FormState = {
 
 const FORM_KEYS = Object.keys(EMPTY_FORM) as FormKey[]
 
-type BaseFieldConfig = {
+type FieldKind = 'date' | 'numeric' | 'select' | 'text'
+
+type FieldConfig = {
   key: FormKey
   label: string
-  placeholder?: string
+  kind: FieldKind
+  /** 温度系数允许负号，用普通键盘。 */
+  signed?: boolean
 }
 
-type NumericFieldConfig = BaseFieldConfig & {
-  key: NumericKey
-  keyboardType?: 'default' | 'numeric'
-  numeric: true
-}
-
-type TextFieldConfig = BaseFieldConfig & {
-  key: TextKey
-  numeric?: false
-}
-
-type FieldConfig = NumericFieldConfig | TextFieldConfig
-
-const CAPACITY_FIELDS: FieldConfig[] = [
-  { key: 'moduleQuantity', label: '组件数量 (块)', numeric: true },
-  { key: 'maxModulePower', label: '组件最大功率 (W)', numeric: true },
-  { key: 'stringCapacity', label: '组串容量 (Wp)', numeric: true },
-  { key: 'moduleOpenCircuitVoltage', label: '开路电压 (V)', numeric: true },
-  { key: 'moduleShortCircuitCurrent', label: '短路电流 (A)', numeric: true },
-  { key: 'optimalModuleOperatingVoltage', label: '工作电压 (V)', numeric: true },
-  { key: 'optimalModuleOperatingCurrent', label: '工作电流 (A)', numeric: true },
-]
-
-const MODULE_FIELDS: FieldConfig[] = [
-  { key: 'moduleManufacturer', label: '组件厂家', placeholder: '选填', numeric: false },
-  { key: 'moduleModel', label: '组件型号', placeholder: '选填', numeric: false },
-  { key: 'cellQuantity', label: '组件电池片数 (片)', numeric: true },
-  {
-    key: 'gridConnectionDate',
-    label: '组件并网日期',
-    placeholder: 'YYYY-MM-DD',
-    numeric: false,
-  },
-  { key: 'groupStringOrientation', label: '组串朝向', placeholder: '如 正南', numeric: false },
-  { key: 'northSouthSlope', label: '南北坡', placeholder: '选填', numeric: false },
-]
-
-const EFFICIENCY_FIELDS: FieldConfig[] = [
-  { key: 'fillFactor', label: '填充因子 (%)', numeric: true },
-  { key: 'nominalModuleEfficiency', label: '标称组件转换效率 (%)', numeric: true },
-  { key: 'moduleDegradationRateInFirstYear', label: '组件首年衰减率 (%)', numeric: true },
-  { key: 'moduleDegradationRateFromSecondYear', label: '组件逐年衰减率 (%)', numeric: true },
+/**
+ * 字段顺序与 edit.vue 的 `string-edit-grid` 完全一致；`组件数量(块)` / `备注`
+ * 为目标页原有可编辑项（参考页表单未列出），保留在末尾以不丢能力。
+ */
+const EDIT_FIELDS: FieldConfig[] = [
+  { key: 'stringCapacity', label: '组串容量(Wp)', kind: 'numeric' },
+  { key: 'maxModulePower', label: '组件最大功率(W)', kind: 'numeric' },
+  { key: 'optimalModuleOperatingCurrent', label: '最大电流(A)', kind: 'numeric' },
+  { key: 'optimalModuleOperatingVoltage', label: '最大电压(V)', kind: 'numeric' },
+  { key: 'moduleOpenCircuitVoltage', label: '开路电压(V)', kind: 'numeric' },
+  { key: 'moduleShortCircuitCurrent', label: '短路电流(A)', kind: 'numeric' },
   {
     key: 'maxPowerTemperatureCoefficient',
-    label: '最大功率温度系数 (%)',
-    keyboardType: 'default',
-    numeric: true,
+    label: '最大功率的温度系数 (%)',
+    kind: 'numeric',
+    signed: true,
   },
   {
     key: 'openCircuitVoltageTemperatureCoefficient',
-    label: '开路电压温度系数 (%)',
-    keyboardType: 'default',
-    numeric: true,
+    label: '开路电压的温度系数 (%)',
+    kind: 'numeric',
+    signed: true,
   },
   {
     key: 'shortCircuitCurrentTemperatureCoefficient',
-    label: '短路电流温度系数 (%)',
-    keyboardType: 'default',
-    numeric: true,
+    label: '短路电流(Isc)的温度系数 (%)',
+    kind: 'numeric',
+    signed: true,
   },
+  { key: 'moduleType', label: '组件类型', kind: 'select' },
+  { key: 'moduleManufacturer', label: '组件厂家', kind: 'text' },
+  { key: 'moduleModel', label: '组件型号', kind: 'text' },
+  { key: 'cellQuantity', label: '组件电池片数(片)', kind: 'numeric' },
+  { key: 'gridConnectionDate', label: '组件并网日期', kind: 'date' },
+  { key: 'moduleDegradationRateInFirstYear', label: '组件首年衰减率(%)', kind: 'numeric' },
+  { key: 'moduleDegradationRateFromSecondYear', label: '组件逐年衰减率(%)', kind: 'numeric' },
+  { key: 'fillFactor', label: '填充因子(%)', kind: 'numeric' },
+  { key: 'nominalModuleEfficiency', label: '标称组件转换效率(%)', kind: 'numeric' },
+  { key: 'groupStringOrientation', label: '组串朝向', kind: 'text' },
+  { key: 'northSouthSlope', label: '南北坡', kind: 'text' },
+  { key: 'moduleQuantity', label: '组件数量(块)', kind: 'numeric' },
+  { key: 'remark', label: '备注', kind: 'text' },
 ]
 
-const ALL_FIELDS: FieldConfig[] = [...CAPACITY_FIELDS, ...MODULE_FIELDS, ...EFFICIENCY_FIELDS]
-
-const NUMERIC_FIELDS = ALL_FIELDS.filter(
-  (field): field is NumericFieldConfig => field.numeric === true
+const NUMERIC_FIELDS = EDIT_FIELDS.filter(
+  (field): field is FieldConfig & { key: NumericKey } => field.kind === 'numeric'
 )
 
-const TEXT_FIELDS = ALL_FIELDS.filter(
-  (field): field is TextFieldConfig => field.numeric !== true
+/** 文本/下拉字段（日期单独校验，不在此列）。 */
+const TEXT_FIELDS = EDIT_FIELDS.filter(
+  (field): field is FieldConfig & { key: TextKey } =>
+    field.kind !== 'numeric' && field.kind !== 'date'
 )
+
+const labelOf = (key: FormKey) => EDIT_FIELDS.find((field) => field.key === key)?.label ?? key
+
+/** 参考页基础信息区（只读）。 */
+const READONLY_FIELDS: Array<{ key: 'deviceName' | 'pvIndex' | 'siteName' | 'sn'; label: string }> = [
+  { key: 'deviceName', label: '设备名' },
+  { key: 'siteName', label: '电站' },
+  { key: 'sn', label: 'sn' },
+  { key: 'pvIndex', label: '组串' },
+]
+
+/** 视图态 Descriptions 分组（label 与参考页表单一致）。 */
+const VIEW_GROUPS: Array<{ title: string; keys: FormKey[] }> = [
+  {
+    title: '组串与组件参数',
+    keys: [
+      'stringCapacity',
+      'maxModulePower',
+      'optimalModuleOperatingCurrent',
+      'optimalModuleOperatingVoltage',
+      'moduleOpenCircuitVoltage',
+      'moduleShortCircuitCurrent',
+      'moduleQuantity',
+    ],
+  },
+  {
+    title: '温度系数',
+    keys: [
+      'maxPowerTemperatureCoefficient',
+      'openCircuitVoltageTemperatureCoefficient',
+      'shortCircuitCurrentTemperatureCoefficient',
+    ],
+  },
+  {
+    title: '组件信息',
+    keys: [
+      'moduleType',
+      'moduleManufacturer',
+      'moduleModel',
+      'cellQuantity',
+      'gridConnectionDate',
+      'groupStringOrientation',
+      'northSouthSlope',
+    ],
+  },
+  {
+    title: '效率与衰减',
+    keys: [
+      'moduleDegradationRateInFirstYear',
+      'moduleDegradationRateFromSecondYear',
+      'fillFactor',
+      'nominalModuleEfficiency',
+    ],
+  },
+  { title: '备注', keys: ['remark'] },
+]
 
 /** 表单字段之外、接口仍会返回的字段：只读展示，保存时随详情原样回传。 */
 const KNOWN_KEYS = new Set<string>([
@@ -176,9 +230,22 @@ const EXTRA_LABELS: Record<string, string> = {
   minWorkTemperature: '最低工作温度',
 }
 
+type EditItem = FieldConfig | { key: (typeof READONLY_FIELDS)[number]['key']; kind: 'readonly'; label: string }
+
+function isNil(value: unknown) {
+  return value === '' || value === null || value === undefined
+}
+
 function display(value: unknown, fallback = '-') {
-  if (value === null || value === undefined || value === '') return fallback
-  return String(value)
+  return isNil(value) ? fallback : String(value)
+}
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const rows: T[][] = []
+  for (let index = 0; index < list.length; index += size) {
+    rows.push(list.slice(index, index + size))
+  }
+  return rows
 }
 
 function normalizeDateText(value: unknown) {
@@ -229,127 +296,16 @@ function describeError(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback
 }
 
-function Chip({
-  active,
-  label,
-  onPress,
-}: {
-  active: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable onPress={onPress}>
-      <YStack
-        px={12}
-        py={8}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-      >
-        <Text fontSize={12} color="$color">
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
-}
-
-function Field({
-  children,
-  label,
-  required,
-}: {
-  children: ReactNode
-  label: string
-  required?: boolean
-}) {
-  return (
-    <YStack gap={5} flex={1} minW={220}>
-      <Text fontSize={12} color="$gray10">
-        {label}
-        {required ? <Text color="$red10"> *</Text> : null}
-      </Text>
-      {children}
-    </YStack>
-  )
-}
-
-function FormField({
-  field,
-  onChangeText,
-  value,
-}: {
-  field: FieldConfig
-  onChangeText: (text: string) => void
-  value: string
-}) {
-  return (
-    <Field label={field.label}>
-      <AppInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={field.placeholder}
-        keyboardType={field.numeric ? (field.keyboardType ?? 'numeric') : 'default'}
-      />
-    </Field>
-  )
-}
-
-function Section({
-  children,
-  subtitle,
-  title,
-}: {
-  children: ReactNode
-  subtitle?: string
-  title: string
-}) {
-  return (
-    <YStack
-      rounded={14}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$backgroundStrong"
-      p={18}
-      gap={14}
-    >
-      <YStack gap={2}>
-        <Text fontSize={16} fontWeight="600" color="$color">
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text fontSize={12} color="$gray10">
-            {subtitle}
-          </Text>
-        ) : null}
-      </YStack>
-      {children}
-    </YStack>
-  )
-}
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <XStack gap={12} py={6} borderBottomWidth={1} borderColor="$borderColor">
-      <Text width={180} fontSize={13} color="$gray10">
-        {label}
-      </Text>
-      <Text flex={1} minW={0} fontSize={13} color="$color">
-        {value}
-      </Text>
-    </XStack>
-  )
-}
-
 export default function StringDetailPage() {
   const router = useRouter()
   const params = useLocalSearchParams<{ id?: string | string[] }>()
   const routeId = Array.isArray(params.id) ? (params.id[0] ?? '') : (params.id ?? '')
+  const { width } = useWindowDimensions()
+  const wide = width >= 1100
 
   const [detail, setDetail] = useState<null | StringDetail>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
@@ -456,17 +412,15 @@ export default function StringDetailPage() {
       textEdits[field.key] = form[field.key].trim()
     }
     textEdits.gridConnectionDate = dateText || null
-    textEdits.moduleType = form.moduleType.trim()
-    textEdits.remark = form.remark.trim()
 
     setSaving(true)
     try {
       const payload: StringDetail = { ...detail, ...numericEdits, ...textEdits }
       const result = await updateStringDetail(payload)
-      const message =
-        typeof result === 'string' && result.trim() ? result.trim() : '保存成功'
+      const message = typeof result === 'string' && result.trim() ? result.trim() : '保存成功'
       setDetail(payload)
       setNotice(message)
+      setEditing(false)
     } catch (err) {
       setError(describeError(err, '保存失败'))
     } finally {
@@ -474,84 +428,144 @@ export default function StringDetailPage() {
     }
   }, [detail, form])
 
-  const renderField = (field: FieldConfig) => (
-    <FormField
-      key={field.key}
-      field={field}
-      value={form[field.key]}
-      onChangeText={(value) => update(field.key, value)}
-    />
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back()
+    else router.replace('/oam/string')
+  }, [router])
+
+  const startEdit = () => {
+    if (!detail) return
+    setError(null)
+    setNotice(null)
+    setForm(formFromDetail(detail))
+    setEditing(true)
+  }
+
+  const cancelEdit = () => {
+    if (detail) setForm(formFromDetail(detail))
+    setError(null)
+    setEditing(false)
+  }
+
+  const resetEdit = () => {
+    if (detail) setForm(formFromDetail(detail))
+    setError(null)
+    setNotice(null)
+  }
+
+  const headerExtra = (
+    <>
+      <AppButton size="sm" variant="default" onPress={goBack}>
+        返回
+      </AppButton>
+      {editing ? (
+        <AppButton size="sm" variant="default" onPress={cancelEdit} disabled={saving}>
+          取消
+        </AppButton>
+      ) : (
+        <AppButton
+          size="sm"
+          variant="primary"
+          onPress={startEdit}
+          disabled={!detail || loading || saving}
+        >
+          编辑
+        </AppButton>
+      )}
+    </>
   )
 
+  const basicItems: DescriptionItem[] = detail
+    ? [
+        ...READONLY_FIELDS.map((field) => ({
+          label: field.label,
+          value: display(detail[field.key]),
+        })),
+        ...(isDisplayValue(detail.pvType)
+          ? [
+              {
+                label: '运维可行性',
+                value: pvTypeLabels[String(detail.pvType)] ?? String(detail.pvType),
+              },
+            ]
+          : []),
+      ]
+    : []
+
+  const groupItems = (keys: FormKey[]): DescriptionItem[] =>
+    detail
+      ? keys.map((key) => ({
+          label: labelOf(key),
+          value: display(detail[key]),
+        }))
+      : []
+
+  const editItems: EditItem[] = [
+    ...READONLY_FIELDS.map((field) => ({ ...field, kind: 'readonly' as const })),
+    ...EDIT_FIELDS,
+  ]
+
+  const renderControl = (item: EditItem) => {
+    if (item.kind === 'readonly') {
+      return <AppInput value={detail ? display(detail[item.key], '') : ''} disabled />
+    }
+
+    if (item.kind === 'select') {
+      return (
+        <AppSelect
+          options={MODULE_TYPE_OPTIONS}
+          value={form[item.key]}
+          onChange={(value) => update(item.key, value)}
+          placeholder="请选择"
+          allowClear
+        />
+      )
+    }
+
+    if (item.kind === 'date') {
+      return (
+        <DateField
+          value={form.gridConnectionDate}
+          onChange={(value) => update('gridConnectionDate', value)}
+          mode="date"
+          placeholder="请选择日期"
+        />
+      )
+    }
+
+    return (
+      <AppInput
+        value={form[item.key]}
+        onChangeText={(value) => update(item.key, value)}
+        keyboardType={item.kind === 'numeric' && !item.signed ? 'numeric' : 'default'}
+      />
+    )
+  }
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="组串详情"  hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            组串详情
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {detail
-              ? `${display(detail.deviceName, '未知设备')} · SN ${display(detail.sn)} · 组串 ${display(detail.pvIndex)}`
-              : routeId
-                ? `ID ${routeId}`
-                : '缺少组串 ID'}
-          </Text>
-        </YStack>
-        <XStack gap={8} flexWrap="wrap">
-          <AppButton size="sm" variant="outline" onPress={() => router.back()}>
-            返回
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="outline"
-            disabled={!detail || loading || saving}
-            onPress={() => setReloadToken((token) => token + 1)}
-          >
-            重置
-          </AppButton>
-          <AppButton
-            size="sm"
-            disabled={!detail || loading || saving}
-            onPress={() => void save()}
-          >
-            {saving ? '保存中…' : '保存'}
-          </AppButton>
-        </XStack>
-      </XStack>
-
+    <PageShell
+      title="组串详情"
+      description={
+        detail
+          ? `${display(detail.deviceName, '未知设备')} · SN ${display(detail.sn)} · 组串 ${display(detail.pvIndex)}`
+          : routeId
+            ? `ID ${routeId}`
+            : '缺少组串 ID'
+      }
+      extra={headerExtra}
+    >
       {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
+        <Alert variant="error" title={editing ? '保存失败' : '加载失败'} message={error} />
       ) : null}
 
-      {notice ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$green7" bg="$green2" px={14} py={10}>
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
-        </YStack>
-      ) : null}
+      {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <YStack width="100%" items="center" py={40}>
+          <Spinner size="large" color="$gray9" />
+        </YStack>
       ) : !detail ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={10}
-        >
+        <CardBox p={28} gap={10} items="center">
           <Text fontSize={14} color="$gray10">
             {error ? '组串详情暂不可用' : '未找到组串详情'}
           </Text>
@@ -562,125 +576,91 @@ export default function StringDetailPage() {
           </Text>
           <XStack gap={8}>
             {routeId ? (
-              <AppButton
-                size="sm"
-                variant="outline"
-                onPress={() => setReloadToken((token) => token + 1)}
-              >
+              <AppButton size="sm" variant="default" onPress={() => setReloadToken((t) => t + 1)}>
                 重试
               </AppButton>
             ) : null}
-            <AppButton size="sm" variant="outline" onPress={() => router.back()}>
+            <AppButton size="sm" variant="default" onPress={goBack}>
               返回组串信息
             </AppButton>
           </XStack>
-        </YStack>
-      ) : (
+        </CardBox>
+      ) : editing ? (
         <>
-          <Section title="基础信息" subtitle="设备标识来自接口，不可修改">
-            <XStack flexWrap="wrap" gap={14}>
-              <Field label="设备名">
-                <AppInput value={display(detail.deviceName, '')} disabled />
-              </Field>
-              <Field label="电站">
-                <AppInput value={display(detail.siteName, '')} disabled />
-              </Field>
-              <Field label="SN">
-                <AppInput value={display(detail.sn, '')} disabled />
-              </Field>
-              <Field label="组串">
-                <AppInput value={display(detail.pvIndex, '')} disabled />
-              </Field>
-              {isDisplayValue(detail.pvType) ? (
-                <Field label="运维可行性">
-                  <AppInput
-                    value={
-                      pvTypeLabels[String(detail.pvType)] ?? String(detail.pvType ?? '')
-                    }
-                    disabled
-                  />
-                </Field>
-              ) : null}
-            </XStack>
-          </Section>
+          <CardBox p={24} gap={20}>
+            <Text fontSize={16} fontWeight="600" color="$color">
+              组串详情
+            </Text>
 
-          <Section title="组串与组件参数" subtitle="数值项留空时保存为 null">
-            <XStack flexWrap="wrap" gap={14}>
-              {CAPACITY_FIELDS.map(renderField)}
-            </XStack>
-          </Section>
-
-          <Section title="组件信息">
-            <YStack gap={14}>
-              <XStack flexWrap="wrap" gap={14}>
-                {MODULE_FIELDS.map(renderField)}
-              </XStack>
-              <YStack gap={6}>
-                <Text fontSize={12} color="$gray10">
-                  组件类型
-                </Text>
-                <XStack gap={8} flexWrap="wrap">
-                  <Chip
-                    active={form.moduleType === ''}
-                    label="未设置"
-                    onPress={() => update('moduleType', '')}
-                  />
-                  {MODULE_TYPE_OPTIONS.map((option) => (
-                    <Chip
-                      key={option.value}
-                      active={form.moduleType === option.value}
-                      label={option.label}
-                      onPress={() => update('moduleType', option.value)}
-                    />
+            <YStack width="100%" gap={16}>
+              {chunk(editItems, wide ? 2 : 1).map((row, rowIndex) => (
+                <XStack
+                  key={`edit-row-${rowIndex}`}
+                  width="100%"
+                  gap={wide ? 48 : 16}
+                  items="flex-start"
+                >
+                  {row.map((item) => (
+                    <YStack key={item.key} flex={1} minW={0}>
+                      <FormItem label={item.label} horizontal={wide} labelWidth={200}>
+                        {renderControl(item)}
+                      </FormItem>
+                    </YStack>
                   ))}
+                  {wide && row.length === 1 ? <YStack flex={1} /> : null}
                 </XStack>
-              </YStack>
+              ))}
             </YStack>
-          </Section>
+          </CardBox>
 
-          <Section title="效率与衰减">
-            <XStack flexWrap="wrap" gap={14}>
-              {EFFICIENCY_FIELDS.map(renderField)}
-            </XStack>
-          </Section>
-
-          <Section title="备注">
-            <Field label="备注">
-              <AppInput
-                value={form.remark}
-                onChangeText={(value) => update('remark', value)}
-                placeholder="选填"
-              />
-            </Field>
-          </Section>
-
-          {extraEntries.length > 0 ? (
-            <Section
-              title="其他返回字段"
-              subtitle="接口返回但本页无专用输入项，仅展示；保存时随详情原样回传。"
-            >
-              <YStack>
-                {extraEntries.map((entry) => (
-                  <InfoRow key={entry.key} label={entry.label} value={entry.value} />
-                ))}
-              </YStack>
-            </Section>
-          ) : null}
-
-          <XStack gap={8} justify="flex-end" width="100%">
-            <AppButton variant="outline" size="md" onPress={() => router.back()}>
-              取消
+          <XStack width="100%" justify="center" items="center" gap={12}>
+            <AppButton variant="default" onPress={resetEdit} disabled={saving}>
+              重置
             </AppButton>
             <AppButton
-              size="md"
-              disabled={saving || loading}
+              variant="primary"
               onPress={() => void save()}
+              loading={saving}
+              disabled={saving || loading}
             >
-              {saving ? '保存中…' : '保存'}
+              提交
             </AppButton>
           </XStack>
         </>
+      ) : (
+        <>
+          <CardBox p={24} gap={16}>
+            <Text fontSize={16} fontWeight="600" color="$color">
+              基础信息
+            </Text>
+            <Descriptions items={basicItems} columns={2} />
+          </CardBox>
+
+          {VIEW_GROUPS.map((group) => (
+            <CardBox key={group.title} p={24} gap={16}>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                {group.title}
+              </Text>
+              <Descriptions items={groupItems(group.keys)} columns={2} />
+            </CardBox>
+          ))}
+
+          {extraEntries.length > 0 ? (
+            <CardBox p={24} gap={16}>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                其他字段
+              </Text>
+              <Descriptions
+                items={extraEntries.map((entry) => ({
+                  label: entry.label,
+                  value: entry.value,
+                }))}
+                columns={2}
+              />
+            </CardBox>
+          ) : null}
+        </>
       )}
-    </YStack>
+    </PageShell>
   )
 }

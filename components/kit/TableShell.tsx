@@ -78,12 +78,10 @@ const PageContentContext = createContext(false)
  * right, `extra` header actions below it, and a 24px content stack.
  */
 export function PageShell({ title, description, extra, children }: PageShellProps) {
-  const { width } = useWindowDimensions()
-  const mobile = width < PAGE_BREAKPOINT
-  const pad = mobile ? 16 : 20
-
+  // Page padding is owned by `layout/AppLayout.tsx` (16 / 20 like Vben `Page`);
+  // adding it here too would double the gutter to 32–44px.
   return (
-    <YStack width="100%" p={pad} gap={24}>
+    <YStack width="100%" gap={24}>
       <XStack
         width="100%"
         items="flex-start"
