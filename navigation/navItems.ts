@@ -75,6 +75,7 @@ export const mainNav: NavItem[] = [
       { name: '电站列表', href: '/charging/stations' },
       { name: '设备列表', href: '/charging/devices' },
       { name: '账单管理', href: '/charging/billing' },
+      { name: '电量确认单', href: '/charging/energy' },
     ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
