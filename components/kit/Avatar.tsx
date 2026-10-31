@@ -1,6 +1,6 @@
-import { Image as RNImage } from 'react-native'
 import { Avatar, Text } from 'tamagui'
 
+import { assetUri } from '@/components/kit/assetUri'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 export type KitAvatarProps = {
@@ -23,10 +23,7 @@ function initialsOf(name?: string) {
 /** Tamagui `Avatar.Image` on web renders an `<img>`, so resolve `require()` ids to URLs. */
 function resolveSrc(src?: string | number) {
   if (src === undefined || src === null || src === '') return undefined
-  if (typeof src === 'number') {
-    return RNImage.resolveAssetSource(src as never)?.uri ?? src
-  }
-  return src
+  return assetUri(src)
 }
 
 /**

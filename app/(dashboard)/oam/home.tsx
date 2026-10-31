@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Image as RNImage, Platform, Share, useWindowDimensions } from 'react-native'
+import { Platform, Share, useWindowDimensions } from 'react-native'
 import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { FunnelChart, type FunnelItem } from '@/components/FunnelChart'
+import { assetUri } from '@/components/kit/assetUri'
 import { KitAvatar } from '@/components/kit/Avatar'
 import { ChartCard } from '@/components/kit/ChartCard'
 import { DateField } from '@/components/kit/DateField'
@@ -171,7 +172,7 @@ function errorMessage(error: unknown) {
  * 外层固定尺寸容器保证加载失败时卡片排版不塌。
  */
 function Artwork({ label, size, source }: { label: string; size: number; source: number }) {
-  const uri = RNImage.resolveAssetSource(source as never)?.uri
+  const uri = assetUri(source)
   return (
     <YStack width={size} height={size} items="center" justify="center" shrink={0}>
       {uri ? (

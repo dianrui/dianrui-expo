@@ -1,7 +1,7 @@
 import type { ImageSource } from 'expo-image'
-import { Image as RNImage } from 'react-native'
 import { Avatar as TAvatar, XStack, YStack } from 'tamagui'
 
+import { assetUri } from '@/components/kit/assetUri'
 import { useThemeMode } from '@/context/ThemeContext'
 import { success, warning } from '@/theme/colors'
 
@@ -39,12 +39,9 @@ const statusColors: Record<Exclude<AvatarStatus, 'none'>, string> = {
   busy: warning[500],
 }
 
-function resolveSource(source: ImageSource): string | number | undefined {
-  if (typeof source === 'string' || typeof source === 'number') {
-    const resolved = RNImage.resolveAssetSource(source as never)
-    return resolved?.uri ?? (source as string | number)
-  }
-  return source?.uri
+function resolveSource(source: ImageSource): string | undefined {
+  if (source === null || source === undefined) return undefined
+  return assetUri(source as number | string | { uri?: string })
 }
 
 /**
