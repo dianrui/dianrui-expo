@@ -16,6 +16,7 @@
 | 电站管理 / 设备详情 | `/oam/device-detail?id=` | 基础信息、动态参数(只读) |
 | 电站管理 / 组串信息 | `/oam/string` | 设备列表 + 展开组串明细 |
 | 电站管理 / 实时监测 | `/oam/realtime` | 省/市/电站树、设备分组、电表电量/逆变器实时指标 |
+| 电站管理 / 设备监测 | `/oam/device-monitor` | 电站/设备选择、电表/逆变器实时指标 |
 | 告警管理 / 告警分类 | `/oam/alarm/classification` | 名称搜索、级别标签、分页 |
 | 告警管理 / 分类映射 | `/oam/alarm/mapping` | 名称/型号筛选、分页 |
 | 统计报表 / 减排统计 | `/oam/statistics/emission` | 日/月/年粒度、日期、地区 |

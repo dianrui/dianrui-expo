@@ -33,6 +33,7 @@ export type MonitorDeviceGroup = {
 
 export type MonitorDevice = {
   alarmstate?: string
+  deviceType?: string
   effective?: number
   id: string
   model?: null | string
@@ -97,5 +98,12 @@ export function getGaugeRealtime(devSN: string) {
   return request<GaugeRealtime>(
     '/api/aofei-online-monitor/app/power_device/getRealTimeGaugeTable',
     { params: { devSN } }
+  )
+}
+
+export function getMonitorDevicesByStation(stationUuid: string) {
+  return request<MonitorDevice[]>(
+    '/api/aofei-online-monitor/app/power_device/getDeviceByStation',
+    { params: { StationUuid: stationUuid } }
   )
 }
