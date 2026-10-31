@@ -42,7 +42,7 @@ export const mainNav: NavItem[] = [
     icon: 'grid',
     platform: 'oam',
     subItems: [
-      pending('国内首页', '/PowerStation/platformHomepage'),
+      { name: '国内首页', href: '/oam/home' },
       { name: '电站列表', href: '/oam/station' },
       { name: '设备列表', href: '/oam/device' },
       { name: '组串信息', href: '/oam/string' },
@@ -77,7 +77,7 @@ export const mainNav: NavItem[] = [
     platform: 'oam',
     subItems: [
       pending('发电量统计', '/Statistical/powerGeneration'),
-      pending('发电曲线', '/Statistical/curve'),
+      { name: '发电曲线', href: '/oam/statistics/curve' },
       pending('运维目标报表', '/Statistical/operationsObjectivesReport'),
       pending('运维目标看板', '/Statistical/operationAndMaintenanceTargetPanel'),
       { name: '减排统计', href: '/oam/statistics/emission' },

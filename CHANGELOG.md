@@ -29,6 +29,8 @@
 - OAM string info: device list with expandable per-inverter string details.
 - OAM realtime monitoring: province/city/station tree, device groups, gauge energy and inverter live metrics.
 - OAM device monitoring: station/device picker with gauge/inverter live metrics (other device types show a pending note).
+- OAM domestic home: station/capacity/inverter KPIs, top provinces, recent stations, quick links.
+- OAM generation curve: station picker and per-day generation chart from the real curve API.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 

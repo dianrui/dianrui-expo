@@ -17,6 +17,8 @@
 | 电站管理 / 组串信息 | `/oam/string` | 设备列表 + 展开组串明细 |
 | 电站管理 / 实时监测 | `/oam/realtime` | 省/市/电站树、设备分组、电表电量/逆变器实时指标 |
 | 电站管理 / 设备监测 | `/oam/device-monitor` | 电站/设备选择、电表/逆变器实时指标 |
+| 电站管理 / 国内首页 | `/oam/home` | 电站/容量/逆变器 KPI、省份分布、最近电站 |
+| 统计报表 / 发电曲线 | `/oam/statistics/curve` | 电站选择、基准日期、逐日发电量曲线 |
 | 告警管理 / 告警分类 | `/oam/alarm/classification` | 名称搜索、级别标签、分页 |
 | 告警管理 / 分类映射 | `/oam/alarm/mapping` | 名称/型号筛选、分页 |
 | 统计报表 / 减排统计 | `/oam/statistics/emission` | 日/月/年粒度、日期、地区 |
