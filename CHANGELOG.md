@@ -16,6 +16,7 @@
 - OAM 系统管理: role list with search, state, pagination, and delete.
 - OAM 系统管理: settlement organization list with tax IDs and bank accounts.
 - OAM 电站管理: create/edit form with category options, enum chips, and save.
+- Charging module start: platform-aware sidebar and 营账 station list with search/pagination.
 
 ## [1.0.0] — 2026-10-31
 

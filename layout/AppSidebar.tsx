@@ -5,6 +5,7 @@ import { Button, Text, XStack, YStack } from 'tamagui'
 
 import { BrandLogo } from '@/components/BrandLogo'
 import { NavIcon } from '@/components/icons'
+import { useAuth } from '@/context/AuthContext'
 import { useSidebar } from '@/context/SidebarContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
@@ -22,6 +23,9 @@ export function AppSidebar() {
   const isLg = width >= 1024
   const { resolvedTheme } = useThemeMode()
   const { brandColor } = useTemplateConfig()
+  const { platform } = useAuth()
+  const visibleMain = mainNav.filter((item) => !item.platform || item.platform === platform)
+  const visibleOthers = othersNav.filter((item) => !item.platform || item.platform === platform)
   const {
     isExpanded,
     isHovered,
@@ -35,13 +39,14 @@ export function AppSidebar() {
   const [openKey, setOpenKey] = useState<string | null>(null)
 
   useEffect(() => {
-    for (const item of [...mainNav, ...othersNav]) {
+    for (const item of [...visibleMain, ...visibleOthers]) {
       if (item.subItems?.some((s) => pathMatches(pathname, s.href))) {
         setOpenKey(item.name)
         return
       }
     }
-  }, [pathname])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, platform])
 
   const activeColor = brandColor
   const inactiveIcon = resolvedTheme === 'dark' ? '#98a2b3' : '#667085'
@@ -296,8 +301,8 @@ export function AppSidebar() {
       </YStack>
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
         <YStack gap={24} pb={24}>
-          {renderGroup('Menu', mainNav)}
-          {renderGroup('Others', othersNav)}
+          {renderGroup('Menu', visibleMain)}
+          {renderGroup('Others', visibleOthers)}
         </YStack>
       </ScrollView>
     </YStack>
