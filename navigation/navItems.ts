@@ -46,7 +46,7 @@ export const mainNav: NavItem[] = [
       { name: '电站列表', href: '/oam/station' },
       { name: '设备列表', href: '/oam/device' },
       { name: '组串信息', href: '/oam/string' },
-      pending('实时监测', '/PowerStation/RealTimeMonitoring'),
+      { name: '实时监测', href: '/oam/realtime' },
       pending('设备监测', '/PowerStation/deviceMonitor'),
     ],
   },
