@@ -164,7 +164,12 @@ export default function OamHomePage() {
   const siteRows: any[] = selectedProvince
     ? ((accuracy === 'MONTH'
         ? dashboard.sites?.[selectedProvince]?.data
-        : dashboard.sitesYear?.[selectedProvince]?.data) ?? [])
+        : dashboard.sitesYear?.[selectedProvince]?.data) ?? []
+      ).map((row: any, index: number) => ({
+        ...row,
+        // The static source data lost precision on numeric ids; siteUuid is unique.
+        id: String(row.siteUuid ?? `site-${index}`),
+      }))
     : []
 
   const siteColumns: DataTableColumn<any>[] = [
