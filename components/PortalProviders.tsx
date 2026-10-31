@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { StyleSheet } from 'react-native'
 import { TamaguiProvider, Theme } from 'tamagui'
 
+import { TooltipProvider } from '@/components/kit/Tooltip'
 import { useThemeMode } from '@/context/ThemeContext'
 import { gray } from '@/theme/colors'
 import { tamaguiConfig } from '@/tamagui.config'
@@ -16,7 +17,9 @@ export function PortalProviders({ children }: { children: ReactNode }) {
 
   return (
     <TamaguiProvider config={tamaguiConfig} defaultTheme={resolvedTheme}>
-      <Theme name={resolvedTheme}>{children}</Theme>
+      <Theme name={resolvedTheme}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </Theme>
     </TamaguiProvider>
   )
 }

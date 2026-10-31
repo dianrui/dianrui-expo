@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { isValidElement, type ReactNode } from 'react'
 import { Text, XStack } from 'tamagui'
 
 import { error, gray, success, warning } from '@/theme/colors'
@@ -53,15 +53,15 @@ function useBadgeColors(
     },
     success: {
       bg: isDark ? 'rgba(18,183,106,0.15)' : success[50],
-      fg: success[600],
+      fg: isDark ? success[500] : success[600],
     },
     error: {
       bg: isDark ? 'rgba(240,68,56,0.15)' : error[50],
-      fg: error[600],
+      fg: isDark ? error[500] : error[600],
     },
     warning: {
       bg: isDark ? 'rgba(247,144,9,0.15)' : warning[50],
-      fg: isDark ? '#fb923c' : warning[600],
+      fg: isDark ? warning[500] : warning[600],
     },
     info: {
       bg: isDark ? 'rgba(11,165,236,0.15)' : info[50],
@@ -79,6 +79,10 @@ function useBadgeColors(
   return map[color]
 }
 
+/**
+ * Pill badge built from Tamagui `XStack` + `Text` (Tamagui has no Badge
+ * primitive). Props kept as-is for the existing pages.
+ */
 export function Badge({
   variant = 'light',
   color = 'primary',
@@ -90,6 +94,7 @@ export function Badge({
   const { resolvedTheme } = useThemeMode()
   const { brandColor } = useTemplateConfig()
   const palette = useBadgeColors(variant, color, resolvedTheme === 'dark', brandColor)
+  const fontSize = size === 'sm' ? 12 : 14
 
   return (
     <XStack
@@ -99,30 +104,42 @@ export function Badge({
       px={10}
       py={2}
       rounded={999}
-      bg={palette.bg as any}
+      bg={palette.bg as never}
       maxW="100%"
     >
       {startIcon ? (
-        <Text fontSize={12} color={palette.fg as any} fontWeight="700" lineHeight={14}>
-          +
-        </Text>
+        <XStack items="center" justify="center">
+          {renderSlotIcon(startIcon, palette.fg, fontSize)}
+        </XStack>
       ) : null}
       <Text
-        fontSize={size === 'sm' ? 12 : 14}
+        fontSize={fontSize}
         fontWeight="500"
-        color={palette.fg as any}
+        color={palette.fg as never}
         lineHeight={size === 'sm' ? 18 : 20}
         numberOfLines={1}
       >
         {children}
       </Text>
       {endIcon ? (
-        <Text fontSize={12} color={palette.fg as any} fontWeight="700" lineHeight={14}>
-          +
-        </Text>
+        <XStack items="center" justify="center">
+          {renderSlotIcon(endIcon, palette.fg, fontSize)}
+        </XStack>
       ) : null}
     </XStack>
   )
+}
+
+/** Legacy demo pages pass `<PlusGlyph />`; keep rendering the old "+" mark. */
+function renderSlotIcon(icon: ReactNode, color: string, fontSize: number) {
+  if (isValidElement(icon) && icon.type === PlusGlyph) {
+    return (
+      <Text fontSize={fontSize - 2} fontWeight="700" lineHeight={fontSize} color={color as never}>
+        +
+      </Text>
+    )
+  }
+  return icon
 }
 
 /** Kept for page API parity with UI kit demos */

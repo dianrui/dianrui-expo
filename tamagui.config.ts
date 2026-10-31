@@ -1,4 +1,5 @@
 import { defaultConfig } from '@tamagui/config/v5'
+import { animationsReactNative } from '@tamagui/config/v5-rn'
 import { createFont, createTamagui } from 'tamagui'
 
 import { brand, error, gray, success, warning } from './theme/colors'
@@ -143,6 +144,9 @@ const darkOverrides = {
 
 export const tamaguiConfig = createTamagui({
   ...defaultConfig,
+  // Tamagui Sheet (Drawer) requires an animation driver to exist; the v5 base
+  // config ships without one. `animationsReactNative` works on web and native.
+  animations: animationsReactNative,
   fonts: {
     ...defaultConfig.fonts,
     heading: outfit,

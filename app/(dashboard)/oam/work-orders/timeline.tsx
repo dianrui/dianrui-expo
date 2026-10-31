@@ -838,11 +838,7 @@ export default function WorkOrderTimelinePage() {
                 <YStack flex={1} minW={0} gap={12}>
                   {group.items.map((event, eventIndex) => (
                     <EventCard
-                      key={
-                        event.id !== undefined && event.id !== null
-                          ? String(event.id)
-                          : `${group.date}-${eventIndex}`
-                      }
+                      key={`${event.id ?? 'event'}-${group.date}-${eventIndex}`}
                       event={event}
                       inspectionTypeMap={inspectionTypeMap}
                       isLast={eventIndex === group.items.length - 1}

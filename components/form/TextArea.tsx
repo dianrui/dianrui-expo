@@ -1,6 +1,5 @@
 import { Text, TextArea as TTextArea, YStack } from 'tamagui'
 
-import { error as errorPalette } from '@/theme/colors'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 type AppTextAreaProps = {
@@ -11,6 +10,13 @@ type AppTextAreaProps = {
   error?: boolean
   hint?: string
   numberOfLines?: number
+  /** Minimum height in px (default 88). */
+  minH?: number
+  /**
+   * Let the textarea follow `numberOfLines` instead of an explicit height,
+   * keeping `minH` as the lower bound.
+   */
+  autoRows?: boolean
 }
 
 export function AppTextArea({
@@ -21,38 +27,46 @@ export function AppTextArea({
   error,
   hint,
   numberOfLines = 4,
+  minH = 88,
+  autoRows,
 }: AppTextAreaProps) {
   const { brandColor } = useTemplateConfig()
+
+  const rowsHeight = numberOfLines * 22 + 16
+  const height = autoRows ? undefined : Math.max(minH, rowsHeight)
+
   return (
-    <YStack gap={8} width="100%">
+    <YStack gap={6} width="100%">
       <TTextArea
+        unstyled
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         disabled={disabled}
         numberOfLines={numberOfLines}
         width="100%"
-        rounded={8}
+        minH={minH}
+        {...(height != null ? { height } : null)}
+        rounded={6}
         borderWidth={1}
-        borderColor={(error ? errorPalette[500] : '$borderColor') as any}
-        bg={disabled ? '$gray3' : '$background'}
+        borderColor={(error ? '$red9' : '$borderColor') as any}
+        bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
         color="$color"
         placeholderTextColor="$placeholderColor"
-        px={16}
-        py={10}
+        fontFamily="$body"
         fontSize={14}
+        lineHeight={22}
+        px={11}
+        py={8}
+        outlineWidth={0}
         opacity={disabled ? 0.55 : 1}
         focusStyle={{
-          borderColor: (error ? errorPalette[500] : brandColor) as any,
+          borderColor: (error ? '$red9' : brandColor) as any,
           outlineWidth: 0,
         }}
       />
       {hint ? (
-        <Text
-          fontSize={14}
-          color={(error ? errorPalette[500] : undefined) as any}
-          {...(!error ? { color: '$gray10' } : {})}
-        >
+        <Text fontSize={12} lineHeight={18} color={(error ? '$red9' : '$gray10') as any}>
           {hint}
         </Text>
       ) : null}

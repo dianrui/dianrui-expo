@@ -1,6 +1,6 @@
 import { Text, XStack, YStack } from 'tamagui'
 
-import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { KitProgress } from '@/components/kit/Progress'
 
 type ProgressBarProps = {
   label: string
@@ -8,8 +8,11 @@ type ProgressBarProps = {
   hint?: string
 }
 
+/**
+ * Legacy labeled progress row. Internals now use the Tamagui `Progress` based
+ * `KitProgress`; props are unchanged for existing pages.
+ */
 export function ProgressBar({ label, value, hint }: ProgressBarProps) {
-  const { brandColor } = useTemplateConfig()
   const pct = Math.max(0, Math.min(100, value))
 
   return (
@@ -22,9 +25,7 @@ export function ProgressBar({ label, value, hint }: ProgressBarProps) {
           {pct}%
         </Text>
       </XStack>
-      <YStack height={10} rounded={999} bg="$gray3" overflow="hidden" width="100%">
-        <YStack height="100%" width={`${pct}%`} bg={brandColor as any} rounded={999} />
-      </YStack>
+      <KitProgress value={pct} size={10} />
       {hint ? (
         <Text fontSize={12} color="$gray10">
           {hint}

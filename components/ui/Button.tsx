@@ -1,77 +1,172 @@
 import type { ReactNode } from 'react'
 import Svg, { Path, Rect } from 'react-native-svg'
-import { Button as TButton, Text } from 'tamagui'
+import { Button as TButton, Spinner, Text } from 'tamagui'
 
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
+import { error, gray } from '@/theme/colors'
 
-type ButtonSize = 'sm' | 'md'
-type ButtonVariant = 'primary' | 'outline'
+export type ButtonSize = 'xs' | 'sm' | 'md'
 
-type AppButtonProps = {
+/** Ant Design `type` + `danger` collapsed into one variant list. */
+export type ButtonVariant = 'primary' | 'outline' | 'default' | 'text' | 'link' | 'danger'
+
+export type AppButtonProps = {
   children: ReactNode
   size?: ButtonSize
   variant?: ButtonVariant
+  /** Ant Design `danger` modifier: turns the active variant red. */
+  danger?: boolean
   startIcon?: ReactNode
   endIcon?: ReactNode
   onPress?: () => void
   disabled?: boolean
+  /** shows a spinner and blocks presses (button stays mounted for layout) */
+  loading?: boolean
+  /** full width (Ant Design `block`) */
+  block?: boolean
 }
 
 const sizeStyles = {
-  sm: { px: 16, py: 12, fontSize: 14 },
-  md: { px: 20, py: 14, fontSize: 14 },
+  xs: { px: 10, py: 6, fontSize: 12, rounded: 6, gap: 6 },
+  sm: { px: 16, py: 12, fontSize: 14, rounded: 8, gap: 8 },
+  md: { px: 20, py: 14, fontSize: 14, rounded: 8, gap: 8 },
 } as const
 
+function resolvePalette(
+  variant: ButtonVariant,
+  danger: boolean,
+  dark: boolean,
+  brandColor: string
+) {
+  const dangerText = dark ? '#f97066' : error[600]
+  const dangerBorder = dark ? 'rgba(240,68,56,0.55)' : error[500]
+
+  // solid variants first, honouring the danger modifier
+  if (variant === 'primary') {
+    if (danger) {
+      return {
+        bg: error[500] as string,
+        borderColor: error[500] as string,
+        borderWidth: 0,
+        text: '#ffffff',
+        hover: { opacity: 0.9 },
+      }
+    }
+    return {
+      bg: brandColor,
+      borderColor: 'transparent',
+      borderWidth: 0,
+      text: '#ffffff',
+      hover: { opacity: 0.9 },
+    }
+  }
+
+  if (variant === 'danger') {
+    return {
+      bg: 'transparent',
+      borderColor: dangerBorder,
+      borderWidth: 1,
+      text: dangerText,
+      hover: { bg: dark ? 'rgba(255,255,255,0.04)' : error[50] },
+    }
+  }
+
+  const redText = danger
+
+  if (variant === 'text') {
+    return {
+      bg: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      text: redText ? dangerText : dark ? gray[300] : gray[700],
+      hover: { bg: dark ? 'rgba(255,255,255,0.04)' : gray[100] },
+    }
+  }
+
+  if (variant === 'link') {
+    return {
+      bg: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      text: redText ? dangerText : brandColor,
+      hover: { opacity: 0.8 },
+    }
+  }
+
+  // `default` and the legacy `outline` alias: white card button with 1px border
+  return {
+    bg: '$backgroundStrong',
+    borderColor: redText ? dangerBorder : '$borderColor',
+    borderWidth: 1,
+    text: redText ? dangerText : dark ? gray[300] : gray[700],
+    hover: { bg: '$backgroundHover' },
+  }
+}
+
+/**
+ * Tamagui `Button` with the Ant Design button surface:
+ * primary / default / text / link / danger (+ legacy `outline`), plus the
+ * `danger` modifier for solid red primaries.
+ */
 export function AppButton({
   children,
   size = 'md',
   variant = 'primary',
+  danger = false,
   startIcon,
   endIcon,
   onPress,
   disabled = false,
+  loading = false,
+  block = false,
 }: AppButtonProps) {
   const sizing = sizeStyles[size]
-  const isPrimary = variant === 'primary'
   const { resolvedTheme } = useThemeMode()
   const { brandColor } = useTemplateConfig()
+  const dark = resolvedTheme === 'dark'
+  const palette = resolvePalette(variant, danger, dark, brandColor)
+  const isDisabled = disabled || loading
+  // `default` / `outline` have a light background, so a muted foreground is fine;
+  // every other variant carries its own text color.
+  const foreground = palette.text
 
   return (
     <TButton
       unstyled
-      disabled={disabled}
-      onPress={onPress}
-      opacity={disabled ? 0.5 : 1}
-      cursor={disabled ? 'not-allowed' : 'pointer'}
+      disabled={isDisabled}
+      onPress={isDisabled ? undefined : onPress}
+      width={block ? '100%' : undefined}
+      opacity={isDisabled ? 0.6 : 1}
+      cursor={isDisabled ? 'not-allowed' : 'pointer'}
       flexDirection="row"
       items="center"
       justify="center"
-      gap="$2"
-      rounded={8}
+      gap={sizing.gap}
+      rounded={sizing.rounded}
       px={sizing.px}
       py={sizing.py}
-      bg={
-        isPrimary
-          ? (brandColor as any)
-          : resolvedTheme === 'dark'
-            ? '$gray2'
-            : '$backgroundStrong'
-      }
-      borderWidth={isPrimary ? 0 : 1}
-      borderColor="$borderColor"
-      hoverStyle={isPrimary ? { opacity: 0.92 } : { bg: '$backgroundHover' }}
-      pressStyle={{ opacity: 0.9 }}
+      bg={palette.bg as never}
+      borderWidth={palette.borderWidth}
+      borderColor={palette.borderColor as never}
+      hoverStyle={isDisabled ? undefined : (palette.hover as never)}
+      pressStyle={isDisabled ? undefined : { opacity: 0.85 }}
     >
-      {startIcon}
+      {loading ? (
+        <Spinner size="small" color={foreground as never} />
+      ) : (
+        startIcon
+      )}
       <Text
         fontSize={sizing.fontSize}
         fontWeight="500"
-        color={isPrimary ? '#fff' : '$gray11'}
+        lineHeight={sizing.fontSize + 6}
+        color={foreground as never}
+        numberOfLines={1}
       >
         {children}
       </Text>
-      {endIcon}
+      {loading ? null : endIcon}
     </TButton>
   )
 }

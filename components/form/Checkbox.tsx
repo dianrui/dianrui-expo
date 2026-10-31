@@ -1,8 +1,9 @@
-import { Pressable } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
-import { Text, XStack, YStack } from 'tamagui'
+import { Checkbox as TCheckbox, Label, Text, XStack } from 'tamagui'
 
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+
+/** Fixed white glyph for the checked state on top of the brand color. */
+const ON_BRAND = '#fff'
 
 type CheckboxProps = {
   label?: string
@@ -15,40 +16,46 @@ export function Checkbox({ label, checked, onChange, disabled }: CheckboxProps) 
   const { brandColor } = useTemplateConfig()
 
   return (
-    <Pressable
-      disabled={disabled}
-      onPress={() => onChange(!checked)}
-      style={{ opacity: disabled ? 0.55 : 1 }}
+    <XStack
+      items="center"
+      gap={8}
+      self="flex-start"
+      opacity={disabled ? 0.55 : 1}
+      cursor={disabled ? 'not-allowed' : 'pointer'}
+      onPress={disabled ? undefined : () => onChange(!checked)}
+      hoverStyle={disabled ? undefined : { opacity: 0.9 }}
     >
-      <XStack items="center" gap="$3">
-        <YStack
-          width={20}
-          height={20}
-          rounded={6}
-          borderWidth={1}
-          borderColor={checked ? (brandColor as any) : '$borderColor'}
-          bg={checked ? (brandColor as any) : 'transparent'}
+      <TCheckbox
+        checked={checked}
+        onCheckedChange={(next) => onChange(next === true)}
+        disabled={disabled}
+        width={18}
+        height={18}
+        rounded={4}
+        borderWidth={1}
+        borderColor={(checked ? brandColor : '$borderColor') as any}
+        bg={(checked ? brandColor : '$backgroundStrong') as any}
+        pointerEvents="none"
+        focusStyle={{ borderColor: brandColor as any, outlineWidth: 0 }}
+      >
+        <TCheckbox.Indicator
           items="center"
           justify="center"
+          width={16}
+          height={16}
+          rounded={3}
         >
-          {checked ? (
-            <Svg width={14} height={14} viewBox="0 0 14 14" fill="none">
-              <Path
-                d="M11.67 3.5 5.25 9.92 2.33 7"
-                stroke="#fff"
-                strokeWidth={1.9}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          ) : null}
-        </YStack>
-        {label ? (
-          <Text fontSize={14} fontWeight="500" color="$color">
-            {label}
+          <Text fontSize={11} lineHeight={13} fontWeight="700" color={ON_BRAND}>
+            ✓
           </Text>
-        ) : null}
-      </XStack>
-    </Pressable>
+        </TCheckbox.Indicator>
+      </TCheckbox>
+
+      {label ? (
+        <Label unstyled fontSize={14} fontWeight="500" color="$color">
+          {label}
+        </Label>
+      ) : null}
+    </XStack>
   )
 }

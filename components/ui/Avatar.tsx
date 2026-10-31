@@ -1,7 +1,6 @@
-import { Image } from 'expo-image'
 import type { ImageSource } from 'expo-image'
-import { View } from 'react-native'
-import { YStack } from 'tamagui'
+import { Image as RNImage } from 'react-native'
+import { Avatar as TAvatar, XStack, YStack } from 'tamagui'
 
 import { useThemeMode } from '@/context/ThemeContext'
 import { success, warning } from '@/theme/colors'
@@ -40,37 +39,45 @@ const statusColors: Record<Exclude<AvatarStatus, 'none'>, string> = {
   busy: warning[500],
 }
 
-export function Avatar({
-  source,
-  alt = 'User Avatar',
-  size = 'medium',
-  status = 'none',
-}: AvatarProps) {
+function resolveSource(source: ImageSource): string | number | undefined {
+  if (typeof source === 'string' || typeof source === 'number') {
+    const resolved = RNImage.resolveAssetSource(source as never)
+    return resolved?.uri ?? (source as string | number)
+  }
+  return source?.uri
+}
+
+/**
+ * Legacy avatar API (image + status dot), re-implemented with Tamagui
+ * `Avatar` / `Avatar.Image` / `Avatar.Fallback`.
+ */
+export function Avatar({ source, alt = 'User Avatar', size = 'medium', status = 'none' }: AvatarProps) {
   const dim = sizes[size]
+  const src = resolveSource(source)
   const { resolvedTheme } = useThemeMode()
-  const border = resolvedTheme === 'dark' ? '#101828' : '#ffffff'
+  const dotBorder = resolvedTheme === 'dark' ? '$gray12' : '$backgroundStrong'
 
   return (
-    <YStack position="relative" width={dim} height={dim} rounded={999}>
-      <Image
-        source={source}
-        style={{ width: dim, height: dim, borderRadius: 999 }}
-        contentFit="cover"
-        accessibilityLabel={alt}
-      />
+    <YStack position="relative" width={dim} height={dim}>
+      <TAvatar circular size={dim} overflow="hidden" bg="$gray3">
+        {src ? (
+          <TAvatar.Image src={src as never} alt={alt} objectFit="cover" />
+        ) : null}
+        <TAvatar.Fallback delayMs={0} items="center" justify="center" bg="$gray4">
+          <XStack />
+        </TAvatar.Fallback>
+      </TAvatar>
       {status !== 'none' ? (
-        <View
-          style={{
-            position: 'absolute',
-            right: 0,
-            bottom: 0,
-            width: statusSizes[size],
-            height: statusSizes[size],
-            borderRadius: 999,
-            backgroundColor: statusColors[status],
-            borderWidth: 1.5,
-            borderColor: border,
-          }}
+        <YStack
+          position="absolute"
+          r={0}
+          b={0}
+          width={statusSizes[size]}
+          height={statusSizes[size]}
+          rounded={999}
+          bg={statusColors[status] as never}
+          borderWidth={1.5}
+          borderColor={dotBorder as never}
         />
       ) : null}
     </YStack>

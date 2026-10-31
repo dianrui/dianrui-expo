@@ -1,19 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'expo-router'
-import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
+import { Checkbox } from '@/components/form/Checkbox'
+import { AppModal } from '@/components/kit/Modal'
 import { AppButton } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { PageShell } from '@/components/PageShell'
+import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { TableToolbar } from '@/components/kit/TableToolbar'
+import { Tag } from '@/components/kit/Tag'
 import { getDictKeys, type DictKeyRow } from '@/lib/api/system'
 
-const PAGE_SIZE = 10
+/**
+ * 字典管理 —— 对照 aofeine-yz `oam/system/dictionary/index.vue`：
+ * 关键字筛选（字典名称 / 字典编码）+ 列表 + 下钻「查看数据」+ 分页 10/20/50。
+ * 数据仍来自 `getDictKeys()`（返回树），客户端扁平化后用缩进表达层级。
+ */
 
-function flattenKeys(nodes: DictKeyRow[], depth = 0): Array<DictKeyRow & { depth: number }> {
-  const out: Array<DictKeyRow & { depth: number }> = []
+type DictKeyNode = DictKeyRow & { depth: number }
+
+/** 参考页 grid 可选列（操作列固定，不参与列设置） */
+const OPTIONAL_COLUMNS = [
+  { key: 'desc', label: '字典名称' },
+  { key: 'code', label: '字典编码' },
+  { key: 'disabled', label: '状态' },
+  { key: 'createPerson', label: '创建人' },
+  { key: 'createdDate', label: '创建时间' },
+  { key: 'chargePerson', label: '修改人' },
+  { key: 'chargeDate', label: '修改时间' },
+]
+
+function flattenKeys(nodes: DictKeyRow[], depth = 0): DictKeyNode[] {
+  const out: DictKeyNode[] = []
   for (const node of nodes) {
     out.push({ ...node, depth })
     if (Array.isArray(node.children) && node.children.length) {
@@ -27,31 +49,35 @@ function isDisabled(value: boolean | string) {
   return value === true || value === '1'
 }
 
-function DisabledTag({ value }: { value: boolean | string }) {
-  const disabled = isDisabled(value)
-  return (
-    <YStack
-      px={8}
-      py={2}
-      rounded={999}
-      bg={(disabled ? '$red2' : '$green2') as any}
-      self="flex-start"
-    >
-      <Text fontSize={11} color={(disabled ? '$red10' : '$green10') as any}>
-        {disabled ? '禁用' : '启用'}
-      </Text>
-    </YStack>
-  )
+function display(value: unknown, fallback = '-') {
+  if (value === null || value === undefined || value === '') return fallback
+  return String(value)
+}
+
+function toggleKey(list: string[], key: string) {
+  return list.includes(key) ? list.filter((item) => item !== key) : [...list, key]
 }
 
 export default function DictionaryPage() {
   const router = useRouter()
-  const [keys, setKeys] = useState<Array<DictKeyRow & { depth: number }>>([])
-  const [page, setPage] = useState(1)
-  const [desc, setDesc] = useState('')
-  const [code, setCode] = useState('')
+
+  const [keys, setKeys] = useState<DictKeyNode[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
+
+  // 筛选（查询按钮后才生效，与参考页 submitOnChange: false 一致）
+  const [desc, setDesc] = useState('')
+  const [code, setCode] = useState('')
+  const [appliedDesc, setAppliedDesc] = useState('')
+  const [appliedCode, setAppliedCode] = useState('')
+
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+
+  // 列设置
+  const [columnOpen, setColumnOpen] = useState(false)
+  const [draftKeys, setDraftKeys] = useState<string[]>(OPTIONAL_COLUMNS.map((c) => c.key))
+  const [visibleKeys, setVisibleKeys] = useState<string[]>(OPTIONAL_COLUMNS.map((c) => c.key))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -73,207 +99,264 @@ export default function DictionaryPage() {
   const filtered = useMemo(
     () =>
       keys.filter((row) => {
-        if (desc.trim() && !row.desc?.includes(desc.trim())) return false
-        if (code.trim() && !row.code?.includes(code.trim())) return false
+        if (appliedDesc.trim() && !row.desc?.includes(appliedDesc.trim())) return false
+        if (appliedCode.trim() && !row.code?.includes(appliedCode.trim())) return false
         return true
       }),
-    [code, desc, keys]
+    [appliedCode, appliedDesc, keys]
   )
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const current = Math.min(page, pages)
+  const rows = filtered.slice((current - 1) * pageSize, current * pageSize)
 
-  const columns: DataTableColumn<DictKeyRow & { depth: number }>[] = [
-    {
-      key: 'desc',
-      title: '字典名称',
-      width: 200,
-      render: (row) => (
-        <XStack gap={6}>
-          {row.depth > 0 ? (
-            <Text fontSize={12} color="$gray8">
-              {'·'.repeat(row.depth)}
+  const handleSearch = () => {
+    setAppliedDesc(desc)
+    setAppliedCode(code)
+    setPage(1)
+  }
+
+  const handleReset = () => {
+    setDesc('')
+    setCode('')
+    setAppliedDesc('')
+    setAppliedCode('')
+    setPage(1)
+  }
+
+  const handleRefresh = () => {
+    void load()
+  }
+
+  const applyColumns = () => {
+    if (draftKeys.length === 0) return
+    setVisibleKeys(OPTIONAL_COLUMNS.map((c) => c.key).filter((key) => draftKeys.includes(key)))
+    setColumnOpen(false)
+  }
+
+  const columns = useMemo<DataTableColumn<DictKeyNode>[]>(() => {
+    const all: Array<{
+      key: string
+      title: string
+      width?: number
+      render: (row: DictKeyNode) => ReactNode
+    }> = [
+      {
+        key: 'desc',
+        title: '字典名称',
+        width: 220,
+        render: (row) => (
+          <XStack items="center" gap={6} pl={row.depth * 18} minW={0}>
+            {row.depth > 0 ? (
+              <Text fontSize={12} color="$gray8">
+                └
+              </Text>
+            ) : null}
+            <Text fontSize={14} color="$color" numberOfLines={2}>
+              {display(row.desc)}
             </Text>
-          ) : null}
-          <Text fontSize={12} color="$color" numberOfLines={2}>
-            {row.desc || '-'}
+          </XStack>
+        ),
+      },
+      {
+        key: 'code',
+        title: '字典编码',
+        width: 170,
+        render: (row) => (
+          <Text fontSize={14} color="$gray11" numberOfLines={2}>
+            {display(row.code)}
           </Text>
-        </XStack>
-      ),
-    },
-    {
-      key: 'code',
-      title: '字典编码',
-      width: 190,
-      render: (row) => (
-        <Text fontSize={12} color="$gray11" numberOfLines={2}>
-          {row.code}
-        </Text>
-      ),
-    },
-    {
-      key: 'disabled',
-      title: '状态',
-      width: 90,
-      render: (row) => <DisabledTag value={row.disabled} />,
-    },
-    {
-      key: 'createPerson',
-      title: '创建人',
-      width: 110,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {row.createPerson || '-'}
-        </Text>
-      ),
-    },
-    {
-      key: 'createdDate',
-      title: '创建时间',
-      width: 160,
-      render: (row) => (
-        <Text fontSize={12} color="$gray11">
-          {row.createdDate || '-'}
-        </Text>
-      ),
-    },
-    {
-      key: 'chargePerson',
-      title: '负责人',
-      width: 110,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {row.chargePerson || '-'}
-        </Text>
-      ),
-    },
-    {
-      key: 'chargeDate',
-      title: '变更时间',
-      width: 160,
-      render: (row) => (
-        <Text fontSize={12} color="$gray11">
-          {row.chargeDate || '-'}
-        </Text>
-      ),
-    },
-    {
-      key: 'operation',
-      title: '操作',
-      width: 110,
-      render: (row) => (
-        <Pressable
-          onPress={() =>
-            router.push({
-              pathname: '/oam/system/dictionary-value',
-              params: { keyId: String(row.id) },
-            } as any)
-          }
-        >
-          <Text fontSize={12} color="$blue10">
-            查看字典值
+        ),
+      },
+      {
+        key: 'disabled',
+        title: '状态',
+        width: 100,
+        render: (row) => (
+          <Tag variant={isDisabled(row.disabled) ? 'error' : 'success'}>
+            {isDisabled(row.disabled) ? '停用' : '启用'}
+          </Tag>
+        ),
+      },
+      {
+        key: 'createPerson',
+        title: '创建人',
+        width: 100,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={1}>
+            {display(row.createPerson)}
           </Text>
-        </Pressable>
-      ),
-    },
-  ]
+        ),
+      },
+      {
+        key: 'createdDate',
+        title: '创建时间',
+        width: 170,
+        render: (row) => (
+          <Text fontSize={14} color="$gray11" numberOfLines={1}>
+            {display(row.createdDate)}
+          </Text>
+        ),
+      },
+      {
+        key: 'chargePerson',
+        title: '修改人',
+        width: 100,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={1}>
+            {display(row.chargePerson)}
+          </Text>
+        ),
+      },
+      {
+        key: 'chargeDate',
+        title: '修改时间',
+        width: 170,
+        render: (row) => (
+          <Text fontSize={14} color="$gray11" numberOfLines={1}>
+            {display(row.chargeDate)}
+          </Text>
+        ),
+      },
+      {
+        key: '__operation',
+        title: '操作',
+        width: 110,
+        render: (row) => (
+          <AppButton
+            size="sm"
+            variant="link"
+            onPress={() =>
+              router.push({
+                pathname: '/oam/system/dictionary-value',
+                params: { keyId: String(row.id) },
+              } as any)
+            }
+          >
+            查看数据
+          </AppButton>
+        ),
+      },
+    ]
+    return all.filter(
+      (column) => column.key === '__operation' || visibleKeys.includes(column.key)
+    )
+  }, [router, visibleKeys])
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="字典管理"  hideTitle />
-
-      <YStack gap={4}>
-        <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-          字典管理
-        </Text>
-        <Text fontSize={13} color="$gray10">
-          共 {filtered.length} 个字典
-        </Text>
-      </YStack>
-
-      <YStack
-        rounded={14}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        p={14}
+    <PageShell title="字典管理" description={`共 ${filtered.length} 个字典`}>
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="default" onPress={handleReset}>
+              重置
+            </AppButton>
+            <AppButton variant="primary" onPress={handleSearch}>
+              查询
+            </AppButton>
+          </>
+        }
       >
-        <XStack gap={10} flexWrap="wrap" items="flex-end">
-          <YStack flex={1} minW={180}>
-            <AppInput value={desc} onChangeText={setDesc} placeholder="字典名称" />
-          </YStack>
-          <YStack flex={1} minW={180}>
-            <AppInput value={code} onChangeText={setCode} placeholder="字典编码" />
-          </YStack>
-          <AppButton
-            size="sm"
-            onPress={() => {
-              setPage(1)
-              void load()
-            }}
-          >
-            刷新
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="outline"
-            onPress={() => {
-              setDesc('')
-              setCode('')
-              setPage(1)
-            }}
-          >
-            重置
-          </AppButton>
-        </XStack>
-      </YStack>
+        <FilterGrid>
+          <FilterRow label="字典名称">
+            <AppInput
+              value={desc}
+              onChangeText={setDesc}
+              placeholder="请输入字典名称"
+              allowClear
+              onSubmitEditing={handleSearch}
+            />
+          </FilterRow>
+          <FilterRow label="字典编码">
+            <AppInput
+              value={code}
+              onChangeText={setCode}
+              placeholder="请输入字典编码"
+              allowClear
+              onSubmitEditing={handleSearch}
+            />
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
 
-      {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
-      ) : null}
+      <TableCard
+        toolbar={
+          <TableToolbar
+            onRefresh={handleRefresh}
+            onColumnSetting={() => {
+              setDraftKeys([...visibleKeys])
+              setColumnOpen(true)
+            }}
+          />
+        }
+      >
+        {error ? (
+          <YStack mb={12}>
+            <Alert variant="error" title="加载失败" message={error} />
+          </YStack>
+        ) : null}
 
-      {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
-      ) : rows.length === 0 ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-        >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          loading={loading}
+          emptyText="暂无数据"
+          rowKey={(row) => String(row.id)}
+        />
+
+        <TablePager
+          page={current}
+          pageSize={pageSize}
+          pages={pages}
+          total={filtered.length}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+        />
+      </TableCard>
+
+      {/* 列设置 */}
+      <AppModal
+        open={columnOpen}
+        onClose={() => setColumnOpen(false)}
+        title="列设置"
+        width={420}
+        footer={
+          <XStack justify="space-between" items="center" width="100%">
+            <AppButton
+              variant="link"
+              onPress={() => setDraftKeys(OPTIONAL_COLUMNS.map((c) => c.key))}
+            >
+              恢复默认
+            </AppButton>
+            <XStack gap={8}>
+              <AppButton variant="default" onPress={() => setColumnOpen(false)}>
+                取消
+              </AppButton>
+              <AppButton variant="primary" onPress={applyColumns}>
+                确定
+              </AppButton>
+            </XStack>
+          </XStack>
+        }
+      >
+        <YStack gap={12}>
           <Text fontSize={14} color="$gray10">
-            暂无字典
+            勾选需要在表格中展示的列，操作列为固定列。
           </Text>
+          {OPTIONAL_COLUMNS.map((item) => (
+            <Checkbox
+              key={item.key}
+              label={item.label}
+              checked={draftKeys.includes(item.key)}
+              onChange={() => setDraftKeys((prev) => toggleKey(prev, item.key))}
+            />
+          ))}
         </YStack>
-      ) : (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          overflow="hidden"
-        >
-          <DataTable columns={columns} rows={rows} />
-        </YStack>
-      )}
-
-      <TablePager
-        loading={loading}
-        onNext={() => setPage((value) => Math.min(pages, value + 1))}
-        onPrev={() => setPage((value) => Math.max(1, value - 1))}
-        page={page}
-        pageSize={PAGE_SIZE}
-        pages={pages}
-        total={filtered.length}
-      />
-    </YStack>
+      </AppModal>
+    </PageShell>
   )
 }
