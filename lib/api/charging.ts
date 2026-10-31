@@ -108,3 +108,28 @@ export function getEnergyGauge(id: string) {
     { params: { id } }
   )
 }
+
+export type GridConnectionRow = {
+  electricitybuyer?: null | string
+  electricitybuyercompany?: null | string
+  electricitybuyercompanycode?: null | string
+  electricitysales?: null | string
+  id: string
+  powerplantsn?: null | string
+  powerusersn?: null | string
+  siteuuid?: null | string
+  sitename?: null | string
+  taxrate?: null | number | string
+  [key: string]: unknown
+}
+
+export function getGridConnectionPage(params: {
+  current: number
+  pageSize: number
+  siteUuid?: string
+}) {
+  return requestBody<GridConnectionRow[]>(
+    '/api/aofei-energy-benefits/gridConnection/selectGridConnection',
+    { params }
+  )
+}

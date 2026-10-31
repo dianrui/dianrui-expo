@@ -22,6 +22,7 @@
 - Charging energy: energy-confirmation list with check status, generation/consumption, and alarms.
 - Charging billing detail: bill metadata plus peak/flat/valley charge breakdown.
 - Charging energy detail: summary metrics and per-meter tip/peak/flat/valley readings.
+- Charging grid connection: buyer/seller, company codes, meter numbers, and tax rate.
 
 ## [1.0.0] — 2026-10-31
 
