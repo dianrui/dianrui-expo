@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
@@ -45,6 +46,7 @@ function CheckTag({ status }: { status: string }) {
 }
 
 export default function ChargingEnergyPage() {
+  const router = useRouter()
   const { platform } = useAuth()
   const [rows, setRows] = useState<EnergyRow[]>([])
   const [total, setTotal] = useState(0)
@@ -182,6 +184,25 @@ export default function ChargingEnergyPage() {
         <Text fontSize={12} color="$gray11" numberOfLines={2}>
           {display(row.checkUsername)}
         </Text>
+      ),
+    },
+    {
+      key: 'operation',
+      title: '操作',
+      width: 80,
+      render: (row) => (
+        <AppButton
+          size="sm"
+          variant="outline"
+          onPress={() =>
+            router.push({
+              pathname: '/charging/energy-detail',
+              params: { id: row.id },
+            } as any)
+          }
+        >
+          查看
+        </AppButton>
       ),
     },
   ]

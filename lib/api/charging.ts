@@ -92,3 +92,19 @@ export function getEnergyPage(params: {
     { method: 'POST', body: params }
   )
 }
+
+export type EnergyGauge = {
+  currentRealityElectricDays?: number
+  electricityStatisticsList?: Array<Record<string, unknown>>
+  inverterEnergy?: number | string
+  recordList?: Array<Record<string, unknown>>
+  settlementType?: string
+  [key: string]: unknown
+}
+
+export function getEnergyGauge(id: string) {
+  return request<EnergyGauge>(
+    '/api/aofei-energy-benefits/energyConfirmation/showGaugeEnergy',
+    { params: { id } }
+  )
+}

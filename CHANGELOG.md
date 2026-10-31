@@ -21,6 +21,7 @@
 - Charging billing: bill list with status/month filters and pagination.
 - Charging energy: energy-confirmation list with check status, generation/consumption, and alarms.
 - Charging billing detail: bill metadata plus peak/flat/valley charge breakdown.
+- Charging energy detail: summary metrics and per-meter tip/peak/flat/valley readings.
 
 ## [1.0.0] — 2026-10-31
 
