@@ -54,7 +54,10 @@ export const mainNav: NavItem[] = [
   {
     name: '系统管理',
     icon: 'page',
-    subItems: [{ name: '字典管理', href: '/oam/system/dictionary' }],
+    subItems: [
+      { name: '字典管理', href: '/oam/system/dictionary' },
+      { name: '登录日志', href: '/oam/system/login-log' },
+    ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },

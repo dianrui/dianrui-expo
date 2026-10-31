@@ -44,3 +44,27 @@ export function getDictValuePage(params: {
     params,
   })
 }
+
+export type LoginLogRow = {
+  errorMsg?: null | string
+  fullName: string
+  loginIp: string
+  loginTime: string
+  loginType: string
+  loginUsername: string
+  state: string
+  tenantName: string
+  [key: string]: unknown
+}
+
+export function getLoginLogPage(params: {
+  current: number
+  fullName?: string
+  loginType?: string
+  loginUsername?: string
+  pageSize: number
+}) {
+  return requestBody<LoginLogRow[]>('/api/aofei-system/loginLog/selectLoginLog', {
+    params,
+  })
+}
