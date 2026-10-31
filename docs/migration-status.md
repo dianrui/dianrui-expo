@@ -14,6 +14,7 @@
 | 电站管理 / 新增编辑 | `/oam/station-edit?id=` | 新增/编辑、电站类别、枚举芯片 |
 | 电站管理 / 设备列表 | `/oam/device` | 设备类型页签、筛选、状态、分页、删除 |
 | 电站管理 / 设备详情 | `/oam/device-detail?id=` | 基础信息、动态参数(只读) |
+| 电站管理 / 组串信息 | `/oam/string` | 设备列表 + 展开组串明细 |
 | 告警管理 / 告警分类 | `/oam/alarm/classification` | 名称搜索、级别标签、分页 |
 | 告警管理 / 分类映射 | `/oam/alarm/mapping` | 名称/型号筛选、分页 |
 | 统计报表 / 减排统计 | `/oam/statistics/emission` | 日/月/年粒度、日期、地区 |

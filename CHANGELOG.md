@@ -26,7 +26,9 @@
 - Charging system: role, settlement organization, and login-log lists via shared gated pages.
 - Charging action log: 120k+ records with module/operator/status filters.
 - OAM device detail: basic device info and dynamic parameter values, linked from the device list.
-- Sign-in defaults: each platform prefills its demo account (`lib/auth/defaultCredentials.ts`) and keeps edits per platform when switching.
+- OAM string info: device list with expandable per-inverter string details.
+- Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
+- Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 
 ### Fixed
 - Password inputs on web rendered as plain text because Tamagui ignores `secureTextEntry`; `AppInput` now sets `type="password"` so the 显示/隐藏 toggle works.
