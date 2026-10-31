@@ -810,7 +810,7 @@ function ChargeAgingContent() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 账龄统计"  hideTitle />
+      <PageBreadcrumb pageTitle="营账 · 账龄统计" hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
@@ -891,15 +891,20 @@ function ChargeAgingContent() {
               }
             />
           </FilterField>
-        </XStack>
 
-        <XStack justify="flex-end" gap={8} flexWrap="wrap">
-          <AppButton size="sm" variant="outline" onPress={handleReset}>
-            重置
-          </AppButton>
-          <AppButton size="sm" disabled={loading} onPress={handleSearch}>
-            查询
-          </AppButton>
+          <XStack
+            gap={8}
+            flexWrap="wrap"
+            justify="flex-end"
+            width={narrow ? '100%' : undefined}
+          >
+            <AppButton size="sm" variant="outline" onPress={handleReset}>
+              重置
+            </AppButton>
+            <AppButton size="sm" disabled={loading} onPress={handleSearch}>
+              查询
+            </AppButton>
+          </XStack>
         </XStack>
       </YStack>
 
