@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
@@ -55,6 +56,7 @@ function StatusTag({ status }: { status: string }) {
 }
 
 export default function ChargingBillingPage() {
+  const router = useRouter()
   const { platform } = useAuth()
   const [rows, setRows] = useState<BillRow[]>([])
   const [total, setTotal] = useState(0)
@@ -164,6 +166,25 @@ export default function ChargingBillingPage() {
         <Text fontSize={12} color="$gray11">
           {display(row.createTime)}
         </Text>
+      ),
+    },
+    {
+      key: 'operation',
+      title: '操作',
+      width: 80,
+      render: (row) => (
+        <AppButton
+          size="sm"
+          variant="outline"
+          onPress={() =>
+            router.push({
+              pathname: '/charging/billing-detail',
+              params: { id: row.id },
+            } as any)
+          }
+        >
+          查看
+        </AppButton>
       ),
     },
   ]

@@ -1,4 +1,4 @@
-import { requestBody } from '@/lib/api/client'
+import { request, requestBody } from '@/lib/api/client'
 
 export type BillRow = {
   actualCharge?: number
@@ -6,10 +6,40 @@ export type BillRow = {
   billingName: string
   createTime: string
   customerconfirmername?: null | string
+  discountChargeFlat?: number
+  discountChargePeak?: number
+  discountChargeSum?: number
+  discountChargeTip?: number
+  discountChargeValley?: number
   electricityCharge?: number
+  electricityChargeFlat?: number
+  electricityChargePeak?: number
+  electricityChargeTip?: number
+  electricityChargeValley?: number
+  energyId?: string
   id: string
+  reasonsForRejection?: null | string
+  saveElectricityFlat?: number
+  saveElectricityPeak?: number
+  saveElectricitySum?: number
+  saveElectricityTip?: number
+  saveElectricityValley?: number
   siteUuid?: string
   statisticalTime: string
+  [key: string]: unknown
+}
+
+export type BillDetail = {
+  billStatus?: string
+  checkTime?: string
+  checkUsername?: string
+  createName?: string
+  createTime?: string
+  energyId?: string
+  energyName?: string
+  isUpload?: boolean
+  siteName?: string
+  statisticalTime?: string
   [key: string]: unknown
 }
 
@@ -24,6 +54,12 @@ export function getBillPage(params: {
     method: 'POST',
     body: params,
   })
+}
+
+export function getBillDetail(id: string) {
+  return request<BillDetail>(
+    `/api/aofei-energy-benefits/billing/selectBillingById/${encodeURIComponent(id)}`
+  )
 }
 
 export type EnergyRow = {
