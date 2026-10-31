@@ -11,6 +11,7 @@
 - OAM 设备列表: device-type tabs, filters, pagination, state tags, delete.
 - OAM 告警管理: alarm classification and classification-mapping tables.
 - OAM 统计分析: emission-reduction statistics with granularity/date/area filters.
+- OAM 系统管理: dictionary keys and values (tree-flattened list + value drill-down).
 
 ## [1.0.0] — 2026-10-31
 

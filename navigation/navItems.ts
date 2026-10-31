@@ -51,6 +51,11 @@ export const mainNav: NavItem[] = [
     icon: 'chart',
     subItems: [{ name: '减排统计', href: '/oam/statistics/emission' }],
   },
+  {
+    name: '系统管理',
+    icon: 'page',
+    subItems: [{ name: '字典管理', href: '/oam/system/dictionary' }],
+  },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },
   {

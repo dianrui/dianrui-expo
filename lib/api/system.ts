@@ -1,0 +1,46 @@
+import { request, requestBody } from '@/lib/api/client'
+
+export type DictKeyRow = {
+  chargeDate?: null | string
+  chargePerson?: null | string
+  children?: unknown
+  code: string
+  createPerson?: string
+  createdDate?: string
+  desc: string
+  disabled: boolean | string
+  id: number | string
+  [key: string]: unknown
+}
+
+export type DictValueRow = {
+  chargeDate?: string
+  chargePerson?: string
+  code: string
+  defaulted: boolean | null | string
+  desc: string
+  disabled: boolean | string
+  id: number | string
+  keyId: string
+  remark?: string
+  sort: number
+  [key: string]: unknown
+}
+
+export function getDictKeys() {
+  return request<DictKeyRow[]>('/api/aofei-system/system/dict/getKey', {
+    params: { current: 1, pageSize: 1000 },
+  })
+}
+
+export function getDictValuePage(params: {
+  code?: string
+  current: number
+  desc?: string
+  keyId: string
+  pageSize: number
+}) {
+  return requestBody<DictValueRow[]>('/api/aofei-system/system/dict/getValue', {
+    params,
+  })
+}
