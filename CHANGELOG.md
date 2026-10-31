@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- aofeine real login with OAM / charging platform switch, token persistence, and route guard.
+- API client (`lib/api`) matching aofeine's envelope and raw `Authorization` token semantics.
+- Local web API proxy (`scripts/dev-proxy.cjs`) for the backend's CORS preflight behaviour.
+- OAM 电站清洗分析 page: region/station tree, daily trend, string pollution, AI report.
+
 ## [1.0.0] — 2026-10-31
 
 ### Changed

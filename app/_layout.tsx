@@ -17,6 +17,7 @@ import { useEffect } from 'react'
 import { Platform } from 'react-native'
 import { TamaguiProvider, Theme } from 'tamagui'
 
+import { AuthProvider } from '@/context/AuthContext'
 import { TemplateConfigProvider } from '@/context/TemplateConfigContext'
 import { ThemeModeProvider, useThemeMode } from '@/context/ThemeContext'
 import { tamaguiConfig } from '@/tamagui.config'
@@ -54,9 +55,11 @@ export default function RootLayout() {
 
   return (
     <ThemeModeProvider>
-      <TemplateConfigProvider>
-        <RootProviders />
-      </TemplateConfigProvider>
+      <AuthProvider>
+        <TemplateConfigProvider>
+          <RootProviders />
+        </TemplateConfigProvider>
+      </AuthProvider>
     </ThemeModeProvider>
   )
 }

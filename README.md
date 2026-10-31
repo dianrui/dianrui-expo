@@ -4,6 +4,19 @@ Cross-platform admin console for **web, iOS, and Android**, built with [Expo](ht
 
 One codebase, shared theme, and a ready-made dashboard shell.
 
+## Migration status
+
+This app is being migrated from the Vue 3 + Vben Admin project at `D:\projects\aofeine-yz` (OAM 运维 + 光伏营账) to Expo + Tamagui.
+
+Done in the first slice:
+
+- Real aofeine login (OAM / charging platform switch), token persistence, route guard
+- API client with the same envelope/token semantics as the Vue app
+- Local web proxy for the backend's CORS preflight behaviour
+- OAM 电站清洗分析: region/station tree, daily trend, string pollution, AI report
+
+Next slices: OAM 电站/设备/告警/工单/统计/系统管理, then the charging module. The original demo pages remain until each module is replaced.
+
 ## Stack
 
 | Layer | Choice |
@@ -33,7 +46,9 @@ Open the printed URL. For native, run `npm run ios` or `npm run android`.
 | Command | Description |
 |---|---|
 | `npm start` | Start Expo with a cleared cache |
-| `npm run web` | Start the web dev server |
+| `npm run web` | Web dev server + local API proxy |
+| `npm run web:expo` | Web dev server only (no proxy) |
+| `npm run proxy` | Local API proxy only |
 | `npm run ios` / `npm run android` | Start a native simulator/device |
 | `npm run typecheck` | TypeScript check |
 | `npm run audit:pages` | Nav links ↔ routes + brand guard |
@@ -43,17 +58,26 @@ Open the printed URL. For native, run `npm run ios` or `npm run android`.
 | `npm run export:web` | Static web export to `dist/` |
 | `npm run serve:web` | Serve a static export |
 
+## Authentication and API
+
+- Login uses `POST /auth-server/doLogin` and a raw `Authorization` token (no `Bearer` prefix, 24h lifetime), matching the aofeine backend.
+- Switch between **光伏运维 (oam)** and **光伏营账 (charging)** on the sign-in screen.
+- Web development goes through [scripts/dev-proxy.cjs](scripts/dev-proxy.cjs) because the backend answers CORS preflight with HTTP 500. `npm run web` starts it automatically on port 5320.
+- Native builds call the platform backend directly; production web expects Nginx to proxy `/api` and `/auth-server`.
+- Override the origin with `EXPO_PUBLIC_API_ORIGIN` (see [.env.example](.env.example)).
+
 ## Project structure
 
 ```text
-app/                 Expo Router screens (dashboard, auth, 404)
+app/                 Expo Router screens (dashboard, auth, 404, OAM analysis)
 components/          UI kit, forms, tables, charts, ecommerce, profile
+context/             Theme, appearance, and auth state
+lib/api/             aofeine API client and endpoint modules
 layout/              App shell: sidebar, header, config panel
-context/             Theme and appearance state
 navigation/          Sidebar navigation model
 theme/               Brand palette and presets
 docs/                Component guide and generated stats
-scripts/             Route/UI audits and stats generation
+scripts/             Route/UI audits, stats generation, dev proxy
 ```
 
 `@/*` maps to the project root (`tsconfig.json`).
