@@ -18,6 +18,7 @@
 - OAM 电站管理: create/edit form with category options, enum chips, and save.
 - Charging module start: platform-aware sidebar and 营账 station list with search/pagination.
 - Charging devices: reuses the device list against the public backend (1,040+ inverters).
+- Charging billing: bill list with status/month filters and pagination.
 
 ## [1.0.0] — 2026-10-31
 

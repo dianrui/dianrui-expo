@@ -74,6 +74,7 @@ export const mainNav: NavItem[] = [
     subItems: [
       { name: '电站列表', href: '/charging/stations' },
       { name: '设备列表', href: '/charging/devices' },
+      { name: '账单管理', href: '/charging/billing' },
     ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
