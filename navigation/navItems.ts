@@ -48,6 +48,8 @@ export const mainNav: NavItem[] = [
       { name: '组串信息', href: '/oam/string' },
       { name: '实时监测', href: '/oam/realtime' },
       { name: '设备监测', href: '/oam/device-monitor' },
+      { name: '获取电站', href: '/oam/huawei/powerstation' },
+      { name: '获取设备', href: '/oam/huawei/device' },
     ],
   },
   {
@@ -60,6 +62,11 @@ export const mainNav: NavItem[] = [
       { name: '组串维护工单', href: '/oam/work-orders', params: { type: 'STRING_UPHOLD_ORDER' } },
       { name: '工单时间线', href: '/oam/work-orders/timeline' },
       { name: '巡检记录', href: '/oam/work-orders/maintenance' },
+      {
+        name: '新建巡检单',
+        href: '/oam/work-orders/edit',
+        params: { type: 'INSPECTION_ORDER', mode: 'create' },
+      },
     ],
   },
   {

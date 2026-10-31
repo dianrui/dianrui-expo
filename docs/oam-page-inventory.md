@@ -14,8 +14,8 @@
 | `/PowerStation/powerStationList` | 电站列表(营账) | `/charging/stations` | ✅(营账) |
 | `/PowerStation/device` | 设备列表 | `/oam/device` | ✅ |
 | `/PowerStation/device/edit/:id` | 设备信息 | `/oam/device-edit` | ✅ |
-| `/PowerStation/huawei/powerstation` | 获取电站 | — | ⛔ 0 条 |
-| `/PowerStation/huawei/device` | 获取设备 | — | ⛔ 0 条 |
+| `/PowerStation/huawei/powerstation` | 获取电站 | `/oam/huawei/powerstation` | ✅(空态) |
+| `/PowerStation/huawei/device` | 获取设备 | `/oam/huawei/device` | ✅(空态) |
 | `/PowerStation/powerStation/edit/:id` | 电站信息 | `/oam/station-edit` | ✅ |
 | `/PowerStation/string` | 组串信息 | `/oam/string` | ✅ |
 | `/PowerStation/string/edit/:id` | 组串详情 | `/oam/string-detail` | ✅ |
@@ -42,7 +42,7 @@
 | `/DevOps/workOrderNew/alarmEdit/:id` | 编辑告警单 | `/oam/work-orders/alarm-detail` | 🟡 |
 | `/DevOps/workOrderNew/alarmDetail/:id` | 查看告警单 | `/oam/work-orders/alarm-detail` | ✅ |
 | `/DevOps/workOrderNew/alarmAudit/:id` | 审核告警单 | `/oam/work-orders/alarm-detail` | 🟡 |
-| `/DevOps/workOrderNew/addInspection` | 新建巡检单 | — | ❌ |
+| `/DevOps/workOrderNew/addInspection` | 新建巡检单 | `/oam/work-orders/edit?type=INSPECTION_ORDER` | ✅ |
 | `/DevOps/workOrderNew/alarmDispatch` | 一键派单 | `/oam/work-orders/dispatch` | ✅ |
 
 ## 诊断分析(Analysis)
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 41
+- 已迁/已覆盖:约 44
 - 子任务进行中:0
-- 未开始:约 15(其中部分后端不可用)
+- 未开始:约 12(其中部分后端不可用)
