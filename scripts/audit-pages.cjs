@@ -17,21 +17,25 @@ const authRoutes = new Set(['/signin', '/signup'])
 const navSrc = fs.readFileSync(navPath, 'utf8')
 const hrefs = [...navSrc.matchAll(/href:\s*'([^']+)'/g)].map((m) => m[1])
 
-function routeToFile(href) {
-  if (href === '/') return path.join(dashboardDir, 'index.tsx')
+function routeToFiles(href) {
+  if (href === '/') return [path.join(dashboardDir, 'index.tsx')]
   const clean = href.replace(/^\//, '')
   if (authRoutes.has(href)) {
-    return path.join(root, 'app', `${clean}.tsx`)
+    return [path.join(root, 'app', `${clean}.tsx`)]
   }
-  return path.join(dashboardDir, `${clean}.tsx`)
+  return [
+    path.join(dashboardDir, `${clean}.tsx`),
+    path.join(dashboardDir, clean, 'index.tsx'),
+  ]
 }
 
 const missing = []
 const ok = []
 for (const href of hrefs) {
-  const file = routeToFile(href)
-  if (fs.existsSync(file)) ok.push(href)
-  else missing.push({ href, file: path.relative(root, file) })
+  const candidates = routeToFiles(href)
+  const file = candidates.find((candidate) => fs.existsSync(candidate))
+  if (file) ok.push(href)
+  else missing.push({ href, file: path.relative(root, candidates[0]) })
 }
 
 const pageFiles = fs

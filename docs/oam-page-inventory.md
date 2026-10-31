@@ -10,7 +10,7 @@
 | 源路由 | 页面 | 目标 | 状态 |
 |---|---|---|---|
 | `/PowerStation/platformHomepage` | 国内首页 | `/oam/home` | ✅ |
-| `/PowerStation/powerStation` | 电站列表(源为 dashboard) | `/oam/station`(CRUD 列表) | 🟡 |
+| `/PowerStation/powerStation` | 电站列表(运维看板) | `/oam/station-dashboard` | ✅ |
 | `/PowerStation/powerStationList` | 电站列表(营账) | `/charging/stations` | ✅(营账) |
 | `/PowerStation/device` | 设备列表 | `/oam/device` | ✅ |
 | `/PowerStation/device/edit/:id` | 设备信息 | — | ❌ |
@@ -26,9 +26,9 @@
 
 | 源路由 | 页面 | 目标 | 状态 |
 |---|---|---|---|
-| `/DevOps/workOrder/ALARM_LOSS_ORDER` | 告警消缺工单 | — | ❌ |
-| `/DevOps/workOrder/INSPECTION_ORDER` | 巡检工单 | — | ❌ |
-| `/DevOps/workOrder/STRING_UPHOLD_ORDER` | 组串维护工单 | — | ❌ |
+| `/DevOps/workOrder/ALARM_LOSS_ORDER` | 告警消缺工单 | `/oam/work-orders?type=ALARM_LOSS_ORDER` | ✅ |
+| `/DevOps/workOrder/INSPECTION_ORDER` | 巡检工单 | `/oam/work-orders?type=INSPECTION_ORDER` | ✅ |
+| `/DevOps/workOrder/STRING_UPHOLD_ORDER` | 组串维护工单 | `/oam/work-orders?type=STRING_UPHOLD_ORDER` | ✅ |
 | `/DevOps/workOrderTimeline` | 工单时间线 | `/oam/work-orders/timeline` | ✅ |
 | `/DevOps/workOrder` | 工单管理 | — | ❌ |
 | `/DevOps/maintenance` | 巡检记录 | — | ⛔ 0 条 |
@@ -61,10 +61,10 @@
 
 | 源路由 | 页面 | 目标 | 状态 |
 |---|---|---|---|
-| `/Statistical/powerGeneration` | 发电量统计 | — | ❌ |
+| `/Statistical/powerGeneration` | 发电量统计 | `/oam/statistics/power-generation` | ✅ |
 | `/Statistical/curve` | 发电曲线 | `/oam/statistics/curve` | ✅ |
 | `/Statistical/operationsObjectivesReport/:defaultFullName?` | 运维目标报表 | `/oam/statistics/objectives-report` | ✅ |
-| `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?` | 运维目标看板 | — | ❌ |
+| `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?` | 运维目标看板 | `/oam/statistics/objectives-panel` | ✅ |
 | `/Statistical/emissionReduction` | 减排统计 | `/oam/statistics/emission` | ✅ |
 | `/Statistical/alarm` | 告警统计 | — | ⛔ 500 |
 | `/Statistical/workOrder` | 工单统计 | — | ⛔ 500 |
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 26
+- 已迁/已覆盖:约 29
 - 子任务进行中:0
-- 未开始:约 29(其中部分后端不可用)
+- 未开始:约 27(其中部分后端不可用)

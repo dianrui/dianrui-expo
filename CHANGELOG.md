@@ -37,6 +37,9 @@
 - OAM string health dispatch: batches, health-level filters, summaries, selection and draft dispatch.
 - OAM objectives report: manager/station/year filters, annual/monthly views, KPIs, CSV export.
 - OAM work-order timeline: station/date filters and date-grouped timeline cards.
+- OAM station list now uses the operations dashboard (province/city/station tree + station KPI panel), replacing the charging-style CRUD list in the menu.
+- OAM work orders: alarm/inspection/string-maintenance tabs with filters and pagination.
+- OAM power generation statistics and objectives target panel.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 
