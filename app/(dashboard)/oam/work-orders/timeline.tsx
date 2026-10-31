@@ -579,15 +579,14 @@ export default function WorkOrderTimelinePage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="工单时间线" />
+      <PageBreadcrumb pageTitle="工单时间线"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           工单时间线
         </Text>
         <Text fontSize={13} color="$gray10">
-          {selectedSite ? `${selectedSite.siteName} · ` : ''}共 {events.length} 条 ·
-          数据来自 aofeine 工单服务
+          {selectedSite ? `${selectedSite.siteName} · ` : ''}共 {events.length} 条
         </Text>
         <Text fontSize={12} color="$gray10">
           按派单日期倒序聚合工单事件，默认从本年初开始查询。

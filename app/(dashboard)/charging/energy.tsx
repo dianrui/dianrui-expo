@@ -209,14 +209,14 @@ export default function ChargingEnergyPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 电量确认单" />
+      <PageBreadcrumb pageTitle="营账 · 电量确认单"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           电量确认单
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 张确认单 · 数据来自 aofeine 营账平台
+          共 {total} 张确认单
         </Text>
       </YStack>
 

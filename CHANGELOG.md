@@ -44,6 +44,7 @@
 - OAM edit flows: device create/edit, string detail/edit, account create/edit, role create/edit (role detail is 404 upstream).
 - OAM work-order detail pages: generic detail, alarm detail, one-click dispatch, inspection view/edit/audit.
 - OAM work-order create/edit form, Huawei cloud station/device pages, and charging aging statistics.
+- UI cleanup: removed duplicate page titles and all "数据来自 …" subtitles across pages.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 

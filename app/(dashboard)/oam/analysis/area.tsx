@@ -247,7 +247,7 @@ export default function AreaAnalysisPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="区域分析" />
+      <PageBreadcrumb pageTitle="区域分析"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

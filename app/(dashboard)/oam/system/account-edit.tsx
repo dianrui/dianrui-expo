@@ -591,7 +591,7 @@ export default function AccountEditPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={title} />
+      <PageBreadcrumb pageTitle={title}  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

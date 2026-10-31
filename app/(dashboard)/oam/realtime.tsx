@@ -172,7 +172,7 @@ export default function RealtimeMonitorPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="实时监测" />
+      <PageBreadcrumb pageTitle="实时监测"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

@@ -459,7 +459,7 @@ export default function ObjectivesReportPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="运维目标报表" />
+      <PageBreadcrumb pageTitle="运维目标报表"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
@@ -469,7 +469,7 @@ export default function ObjectivesReportPage() {
           <Text fontSize={13} color="$gray10">
             {loading
               ? '正在加载运维目标数据…'
-              : `共 ${filteredCount} 个电站 · 数据来自 aofeine 运维服务`}
+              : `共 ${filteredCount} 个电站`}
           </Text>
         </YStack>
       </XStack>

@@ -161,7 +161,7 @@ export default function RoleListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="角色管理" />
+      <PageBreadcrumb pageTitle="角色管理"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
@@ -169,7 +169,7 @@ export default function RoleListPage() {
             角色管理
           </Text>
           <Text fontSize={13} color="$gray10">
-            共 {total} 个角色 · 数据来自 aofeine 系统服务
+            共 {total} 个角色
           </Text>
         </YStack>
         <AppButton

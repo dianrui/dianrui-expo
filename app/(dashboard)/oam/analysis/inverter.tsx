@@ -278,7 +278,7 @@ export default function InverterAnalysisPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="逆变器分析" />
+      <PageBreadcrumb pageTitle="逆变器分析"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

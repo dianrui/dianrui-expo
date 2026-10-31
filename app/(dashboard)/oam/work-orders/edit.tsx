@@ -806,7 +806,7 @@ export default function WorkOrderEditPage() {
       <PageBreadcrumb
         pageTitle={title}
         items={[{ label: '工单列表' }, { label: title }]}
-      />
+       hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>

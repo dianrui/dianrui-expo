@@ -165,14 +165,14 @@ export default function LoginLogPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="登录日志" />
+      <PageBreadcrumb pageTitle="登录日志"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           登录日志
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 系统服务
+          共 {total} 条
         </Text>
       </YStack>
 

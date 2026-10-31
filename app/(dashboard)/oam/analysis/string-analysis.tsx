@@ -798,7 +798,7 @@ export default function StringAnalysisPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="电站组串分析" />
+      <PageBreadcrumb pageTitle="电站组串分析"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
@@ -806,7 +806,7 @@ export default function StringAnalysisPage() {
             电站组串分析
           </Text>
           <Text fontSize={13} color="$gray10">
-            按批次查看电站组串健康度 · 数据来自 aofeine 运维平台
+            按批次查看电站组串健康度
           </Text>
         </YStack>
         <XStack gap={8} flexWrap="wrap">

@@ -180,14 +180,14 @@ export default function DictionaryPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="字典管理" />
+      <PageBreadcrumb pageTitle="字典管理"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           字典管理
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {filtered.length} 个字典 · 数据来自 aofeine 系统服务
+          共 {filtered.length} 个字典
         </Text>
       </YStack>
 

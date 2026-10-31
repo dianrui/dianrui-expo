@@ -49,6 +49,17 @@ export type HuaweiInverterRow = {
   [key: string]: unknown
 }
 
+/** 华为云设备（设备列表） */
+export type HuaweiDevice = {
+  deviceName: string
+  deviceType: string
+  id: string
+  online: string
+  sn: string
+  station: string
+  [key: string]: unknown
+}
+
 /** 生成逆变器的提交体 */
 export type HuaweiDevicePayload = {
   esncode?: string
@@ -75,6 +86,14 @@ export async function getHuaweiStations(): Promise<HuaweiStation[]> {
 /** 获取设备向导：华为云电站全量列表 */
 export async function getAllHuaweiStations(): Promise<HuaweiStationRow[]> {
   const rows = await request<HuaweiStationRow[] | null>(`${BASE}/getAllStation`, {
+    params: { current: 1, pageSize: 999 },
+  })
+  return rows ?? []
+}
+
+/** 获取华为云设备列表（源站设备列表接口，保持 API 面完整） */
+export async function getHuaweiDevices(): Promise<HuaweiDevice[]> {
+  const rows = await request<HuaweiDevice[] | null>(`${BASE}/getHuaWeiDevice`, {
     params: { current: 1, pageSize: 999 },
   })
   return rows ?? []

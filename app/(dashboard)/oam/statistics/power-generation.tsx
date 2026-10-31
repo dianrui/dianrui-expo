@@ -814,7 +814,7 @@ export default function PowerGenerationStatisticsPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="发电量统计" />
+      <PageBreadcrumb pageTitle="发电量统计"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
@@ -825,7 +825,7 @@ export default function PowerGenerationStatisticsPage() {
             ? '正在查询发电量…'
             : summaryText
               ? summaryText
-              : '按电站查看日 / 月 / 年发电量明细与曲线 · 数据来自 aofeine 统计服务'}
+              : '按电站查看日 / 月 / 年发电量明细与曲线'}
         </Text>
       </YStack>
 

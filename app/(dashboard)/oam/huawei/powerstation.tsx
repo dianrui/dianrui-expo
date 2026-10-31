@@ -178,14 +178,14 @@ export default function HuaweiPowerStationPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="获取电站" />
+      <PageBreadcrumb pageTitle="获取电站"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           获取电站
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 座华为云电站 · 数据来自华为云
+          共 {total} 座华为云电站
         </Text>
       </YStack>
 
@@ -233,7 +233,10 @@ export default function HuaweiPowerStationPage() {
             size="sm"
             variant="outline"
             disabled={loading}
-            onPress={() => void load()}
+            onPress={() => {
+              setNotice(null)
+              void load()
+            }}
           >
             刷新
           </AppButton>

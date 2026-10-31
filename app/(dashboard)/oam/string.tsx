@@ -142,14 +142,14 @@ export default function StringInfoPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="组串信息" />
+      <PageBreadcrumb pageTitle="组串信息"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           组串信息
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 台设备 · 数据来自 aofeine 运维平台
+          共 {total} 台设备
         </Text>
       </YStack>
 

@@ -347,7 +347,7 @@ export default function AccountListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="账号管理" />
+      <PageBreadcrumb pageTitle="账号管理"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
@@ -355,7 +355,7 @@ export default function AccountListPage() {
         </Text>
         <Text fontSize={13} color="$gray10">
           共 {total} 个账号
-          {activeRole ? ` · ${activeRole.name}` : ''} · 数据来自 aofeine 系统服务
+          {activeRole ? ` · ${activeRole.name}` : ''}
         </Text>
       </YStack>
 

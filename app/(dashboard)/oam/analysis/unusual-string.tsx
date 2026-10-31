@@ -151,7 +151,7 @@ export default function UnusualStringPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="异常组串分析" />
+      <PageBreadcrumb pageTitle="异常组串分析"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>

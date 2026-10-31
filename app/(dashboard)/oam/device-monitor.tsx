@@ -144,7 +144,7 @@ export default function DeviceMonitorPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="设备监测" />
+      <PageBreadcrumb pageTitle="设备监测"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>

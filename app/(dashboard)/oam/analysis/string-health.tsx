@@ -825,7 +825,7 @@ export default function StringHealthPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="异常组串派单" />
+      <PageBreadcrumb pageTitle="异常组串派单"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

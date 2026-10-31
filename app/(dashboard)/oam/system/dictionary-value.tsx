@@ -164,7 +164,7 @@ export default function DictionaryValuePage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="字典值" />
+      <PageBreadcrumb pageTitle="字典值"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

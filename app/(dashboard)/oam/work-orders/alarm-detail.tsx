@@ -666,7 +666,7 @@ export default function AlarmWorkOrderDetailPage() {
       <PageBreadcrumb
         pageTitle={pageTitle}
         items={[{ label: '工单列表' }, { label: '告警消缺单' }]}
-      />
+       hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

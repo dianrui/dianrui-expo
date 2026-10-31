@@ -686,7 +686,7 @@ export default function DeviceEditPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={pageTitle} />
+      <PageBreadcrumb pageTitle={pageTitle}  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

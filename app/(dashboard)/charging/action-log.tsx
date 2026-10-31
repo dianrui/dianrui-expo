@@ -164,7 +164,7 @@ function ActionLogContent() {
           操作日志
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 营账平台
+          共 {total} 条
         </Text>
       </YStack>
 

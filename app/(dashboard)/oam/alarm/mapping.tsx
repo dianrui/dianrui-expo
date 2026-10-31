@@ -159,14 +159,14 @@ export default function AlarmMappingPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="告警分类映射" />
+      <PageBreadcrumb pageTitle="告警分类映射"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           告警分类映射
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 告警服务
+          共 {total} 条
         </Text>
       </YStack>
 

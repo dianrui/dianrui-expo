@@ -191,14 +191,14 @@ export default function ChargingBillingPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 账单管理" />
+      <PageBreadcrumb pageTitle="营账 · 账单管理"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           账单管理
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 张账单 · 数据来自 aofeine 营账平台
+          共 {total} 张账单
         </Text>
       </YStack>
 

@@ -165,14 +165,14 @@ export default function EmissionStatisticsPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="减排统计" />
+      <PageBreadcrumb pageTitle="减排统计"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           减排统计
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 统计服务
+          共 {total} 条
         </Text>
       </YStack>
 

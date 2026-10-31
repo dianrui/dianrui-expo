@@ -1229,7 +1229,7 @@ export default function InspectionOrderPage() {
       <PageBreadcrumb
         pageTitle="巡检单"
         items={[{ label: '工单列表' }, { label: modeMeta.title }]}
-      />
+       hideTitle />
 
       <YStack gap={8}>
         <XStack
@@ -1247,9 +1247,6 @@ export default function InspectionOrderPage() {
               {display(detail?.workOrderName, '巡检单')} ·{' '}
               {display(detail?.siteName)}
               {detail ? ` · 工单状态：${orderStateText(detail)}` : ''}
-            </Text>
-            <Text fontSize={12} color="$gray10">
-              {`数据来自 aofeine 巡检单接口 orderInspection/{id}；页面参数 id 与 mode（view/edit/audit）。`}
             </Text>
           </YStack>
 

@@ -71,14 +71,14 @@ export default function ChargingStationListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 电站列表" />
+      <PageBreadcrumb pageTitle="营账 · 电站列表"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           营账电站列表
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 个电站 · 数据来自 aofeine 营账平台
+          共 {total} 个电站
         </Text>
       </YStack>
 

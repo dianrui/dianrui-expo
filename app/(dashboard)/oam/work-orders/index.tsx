@@ -406,14 +406,14 @@ export default function WorkOrderListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="工单列表" />
+      <PageBreadcrumb pageTitle="工单列表"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           工单列表
         </Text>
         <Text fontSize={13} color="$gray10">
-          当前类型：{typeLabel} · 共 {total} 条 · 数据来自 aofeine 工单服务
+          当前类型：{typeLabel} · 共 {total} 条
         </Text>
         <Text fontSize={12} color="$gray10">
           列表接口支持名称、电站、工单状态、审核状态筛选；时间范围筛选接口暂未提供。

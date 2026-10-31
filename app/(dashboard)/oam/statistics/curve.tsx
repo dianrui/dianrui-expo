@@ -92,7 +92,7 @@ export default function GenerationCurvePage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="发电曲线" />
+      <PageBreadcrumb pageTitle="发电曲线"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

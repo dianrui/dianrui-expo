@@ -82,7 +82,7 @@ export default function OamHomePage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="国内首页" />
+      <PageBreadcrumb pageTitle="国内首页"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
@@ -90,7 +90,7 @@ export default function OamHomePage() {
             国内首页
           </Text>
           <Text fontSize={13} color="$gray10">
-            运维平台总览 · 数据来自 aofeine 运维服务
+            运维平台总览
           </Text>
         </YStack>
         <AppButton size="sm" variant="outline" onPress={() => void load()}>

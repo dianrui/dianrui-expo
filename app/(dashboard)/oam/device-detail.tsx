@@ -57,7 +57,7 @@ export default function DeviceDetailPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="设备详情" />
+      <PageBreadcrumb pageTitle="设备详情"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

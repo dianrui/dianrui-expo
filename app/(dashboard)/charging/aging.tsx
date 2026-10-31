@@ -246,7 +246,7 @@ function Dialog({
               </Text>
             </Pressable>
           </XStack>
-          <ScrollView style={{ maxHeight: 520 }}>
+          <ScrollView style={{ flexShrink: 1, maxHeight: 520 }}>
             <YStack p={18} gap={12}>
               {children}
             </YStack>
@@ -268,6 +268,109 @@ function Dialog({
         </YStack>
       </YStack>
     </Modal>
+  )
+}
+
+function FilterPicker({
+  onChange,
+  options,
+  placeholder,
+  title,
+  value,
+}: {
+  onChange: (value: string) => void
+  options: AgingOption[]
+  placeholder: string
+  title: string
+  value: string
+}) {
+  const [open, setOpen] = useState(false)
+  const selected = value
+    ? options.find((option) => option.value === value)
+    : undefined
+
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)}>
+        <XStack
+          height={44}
+          width="100%"
+          items="center"
+          justify="space-between"
+          px={16}
+          rounded={8}
+          borderWidth={1}
+          borderColor="$borderColor"
+          bg="$background"
+        >
+          <Text
+            flex={1}
+            minW={0}
+            fontSize={14}
+            numberOfLines={1}
+            color={selected ? '$color' : '$placeholderColor'}
+          >
+            {selected?.label ?? placeholder}
+          </Text>
+          <Text color="$gray10">▾</Text>
+        </XStack>
+      </Pressable>
+
+      <Dialog
+        open={open}
+        title={title}
+        width={420}
+        onClose={() => setOpen(false)}
+        footer={
+          <XStack width="100%" justify="flex-end">
+            <AppButton
+              size="sm"
+              variant="outline"
+              onPress={() => setOpen(false)}
+            >
+              取消
+            </AppButton>
+          </XStack>
+        }
+      >
+        <YStack gap={4}>
+          {options.map((option) => {
+            const active = option.value === value
+            return (
+              <Pressable
+                key={option.value || 'all'}
+                onPress={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                }}
+              >
+                <XStack
+                  px={12}
+                  py={10}
+                  rounded={8}
+                  justify="space-between"
+                  items="center"
+                  bg={(active ? '$blue2' : 'transparent') as any}
+                >
+                  <Text
+                    fontSize={14}
+                    fontWeight={active ? '600' : '400'}
+                    color={(active ? '$blue10' : '$color') as any}
+                  >
+                    {option.label}
+                  </Text>
+                  {active ? (
+                    <Text fontSize={13} color="$blue10">
+                      ✓
+                    </Text>
+                  ) : null}
+                </XStack>
+              </Pressable>
+            )
+          })}
+        </YStack>
+      </Dialog>
+    </>
   )
 }
 
@@ -384,12 +487,14 @@ function ChargeAgingContent() {
 
   function handleSearch() {
     setApplied(filters)
+    setPage(1)
     void load(1, pageSize, filters)
   }
 
   function handleReset() {
     setFilters(EMPTY_FILTERS)
     setApplied(EMPTY_FILTERS)
+    setPage(1)
     void load(1, pageSize, EMPTY_FILTERS)
   }
 
@@ -401,6 +506,7 @@ function ChargeAgingContent() {
 
   function changePageSize(size: number) {
     if (size === pageSize) return
+    setPage(1)
     void load(1, size, applied)
   }
 
@@ -704,14 +810,14 @@ function ChargeAgingContent() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 账龄统计" />
+      <PageBreadcrumb pageTitle="营账 · 账龄统计"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           账龄统计
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 营账平台
+          共 {total} 条
         </Text>
       </YStack>
 
@@ -722,12 +828,14 @@ function ChargeAgingContent() {
         bg="$backgroundStrong"
         p={14}
         gap={12}
+        z={10}
       >
         <XStack gap={12} flexWrap="wrap" items="center">
           <FilterField label="结算组织" narrow={narrow}>
-            <AppSelect
+            <FilterPicker
               options={organizationOptions}
               value={filters.organization}
+              title="选择结算组织"
               placeholder="请选择结算组织"
               onChange={(value) =>
                 setFilters((prev) => ({ ...prev, organization: value }))
@@ -736,9 +844,10 @@ function ChargeAgingContent() {
           </FilterField>
 
           <FilterField label="电站" narrow={narrow}>
-            <AppSelect
+            <FilterPicker
               options={siteOptions}
               value={filters.station}
+              title="选择电站"
               placeholder="请选择电站"
               onChange={(value) =>
                 setFilters((prev) => ({ ...prev, station: value }))
@@ -788,7 +897,7 @@ function ChargeAgingContent() {
           <AppButton size="sm" variant="outline" onPress={handleReset}>
             重置
           </AppButton>
-          <AppButton size="sm" onPress={handleSearch}>
+          <AppButton size="sm" disabled={loading} onPress={handleSearch}>
             查询
           </AppButton>
         </XStack>
@@ -863,6 +972,7 @@ function ChargeAgingContent() {
             <AppButton
               size="sm"
               variant="outline"
+              disabled={loading}
               onPress={() => void handleRefresh()}
             >
               刷新
@@ -921,6 +1031,7 @@ function ChargeAgingContent() {
               key={size}
               size="sm"
               variant={size === pageSize ? 'primary' : 'outline'}
+              disabled={loading}
               onPress={() => changePageSize(size)}
             >
               {size}

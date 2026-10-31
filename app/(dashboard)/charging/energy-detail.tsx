@@ -172,7 +172,7 @@ export default function EnergyDetailPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="电量确认单详情" />
+      <PageBreadcrumb pageTitle="电量确认单详情"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

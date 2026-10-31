@@ -180,14 +180,14 @@ export default function SettlementOrganPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="结算组织" />
+      <PageBreadcrumb pageTitle="结算组织"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           结算组织
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 个组织 · 数据来自 aofeine 系统服务
+          共 {total} 个组织
         </Text>
       </YStack>
 

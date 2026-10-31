@@ -717,7 +717,7 @@ export default function RoleEditPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={title} />
+      <PageBreadcrumb pageTitle={title}  hideTitle />
 
       <XStack
         justify="space-between"

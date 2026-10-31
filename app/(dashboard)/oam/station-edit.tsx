@@ -235,7 +235,7 @@ export default function StationEditPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={editing ? '编辑电站' : '新增电站'} />
+      <PageBreadcrumb pageTitle={editing ? '编辑电站' : '新增电站'}  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>

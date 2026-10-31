@@ -487,7 +487,7 @@ export default function HuaweiDevicePage() {
 
   return (
     <YStack gap={16} width="100%">
-      <PageBreadcrumb pageTitle="获取设备" />
+      <PageBreadcrumb pageTitle="获取设备"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>

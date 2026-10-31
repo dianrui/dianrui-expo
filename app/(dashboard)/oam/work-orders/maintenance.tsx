@@ -304,14 +304,14 @@ export default function MaintenanceListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="巡检记录" />
+      <PageBreadcrumb pageTitle="巡检记录"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           巡检记录
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 工单服务
+          共 {total} 条
         </Text>
         <Text fontSize={12} color="$gray10">
           列表接口支持编号、名称、工单状态筛选；无数据时显示空状态，不生成占位行。

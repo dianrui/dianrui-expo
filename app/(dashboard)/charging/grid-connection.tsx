@@ -140,14 +140,14 @@ export default function GridConnectionPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="营账 · 购电方信息" />
+      <PageBreadcrumb pageTitle="营账 · 购电方信息"  hideTitle />
 
       <YStack gap={4}>
         <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
           购电方信息
         </Text>
         <Text fontSize={13} color="$gray10">
-          共 {total} 条 · 数据来自 aofeine 营账平台
+          共 {total} 条
         </Text>
       </YStack>
 

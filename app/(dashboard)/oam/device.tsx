@@ -300,7 +300,7 @@ export default function DeviceListPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="设备列表" />
+      <PageBreadcrumb pageTitle="设备列表"  hideTitle />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
@@ -308,7 +308,7 @@ export default function DeviceListPage() {
             设备列表
           </Text>
           <Text fontSize={13} color="$gray10">
-            {activeTitle} · 共 {total} 台 · 数据来自 aofeine 运维平台
+            {activeTitle} · 共 {total} 台
           </Text>
         </YStack>
       </XStack>
