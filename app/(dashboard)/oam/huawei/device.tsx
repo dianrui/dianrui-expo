@@ -48,20 +48,21 @@ function errorMessage(error: unknown) {
 }
 
 /** Ant Design `Steps` 的横排展示（纯展示，无交互） */
-function StepsBar({ current }: { current: number }) {
+function StepsBar({ current, compact }: { current: number; compact: boolean }) {
   const { brandColor } = useTemplateConfig()
+  const iconSize = compact ? 24 : 28
 
   return (
-    <XStack width="100%" items="center" gap={8}>
+    <XStack width="100%" items="center" gap={compact ? 4 : 8}>
       {STEP_TITLES.map((title, index) => {
         const done = index < current
         const active = index === current
         const highlighted = done || active
         return (
-          <XStack key={title} flex={1} minW={0} items="center" gap={8}>
+          <XStack key={title} flex={1} minW={0} items="center" gap={compact ? 4 : 8}>
             <YStack
-              width={28}
-              height={28}
+              width={iconSize}
+              height={iconSize}
               shrink={0}
               rounded={999}
               items="center"
@@ -71,7 +72,7 @@ function StepsBar({ current }: { current: number }) {
               bg={(done ? brandColor : 'transparent') as never}
             >
               <Text
-                fontSize={13}
+                fontSize={compact ? 11 : 13}
                 fontWeight="600"
                 color={(done ? ON_BRAND : highlighted ? brandColor : '$gray10') as never}
               >
@@ -81,14 +82,14 @@ function StepsBar({ current }: { current: number }) {
             <Text
               flex={1}
               minW={0}
-              fontSize={14}
+              fontSize={compact ? 12 : 14}
               fontWeight={highlighted ? '600' : '400'}
               color={(highlighted ? '$color' : '$gray10') as never}
               numberOfLines={1}
             >
               {title}
             </Text>
-            {index < STEP_TITLES.length - 1 ? (
+            {!compact && index < STEP_TITLES.length - 1 ? (
               <YStack
                 width={20}
                 height={1}
@@ -392,8 +393,8 @@ export default function HuaweiDevicePage() {
   return (
     <PageShell title="获取设备">
       {/* 步骤条 */}
-      <CardBox p={wide ? 36 : 20}>
-        <StepsBar current={current} />
+      <CardBox px={wide ? 44 : 20} py={wide ? 36 : 20}>
+        <StepsBar current={current} compact={!wide} />
       </CardBox>
 
       {error ? <Alert variant="error" title="操作失败" message={error} /> : null}

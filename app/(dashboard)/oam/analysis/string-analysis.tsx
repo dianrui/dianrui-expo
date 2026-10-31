@@ -290,8 +290,8 @@ function TreeBranch({
                 else onSelect(node)
               }}
             >
-              <Text width={10} fontSize={10} color="$gray9">
-                {branch ? (open ? '▾' : '▸') : '•'}
+              <Text width={12} fontSize={11} color="$gray9">
+                {branch ? (open ? '▾' : '▸') : ''}
               </Text>
               <Text
                 flex={1}
@@ -896,13 +896,13 @@ export default function StringAnalysisPage() {
                   title={item.label}
                   value={
                     <Text
-                      fontSize={24}
+                      fontSize={20}
                       fontWeight="600"
-                      lineHeight={30}
+                      lineHeight={26}
                       color={item.danger ? '$red10' : '$color'}
                     >
                       {item.value}
-                      <Text fontSize={13} fontWeight="400" color="$gray10">
+                      <Text fontSize={12} fontWeight="400" color="$gray10">
                         {' '}
                         {item.unit}
                       </Text>
@@ -954,7 +954,7 @@ export default function StringAnalysisPage() {
                     </XStack>
 
                     <XStack items="baseline" flexWrap="wrap" columnGap={4} rowGap={4}>
-                      <Text fontSize={22} fontWeight="600" color="$color">
+                      <Text fontSize={24} fontWeight="600" color="$color">
                         {card.count}
                       </Text>
                       <Text fontSize={12} color="$gray10">
@@ -973,8 +973,8 @@ export default function StringAnalysisPage() {
                         {card.levels.map((level) => (
                           <YStack key={level.key} flex={1} minW={0} gap={4}>
                             <Text
-                              fontSize={11}
-                              lineHeight={16}
+                              fontSize={10}
+                              lineHeight={15}
                               color="$gray10"
                               numberOfLines={1}
                             >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Text, YStack } from 'tamagui'
+import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { PageShell } from '@/components/PageShell'
@@ -7,6 +7,8 @@ import { TablePager } from '@/components/TablePager'
 import { TableCard } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
+import { AppModal } from '@/components/kit/Modal'
+import { Checkbox } from '@/components/form/Checkbox'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getHuaweiStations, type HuaweiStation } from '@/lib/api/huawei'
@@ -23,6 +25,21 @@ import { getHuaweiStations, type HuaweiStation } from '@/lib/api/huawei'
 const DEFAULT_PAGE_SIZE = 10
 /** 参考页 `pagerConfig.pageSizes` */
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+
+/** 参考页 vxe `toolbarConfig.custom`：列设置可勾选的列 */
+const COLUMN_OPTIONS = [
+  { key: 'name', label: '电站名称' },
+  { key: 'sn', label: '电站编号' },
+  { key: 'province', label: '省份' },
+  { key: 'capacity', label: '装机容量(kWp)' },
+  { key: 'status', label: '状态' },
+]
+
+const ALL_COLUMN_KEYS = COLUMN_OPTIONS.map((column) => column.key)
+
+function toggleKey(list: string[], key: string) {
+  return list.includes(key) ? list.filter((item) => item !== key) : [...list, key]
+}
 
 /** 参考页 `statusColor` + `enum.alarmstate`：Normal=success、Offline=error、其余默认 */
 const STATUS_META: Record<string, { label: string; variant: TagVariant }> = {
@@ -56,6 +73,9 @@ export default function HuaweiPowerStationPage() {
   const [notice, setNotice] = useState<null | string>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [visibleKeys, setVisibleKeys] = useState<string[]>(ALL_COLUMN_KEYS)
+  const [columnOpen, setColumnOpen] = useState(false)
+  const [draftKeys, setDraftKeys] = useState<string[]>(ALL_COLUMN_KEYS)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -83,54 +103,57 @@ export default function HuaweiPowerStationPage() {
     [pageSize, rows, safePage]
   )
 
-  const columns: DataTableColumn<HuaweiStation>[] = [
-    {
-      key: 'name',
-      title: '电站名称',
-      width: 220,
-      render: (row) => (
-        <Text fontSize={14} color="$color" numberOfLines={2}>
-          {display(row.name)}
-        </Text>
-      ),
-    },
-    {
-      key: 'sn',
-      title: '电站编号',
-      width: 160,
-      render: (row) => (
-        <Text fontSize={14} color="$color" numberOfLines={2}>
-          {display(row.sn)}
-        </Text>
-      ),
-    },
-    {
-      key: 'province',
-      title: '省份',
-      width: 120,
-      render: (row) => (
-        <Text fontSize={14} color="$color" numberOfLines={2}>
-          {display(row.province)}
-        </Text>
-      ),
-    },
-    {
-      key: 'capacity',
-      title: '装机容量(kWp)',
-      width: 150,
-      render: (row) => (
-        <Text fontSize={14} color="$color" numberOfLines={2}>
-          {display(row.capacity)}
-        </Text>
-      ),
-    },
-    {
-      key: 'status',
-      title: '状态',
-      width: 110,
-      render: (row) => <StationStatus status={row.status} />,
-    },
-  ]
+  const columns = useMemo<DataTableColumn<HuaweiStation>[]>(() => {
+    const all: DataTableColumn<HuaweiStation>[] = [
+      {
+        key: 'name',
+        title: '电站名称',
+        width: 220,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={2}>
+            {display(row.name)}
+          </Text>
+        ),
+      },
+      {
+        key: 'sn',
+        title: '电站编号',
+        width: 160,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={2}>
+            {display(row.sn)}
+          </Text>
+        ),
+      },
+      {
+        key: 'province',
+        title: '省份',
+        width: 120,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={2}>
+            {display(row.province)}
+          </Text>
+        ),
+      },
+      {
+        key: 'capacity',
+        title: '装机容量(kWp)',
+        width: 150,
+        render: (row) => (
+          <Text fontSize={14} color="$color" numberOfLines={2}>
+            {display(row.capacity)}
+          </Text>
+        ),
+      },
+      {
+        key: 'status',
+        title: '状态',
+        width: 110,
+        render: (row) => <StationStatus status={row.status} />,
+      },
+    ]
+    return all.filter((column) => visibleKeys.includes(column.key))
+  }, [visibleKeys])
 
   /** 参考页工具栏「获取电站」= 重新查询并提示「同步成功」 */
   const handleSync = async () => {
@@ -150,15 +173,30 @@ export default function HuaweiPowerStationPage() {
     setPage(1)
   }
 
+  const openColumnSetting = () => {
+    setDraftKeys([...visibleKeys])
+    setColumnOpen(true)
+  }
+
+  const applyColumnSetting = () => {
+    if (draftKeys.length === 0) {
+      setNotice('请至少保留一列表格数据')
+      return
+    }
+    setVisibleKeys(ALL_COLUMN_KEYS.filter((key) => draftKeys.includes(key)))
+    setColumnOpen(false)
+    setNotice('列设置已更新')
+  }
+
   return (
     <PageShell title="获取电站">
       <TableCard
         toolbar={
           <TableToolbar
             onRefresh={handleRefresh}
+            onColumnSetting={openColumnSetting}
             showExport={false}
             showDensity={false}
-            showColumnSetting={false}
           >
             <AppButton variant="primary" disabled={loading} onPress={() => void handleSync()}>
               获取电站
@@ -197,6 +235,43 @@ export default function HuaweiPowerStationPage() {
           onPageSizeChange={changePageSize}
         />
       </TableCard>
+
+      {/* 列设置（参考页 vxe toolbarConfig.custom） */}
+      <AppModal
+        open={columnOpen}
+        onClose={() => setColumnOpen(false)}
+        title="列设置"
+        width={420}
+        footer={
+          <XStack justify="space-between" items="center" width="100%">
+            <AppButton variant="link" onPress={() => setDraftKeys(ALL_COLUMN_KEYS)}>
+              恢复默认
+            </AppButton>
+            <XStack gap={8}>
+              <AppButton variant="default" onPress={() => setColumnOpen(false)}>
+                取消
+              </AppButton>
+              <AppButton variant="primary" onPress={applyColumnSetting}>
+                确定
+              </AppButton>
+            </XStack>
+          </XStack>
+        }
+      >
+        <YStack gap={12}>
+          <Text fontSize={14} color="$gray10">
+            勾选需要在表格中展示的列。
+          </Text>
+          {COLUMN_OPTIONS.map((item) => (
+            <Checkbox
+              key={item.key}
+              label={item.label}
+              checked={draftKeys.includes(item.key)}
+              onChange={() => setDraftKeys((prev) => toggleKey(prev, item.key))}
+            />
+          ))}
+        </YStack>
+      </AppModal>
     </PageShell>
   )
 }

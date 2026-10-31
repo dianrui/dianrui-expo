@@ -862,11 +862,11 @@ export default function OamStationDashboardPage() {
     setNotice({ text: '已固定当前电站', tone: 'success' })
   }
 
-  const refreshAll = () => {
+  const refreshAll = async () => {
     // 电站列表重新拉取会改变 stations 引用，核心数据 effect 会自动重跑
     setHistoryNonce((value) => value + 1)
     setPowerNonce((value) => value + 1)
-    void loadStations()
+    await loadStations()
     setNotice({ text: '刷新成功', tone: 'success' })
   }
 
@@ -1205,7 +1205,7 @@ export default function OamStationDashboardPage() {
               <IconAction label="固定电站" onPress={handlePinStation}>
                 <PinIcon color={brandColor} />
               </IconAction>
-              <IconAction label="刷新" onPress={refreshAll}>
+              <IconAction label="刷新" onPress={() => void refreshAll()}>
                 <RefreshIcon color={brandColor} size={16} />
               </IconAction>
             </XStack>

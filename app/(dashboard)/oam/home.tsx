@@ -59,7 +59,7 @@ const BOARD_AUTOPLAY = 5000
 /** 宽屏：两块看板左右并排（参考页左 58% / 右 flex 1） */
 const PANEL_BREAKPOINT = 1300
 /** 省份卡栅格换列阈值（按容器实测宽度，不用窗口宽度） */
-const BOARD_COLUMN_BREAKPOINTS = { two: 420, three: 640 } as const
+const BOARD_COLUMN_BREAKPOINTS = { two: 380, three: 580 } as const
 /** 指标卡 / 省份卡栅格间距（参考页 16 / 14） */
 const METRIC_GAP = 16
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -128,7 +128,7 @@ function provinceCurrent(row: HomeProvinceRow | HomeSiteRow, mode: MetricMode) {
 }
 
 /**
- * 漏斗五级配色：参考页是固定的「优→差」绿→红色阶（#60D8AA … #FD716D），
+ * 漏斗五级配色：参考页是固定的「优→差」绿→红色阶（青绿 → 蓝绿 → 琥珀 → 橙 → 红），
  * 这里换成本项目的主题色阶（success → teal → warning → error），色相保持一致。
  */
 const FUNNEL_COLORS = {
@@ -167,11 +167,18 @@ function errorMessage(error: unknown) {
 
 /**
  * 参考页的 6 张插画。`expo-image` 只能用 `style` 定尺寸（页面禁止内联 style），
- * 这里走 Tamagui `Image` 的 `width` / `height` / `objectFit` props。
+ * 这里走 Tamagui `Image` 的 `width` / `height` / `objectFit` props；
+ * 外层固定尺寸容器保证加载失败时卡片排版不塌。
  */
 function Artwork({ label, size, source }: { label: string; size: number; source: number }) {
   const uri = RNImage.resolveAssetSource(source as never)?.uri
-  return <Image alt={label} src={uri} width={size} height={size} objectFit="contain" />
+  return (
+    <YStack width={size} height={size} items="center" justify="center" shrink={0}>
+      {uri ? (
+        <Image alt={label} src={uri} width={size} height={size} objectFit="contain" />
+      ) : null}
+    </YStack>
+  )
 }
 
 /** Ant Design `Segmented` 等价物：Tamagui `Button` 拼装的浅灰轨道 + 白色选中块 */
@@ -655,9 +662,17 @@ export default function OamHomePage() {
   const periodText =
     accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
 
-  /** 指标卡行：按容器实测宽度决定列数（宽屏 6 列一排放满，与参考页一行四个以上一致） */
+  /** 指标卡行：按容器实测宽度决定列数，宽屏一排放满 4~6 张 */
   const metricColumnCount =
-    metricsWidth >= 1180 ? 6 : metricsWidth >= 760 ? 3 : metricsWidth >= 440 ? 2 : 1
+    metricsWidth >= 1180
+      ? 6
+      : metricsWidth >= 940
+        ? 4
+        : metricsWidth >= 700
+          ? 3
+          : metricsWidth >= 440
+            ? 2
+            : 1
   const metricCardWidth: number | '100%' =
     metricsWidth > 0
       ? Math.max(

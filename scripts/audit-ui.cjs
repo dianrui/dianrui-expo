@@ -95,8 +95,17 @@ if (basicPage) {
 
 const home = read('app/(dashboard)/index.tsx')
 if (home) {
-  assert(home.includes('TemplateStatsCard') || home.includes('template-stats'), 'Home should show template stats tile')
-  assert(home.includes('KpiStatCards'), 'Home should compose KpiStatCards')
+  // `/` is a platform-aware redirect to the real business home page
+  // (aofeine-yz has no ecommerce dashboard), so the old template assertions
+  // no longer apply.
+  assert(
+    home.includes('Redirect') && home.includes('/oam/home'),
+    'Home should redirect to the platform landing page'
+  )
+  assert(
+    !home.includes('KpiStatCards') && !home.includes('TemplateStatsCard'),
+    'Home should no longer compose the template ecommerce dashboard'
+  )
 }
 
 // Scan tables + ecommerce for the known collapse antipattern

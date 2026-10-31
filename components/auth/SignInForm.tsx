@@ -1,53 +1,105 @@
-import { useState } from 'react'
-import { Pressable } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useEffect, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
+import { AuthTitle } from '@/components/auth/AuthTitle'
+import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
-import { Label } from '@/components/form/Label'
+import { AppSelect } from '@/components/form/Select'
+import { FormItem } from '@/components/kit/FormItem'
 import { AppButton } from '@/components/ui/Button'
 import { useAuth } from '@/context/AuthContext'
-import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import type { AppPlatform } from '@/lib/api/client'
 import {
   DEFAULT_CREDENTIALS,
   type DefaultCredential,
 } from '@/lib/auth/defaultCredentials'
-import { error as errorPalette } from '@/theme/colors'
 
-const PLATFORMS: Array<{ label: string; value: AppPlatform }> = [
-  { label: '光伏运维平台', value: 'oam' },
+/** Reference `PLATFORM_OPTIONS` order: 营账 (charging) first, 运维 (oam) second. */
+const PLATFORM_OPTIONS: Array<{ label: string; value: AppPlatform }> = [
   { label: '光伏营账平台', value: 'charging' },
+  { label: '光伏运维平台', value: 'oam' },
 ]
 
+/** Vue reference stores the remembered account under this key. */
+const REMEMBER_ME_KEY = 'REMEMBER_ME_USERNAME'
+
+type SignInErrors = {
+  password?: string
+  username?: string
+}
+
+/**
+ * `_core/authentication/login.vue` + `AuthenticationLogin`:
+ * 标题/副标题 → 登录平台 → 账号 → 密码 → 记住账号 → 登录。
+ * 登录接口、平台切换与默认账号逻辑沿用 `@/context/AuthContext`。
+ */
 export function SignInForm() {
-  const { clearError, error, signIn } = useAuth()
-  const { brandColor } = useTemplateConfig()
-  const [platform, setPlatform] = useState<AppPlatform>('oam')
-  const [credentials, setCredentials] = useState<Record<AppPlatform, DefaultCredential>>(() => ({
+  const { clearError, error, platform: storedPlatform, signIn } = useAuth()
+  const [platform, setPlatform] = useState<AppPlatform>(storedPlatform)
+  const [credentials, setCredentials] = useState<
+    Record<AppPlatform, DefaultCredential>
+  >(() => ({
     oam: { ...DEFAULT_CREDENTIALS.oam },
     charging: { ...DEFAULT_CREDENTIALS.charging },
   }))
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [errors, setErrors] = useState<SignInErrors>({})
 
-  const { username, password } = credentials[platform]
+  const { password, username } = credentials[platform]
+
+  // Same behaviour as the Vue page: restore the remembered account on mount.
+  useEffect(() => {
+    let cancelled = false
+    AsyncStorage.getItem(REMEMBER_ME_KEY)
+      .then((saved) => {
+        if (cancelled || !saved) return
+        setRememberMe(true)
+        setCredentials((prev) => ({
+          ...prev,
+          [storedPlatform]: { ...prev[storedPlatform], username: saved },
+        }))
+      })
+      .catch(() => null)
+    return () => {
+      cancelled = true
+    }
+  }, [storedPlatform])
 
   const updateCredential = (field: keyof DefaultCredential, value: string) => {
     setCredentials((prev) => ({
       ...prev,
       [platform]: { ...prev[platform], [field]: value },
     }))
+    setErrors((prev) => ({ ...prev, [field]: undefined }))
   }
 
-  const selectPlatform = (next: AppPlatform) => {
-    if (next === platform) return
-    setPlatform(next)
+  const selectPlatform = (next: string) => {
+    const value = next as AppPlatform
+    if (value === platform) return
+    setPlatform(value)
     setShowPassword(false)
     clearError()
   }
 
   const handleSubmit = async () => {
-    if (submitting || !username.trim() || !password) return
+    if (submitting) return
+
+    const nextErrors: SignInErrors = {}
+    if (!username.trim()) nextErrors.username = '请输入手机号'
+    if (!password) nextErrors.password = '请输入密码'
+    setErrors(nextErrors)
+    if (nextErrors.username || nextErrors.password) return
+
+    // Remember before the request, matching the Vue store (a failed login keeps
+    // the remembered account so the next attempt is prefilled).
+    void AsyncStorage.setItem(
+      REMEMBER_ME_KEY,
+      rememberMe ? username.trim() : ''
+    ).catch(() => null)
+
     setSubmitting(true)
     try {
       await signIn({ password, platform, username: username.trim() })
@@ -57,108 +109,87 @@ export function SignInForm() {
   }
 
   return (
-    <YStack width="100%" maxW={420} self="center" gap="$5">
-      <YStack gap="$2">
-        <Text fontSize={28} fontWeight="600" color="$color" letterSpacing={-0.4}>
-          登录 Dianrui
-        </Text>
-        <Text fontSize={14} color="$gray10">
-          选择平台后将自动填入对应的默认账号
-        </Text>
-      </YStack>
+    <YStack width="100%" gap={20}>
+      <AuthTitle
+        title="光伏智能管家"
+        subtitle="两个平台共用账号体系：营帐平台连 public，运维平台连 gfgj"
+      />
 
-      <YStack gap="$3">
-        <Label>平台</Label>
-        <XStack gap="$2" flexWrap="wrap">
-          {PLATFORMS.map((item) => {
-            const active = platform === item.value
-            return (
-              <Pressable key={item.value} onPress={() => selectPlatform(item.value)}>
-                <XStack
-                  px={14}
-                  py={10}
-                  rounded={8}
-                  borderWidth={1}
-                  borderColor={(active ? brandColor : '$borderColor') as any}
-                  bg={(active ? '$blue3' : '$background') as any}
-                  items="center"
-                >
-                  <Text fontSize={13} fontWeight="500" color="$color">
-                    {item.label}
-                  </Text>
-                </XStack>
-              </Pressable>
-            )
-          })}
-        </XStack>
-        <Text fontSize={12} color="$gray9">
-          已填入默认账号，可直接登录，也可修改为其他账号。
-        </Text>
-      </YStack>
+      <YStack width="100%" gap={18}>
+        <FormItem label="登录平台" required>
+          <AppSelect
+            options={PLATFORM_OPTIONS}
+            value={platform}
+            placeholder="请选择登录平台"
+            onChange={selectPlatform}
+          />
+        </FormItem>
 
-      <YStack gap="$4">
-        <YStack>
-          <Label>
-            账号 <Text color={errorPalette[500] as any}>*</Text>
-          </Label>
+        <FormItem label="账号" required error={errors.username}>
           <AppInput
             value={username}
             onChangeText={(value) => updateCredential('username', value)}
-            placeholder="手机号 / 用户名"
+            placeholder="请输入手机号"
             keyboardType="default"
+            error={Boolean(errors.username)}
+            onSubmitEditing={handleSubmit}
           />
-        </YStack>
+        </FormItem>
 
-        <YStack>
-          <Label>
-            密码 <Text color={errorPalette[500] as any}>*</Text>
-          </Label>
-          <XStack position="relative" width="100%">
-            <YStack flex={1}>
-              <AppInput
-                value={password}
-                onChangeText={(value) => updateCredential('password', value)}
-                secureTextEntry={!showPassword}
-                placeholder="请输入密码"
-                paddingRight={56}
-              />
-            </YStack>
-            <Pressable
-              onPress={() => setShowPassword((value) => !value)}
-              style={{ position: 'absolute', right: 14, top: 12 }}
-            >
-              <Text color="$gray10" fontSize={13}>
-                {showPassword ? '隐藏' : '显示'}
-              </Text>
-            </Pressable>
-          </XStack>
-        </YStack>
-
-        {error ? (
-          <YStack
-            rounded={8}
-            borderWidth={1}
-            borderColor={errorPalette[500] as any}
-            bg={'$red2' as any}
-            px={12}
-            py={10}
-          >
-            <Text fontSize={13} color={errorPalette[500] as any}>
-              {error}
-            </Text>
-          </YStack>
-        ) : null}
-
-        <XStack justify="center" width="100%">
-          <AppButton variant="primary" size="md" onPress={handleSubmit} disabled={submitting}>
-            {submitting ? '登录中…' : '登录'}
-          </AppButton>
-        </XStack>
-
-        <Text text="center" fontSize={12} color="$gray9">
-          登录即代表你已获得 aofeine 平台授权。Token 有效期 24 小时。
-        </Text>
+        <FormItem label="密码" required error={errors.password}>
+          <AppInput
+            value={password}
+            onChangeText={(value) => updateCredential('password', value)}
+            secureTextEntry={!showPassword}
+            placeholder="密码"
+            error={Boolean(errors.password)}
+            onSubmitEditing={handleSubmit}
+            suffix={
+              <XStack
+                items="center"
+                cursor="pointer"
+                onPress={() => setShowPassword((value) => !value)}
+                pressStyle={{ opacity: 0.6 }}
+                aria-label="切换密码显示"
+              >
+                <Text fontSize={12} color="$gray10">
+                  {showPassword ? '隐藏' : '显示'}
+                </Text>
+              </XStack>
+            }
+          />
+        </FormItem>
       </YStack>
+
+      <XStack width="100%" items="center" justify="space-between">
+        <Checkbox label="记住账号" checked={rememberMe} onChange={setRememberMe} />
+      </XStack>
+
+      {error ? (
+        <YStack
+          width="100%"
+          rounded={8}
+          borderWidth={1}
+          borderColor="$red9"
+          bg="$red5"
+          px={12}
+          py={10}
+        >
+          <Text fontSize={13} lineHeight={20} color="$red9">
+            {error}
+          </Text>
+        </YStack>
+      ) : null}
+
+      <AppButton
+        variant="primary"
+        size="md"
+        block
+        loading={submitting}
+        onPress={handleSubmit}
+      >
+        登录
+      </AppButton>
     </YStack>
   )
 }

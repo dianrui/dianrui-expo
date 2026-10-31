@@ -55,6 +55,7 @@ export type GaugeRealtime = {
 export type InverterRealtime = {
   current?: Record<string, number>
   dcCurrent?: Record<string, number>
+  dcPower?: Record<string, number>
   dcVoltage?: Record<string, number>
   energy?: Record<string, number>
   frequency?: Record<string, number>
@@ -62,9 +63,34 @@ export type InverterRealtime = {
   powerFactor?: Record<string, number>
   status?: Record<string, number | string>
   temp?: Record<string, number>
+  /** 兼容部分机型把转换效率放在顶层的写法 */
+  tf?: number
   transFactor?: Record<string, number>
   voltage?: Record<string, number>
   [key: string]: unknown
+}
+
+/** 历史监控曲线上的一个点（源站字段名为 data） */
+export type HistoryValue = {
+  data: number
+  time: string
+}
+
+/**
+ * 历史监控返回的单条曲线：`[{ category, echartVOList }]`。
+ * 一个指标可能带多条曲线（例如「直流电压」会返回直流电压 1…30）。
+ */
+export type HistorySeries = {
+  category: string
+  echartVOList?: HistoryValue[] | null
+}
+
+/** 历史监控查询参数（设备监测 / 实时监测共用） */
+export type HistoryParams = {
+  deviceParameterEnum: string
+  endTime: string
+  sn: string
+  startTime: string
 }
 
 export function getStationDeviceTree(params?: { areaLevel?: number; query?: string }) {
@@ -98,6 +124,22 @@ export function getGaugeRealtime(devSN: string) {
   return request<GaugeRealtime>(
     '/api/aofei-online-monitor/app/power_device/getRealTimeGaugeTable',
     { params: { devSN } }
+  )
+}
+
+/** 逆变器历史监控（按 category 分组的曲线） */
+export function getHistoryDev(data: HistoryParams) {
+  return request<HistorySeries[]>(
+    '/api/aofei-online-monitor/app/power_device/getHistoryDev',
+    { method: 'POST', body: data }
+  )
+}
+
+/** 计量表历史监控（按 category 分组的曲线） */
+export function getHistoryGaugeTable(data: HistoryParams) {
+  return request<HistorySeries[]>(
+    '/api/aofei-online-monitor/app/power_device/getHistoryGaugeTable',
+    { method: 'POST', body: data }
   )
 }
 
