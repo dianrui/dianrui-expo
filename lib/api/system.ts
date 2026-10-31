@@ -125,3 +125,27 @@ export function getSettlementOrganPage(params: {
     { params }
   )
 }
+
+export type ActionLogRow = {
+  errorMsg?: null | string
+  method: string
+  operIp: string
+  operName: string
+  operParam?: null | string
+  operTime: string
+  status: number | string
+  title: string
+  [key: string]: unknown
+}
+
+export function getActionLogPage(params: {
+  current: number
+  operName?: string
+  pageSize: number
+  status?: string
+  title?: string
+}) {
+  return requestBody<ActionLogRow[]>('/api/aofei-system/log/selectLog', {
+    params,
+  })
+}

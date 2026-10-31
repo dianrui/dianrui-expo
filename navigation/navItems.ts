@@ -87,6 +87,7 @@ export const mainNav: NavItem[] = [
       { name: '角色管理', href: '/charging/role' },
       { name: '结算组织', href: '/charging/settlement-organ' },
       { name: '登录日志', href: '/charging/login-log' },
+      { name: '操作日志', href: '/charging/action-log' },
     ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },

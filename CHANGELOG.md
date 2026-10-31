@@ -24,6 +24,7 @@
 - Charging energy detail: summary metrics and per-meter tip/peak/flat/valley readings.
 - Charging grid connection: buyer/seller, company codes, meter numbers, and tax rate.
 - Charging system: role, settlement organization, and login-log lists via shared gated pages.
+- Charging action log: 120k+ records with module/operator/status filters.
 
 ## [1.0.0] — 2026-10-31
 
