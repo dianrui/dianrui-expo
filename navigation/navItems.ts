@@ -58,6 +58,7 @@ export const mainNav: NavItem[] = [
       { name: '字典管理', href: '/oam/system/dictionary' },
       { name: '登录日志', href: '/oam/system/login-log' },
       { name: '角色管理', href: '/oam/system/role' },
+      { name: '结算组织', href: '/oam/system/settlement-organ' },
     ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },

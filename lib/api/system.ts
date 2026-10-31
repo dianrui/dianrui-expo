@@ -93,3 +93,35 @@ export function deleteRole(id: string) {
     body: { id },
   })
 }
+
+export type SettlementOrganBank = {
+  account: string
+  bankName?: string
+  bankType: string
+  [key: string]: unknown
+}
+
+export type SettlementOrganRow = {
+  code: string
+  createdDate: string
+  createrName: string
+  id: string
+  name: string
+  number: string
+  organParentName?: string
+  organizationAccountDOList?: SettlementOrganBank[]
+  submitter?: null | string
+  taxpayerNum?: string
+  [key: string]: unknown
+}
+
+export function getSettlementOrganPage(params: {
+  current: number
+  name?: string
+  pageSize: number
+}) {
+  return requestBody<SettlementOrganRow[]>(
+    '/api/aofei-system/SettlementOrgan/selectOrgan',
+    { params }
+  )
+}
