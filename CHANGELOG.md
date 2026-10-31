@@ -45,6 +45,7 @@
 - OAM work-order detail pages: generic detail, alarm detail, one-click dispatch, inspection view/edit/audit.
 - OAM work-order create/edit form, Huawei cloud station/device pages, and charging aging statistics.
 - UI cleanup: removed duplicate page titles and all "数据来自 …" subtitles across pages.
+- OAM 国内首页 rebuilt to match the source dashboard: metric cards, province board with drill-down, manager funnel cards, using the source dataset and assets.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 

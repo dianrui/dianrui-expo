@@ -1,0 +1,103 @@
+import Svg, {
+  Defs,
+  Ellipse,
+  LinearGradient,
+  Path,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg'
+
+export type FunnelItem = {
+  color: string
+  name: string
+  proportion: number
+  value: number
+}
+
+const CENTER_X = 62
+const TOP_Y = 14
+const ROW_HEIGHT = 22
+const TOP_HALF_WIDTH = 50
+const BOTTOM_HALF_WIDTH = 18
+
+function shade(color: string, amount: number) {
+  const value = color.replace('#', '')
+  const red = Math.max(0, Number.parseInt(value.slice(0, 2), 16) - amount)
+  const green = Math.max(0, Number.parseInt(value.slice(2, 4), 16) - amount)
+  const blue = Math.max(0, Number.parseInt(value.slice(4, 6), 16) - amount)
+  return `rgb(${red}, ${green}, ${blue})`
+}
+
+export function FunnelChart({ items }: { items: FunnelItem[] }) {
+  const segments = items.map((item, index) => {
+    const y0 = TOP_Y + index * ROW_HEIGHT
+    const y1 = y0 + ROW_HEIGHT
+    const w0 = TOP_HALF_WIDTH - ((TOP_HALF_WIDTH - BOTTOM_HALF_WIDTH) * index) / items.length
+    const w1 =
+      TOP_HALF_WIDTH - ((TOP_HALF_WIDTH - BOTTOM_HALF_WIDTH) * (index + 1)) / items.length
+    return {
+      ...item,
+      centerY: y0 + ROW_HEIGHT / 2,
+      label: `${'-'.repeat(index + 1)}${item.name} ${item.value}串`,
+      path: `M ${CENTER_X - w0} ${y0} L ${CENTER_X + w0} ${y0} L ${CENTER_X + w1} ${y1} L ${CENTER_X - w1} ${y1} Z`,
+      percent: `${Math.round(item.proportion * 10) / 10}%`,
+      y0,
+    }
+  })
+
+  return (
+    <Svg width="100%" height={170} viewBox="0 0 230 150">
+      <Defs>
+        {segments.map((segment, index) => (
+          <LinearGradient
+            key={`gradient-${index}`}
+            id={`funnel-gradient-${index}`}
+            x1="0"
+            x2="1"
+            y1="0"
+            y2="0"
+          >
+            <Stop offset="0%" stopColor={shade(segment.color, 18)} />
+            <Stop offset="55%" stopColor={segment.color} />
+            <Stop offset="100%" stopColor={shade(segment.color, 28)} />
+          </LinearGradient>
+        ))}
+        <LinearGradient id="funnel-top" x1="0" x2="1" y1="0" y2="0">
+          <Stop offset="0%" stopColor="#7ce0c0" />
+          <Stop offset="55%" stopColor="#60D8AA" />
+          <Stop offset="100%" stopColor="#43c69a" />
+        </LinearGradient>
+      </Defs>
+
+      <Ellipse cx={CENTER_X} cy={TOP_Y + 8} rx={TOP_HALF_WIDTH} ry={8} fill="url(#funnel-top)" />
+
+      {segments.map((segment, index) => (
+        <Path key={segment.name} d={segment.path} fill={`url(#funnel-gradient-${index})`} />
+      ))}
+
+      {segments.map((segment) => (
+        <SvgText
+          key={`${segment.name}-pct`}
+          x={CENTER_X}
+          y={segment.centerY + 11}
+          fontSize={10}
+          fill="#ffffff"
+          textAnchor="middle"
+        >
+          {segment.percent}
+        </SvgText>
+      ))}
+      {segments.map((segment) => (
+        <SvgText
+          key={`${segment.name}-label`}
+          x={CENTER_X + TOP_HALF_WIDTH + 14}
+          y={segment.centerY + 11}
+          fontSize={10}
+          fill="#4b5563"
+        >
+          {segment.label}
+        </SvgText>
+      ))}
+    </Svg>
+  )
+}
