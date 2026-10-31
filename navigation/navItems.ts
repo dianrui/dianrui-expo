@@ -34,6 +34,7 @@ export const mainNav: NavItem[] = [
     icon: 'plug',
     subItems: [
       { name: '电站管理', href: '/oam/station' },
+      { name: '设备列表', href: '/oam/device' },
       { name: '清洗分析', href: '/analysis/cleaning' },
     ],
   },

@@ -7,6 +7,8 @@
 - API client (`lib/api`) matching aofeine's envelope and raw `Authorization` token semantics.
 - Local web API proxy (`scripts/dev-proxy.cjs`) for the backend's CORS preflight behaviour.
 - OAM 电站清洗分析 page: region/station tree, daily trend, string pollution, AI report.
+- OAM 电站管理: station list/detail, search, pagination, SN sync, delete.
+- OAM 设备列表: device-type tabs, filters, pagination, state tags, delete.
 
 ## [1.0.0] — 2026-10-31
 
