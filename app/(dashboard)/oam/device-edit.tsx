@@ -1,4 +1,14 @@
-import { Children, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Platform, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
@@ -157,10 +167,24 @@ function errorText(error: unknown) {
  * 表单栅格（§3）：1 列（<768）、2 列（≥768）、3 列（≥1280），
  * 间距用单元格 padding 实现（gap-x 24 / gap-y 20），避免百分宽 + gap 溢出。
  */
+function flattenChildren(children: ReactNode): ReactNode[] {
+  const out: ReactNode[] = []
+  Children.forEach(children, (child) => {
+    if (child === null || child === undefined || typeof child === 'boolean') return
+    // `Children.forEach` 展开数组但不展开 Fragment，这里手动展开一次
+    if (isValidElement(child) && child.type === Fragment) {
+      out.push(...flattenChildren((child.props as { children?: ReactNode }).children))
+      return
+    }
+    out.push(child)
+  })
+  return out
+}
+
 function FormGrid({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions()
   const columns = width >= 1280 ? 3 : width >= 768 ? 2 : 1
-  const items = Children.toArray(children)
+  const items = flattenChildren(children)
 
   return (
     <XStack width="100%" flexWrap="wrap" mx={-12} my={-10}>

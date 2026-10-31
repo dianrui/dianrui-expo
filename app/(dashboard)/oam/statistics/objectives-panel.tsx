@@ -1,22 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Image } from 'expo-image'
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, Spinner, Text, useMedia, useTheme, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
-import { PortalProviders, usePortalChrome } from '@/components/PortalProviders'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { UiGlyph } from '@/components/icons'
+import { KitAvatar } from '@/components/kit/Avatar'
+import { DateField } from '@/components/kit/DateField'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { AppModal } from '@/components/kit/Modal'
+import { KitProgress } from '@/components/kit/Progress'
+import { Statistic } from '@/components/kit/Statistic'
+import { CardBox, FilterCard, FilterGrid, FilterRow, PageShell } from '@/components/kit/TableShell'
+import { Tag } from '@/components/kit/Tag'
+import { Tooltip } from '@/components/kit/Tooltip'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { useThemeMode } from '@/context/ThemeContext'
+import { gray, warning } from '@/theme/colors'
 import {
   getObjectivePanelPersons,
   getObjectivePanelStatistic,
@@ -28,17 +31,17 @@ import {
   type ObjectivePanelStation,
 } from '@/lib/api/objectives-panel'
 
+/**
+ * 运维目标看板 —— 对照 aofeine-yz `oam/statistical/objectives-panel/index.vue`：
+ * Page(运维目标看板) → 筛选卡（运维经理 / 电站名称 / 统计年份 + 刷新）
+ * → 负责人概览卡（头像 + 负责 N 个电站，覆盖 M 个省份 + 4 个指标）
+ * → 省份可折叠卡（省名 + 电站数 + 4 项汇总）→ 电站目标卡
+ * （名称 / 并网月数 / 三项目标 / 月度图表 / 达成率 / 三项累计 / 情况说明 + 工单）
+ * → 编辑情况说明弹窗。参考页的「回到顶部」悬浮按钮本轮未实现（见交付报告）。
+ */
+
 const CURRENT_YEAR = String(new Date().getFullYear())
 const MAX_REMARK = 200
-
-/** 与原站配色一致：达成率不足 100% 红色，达成 / 超出用青绿色 */
-const RATE_UP = '#36CFC9'
-const RATE_DOWN = '#FE4F4F'
-const RATE_NONE = '#98A2B3'
-const CHART_TARGET = '#6968FD'
-const CHART_ACTUAL = '#4EC4F3'
-const TREND_UP = '#FE4F4F'
-const TREND_DOWN = '#00BF8F'
 
 type Notice = { text: string; tone: 'success' | 'warning' }
 type Filters = { chargeperson: string; siteName: string; year: string }
@@ -68,46 +71,7 @@ function metric(value: number, digits = 2) {
   })
 }
 
-/** 达成率 0~1 → 百分比文案；缺失时显示 -，避免凭空出现 0% */
-function percentage(value: unknown) {
-  if (!hasValue(value)) return '-'
-  const rate = Number(value)
-  if (!Number.isFinite(rate)) return '-'
-  return `${(rate * 100).toFixed(2)}%`
-}
-
-/** 后端电量单位为 kWh，看板按 MWh 展示 */
-function energyMwh(value: unknown) {
-  if (!hasValue(value)) return '-'
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return '-'
-  return `${metric(parsed / 1000)} MWh`
-}
-
-/** 表格里的电量只保留数字（表头已标注 MWh） */
-function mwhNumber(value: unknown) {
-  if (!hasValue(value)) return '-'
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return '-'
-  return metric(parsed / 1000)
-}
-
-/** 后端容量单位为 kWp，汇总层按 MWp 展示 */
-function capacityMw(value: unknown) {
-  if (!hasValue(value)) return '-'
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return '-'
-  return `${metric(parsed / 1000)} MWp`
-}
-
-function hours(value: unknown) {
-  if (!hasValue(value)) return '-'
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return '-'
-  return `${metric(parsed)} h`
-}
-
-/** 不带单位的数值列（缺失显示 -，不用 0 冒充数据） */
+/** 不带单位的数值（缺失显示 -，不用 0 冒充数据） */
 function numberText(value: unknown, digits = 2) {
   if (!hasValue(value)) return '-'
   const parsed = Number(value)
@@ -119,11 +83,32 @@ function countText(value: unknown) {
   return hasValue(value) ? String(value) : '0'
 }
 
-function rateColor(value: unknown) {
-  if (!hasValue(value)) return RATE_NONE
+/** 达成率 0~1 → 百分比数字（不含 %，交给 Statistic 的 suffix） */
+function rateText(value: unknown) {
+  if (!hasValue(value)) return '-'
   const rate = Number(value)
-  if (!Number.isFinite(rate) || rate <= 0) return RATE_NONE
-  return rate >= 1 ? RATE_UP : RATE_DOWN
+  if (!Number.isFinite(rate)) return '-'
+  return (rate * 100).toFixed(2)
+}
+
+/** 达成率 0~1 → 百分比文案，缺失时显示 -，避免凭空出现 0% */
+function percentage(value: unknown) {
+  const text = rateText(value)
+  return text === '-' ? '-' : `${text}%`
+}
+
+/** 达成率不足 100% 红色，达成 / 超出青绿色（与参考页同义，用主题 token） */
+function rateColor(value: unknown) {
+  if (!hasValue(value)) return '$gray10'
+  const rate = Number(value)
+  if (!Number.isFinite(rate)) return '$gray10'
+  return rate >= 1 ? '$green10' : '$red10'
+}
+
+/** 同比：>= 0 记为上箭头（参考页 is-trend-up 为红色），负值为绿色 */
+function trendColor(value: unknown) {
+  if (!hasValue(value)) return '$gray10'
+  return numeric(value) >= 0 ? '$red10' : '$green10'
 }
 
 /** 后端月份顺序不保证，按 month 升序排列 */
@@ -134,170 +119,95 @@ function monthPoints(items: ObjectivePanelMonth[] | undefined): MonthPoint[] {
     .sort((a, b) => a.month - b.month)
 }
 
-function TargetProgress({ height = 8, rate }: { height?: number; rate: number }) {
-  const pct = Math.max(0, Math.min(100, rate * 100))
+function Figure({
+  color,
+  label,
+  unit,
+  value,
+}: {
+  color?: string
+  label: string
+  unit?: string
+  value: string
+}) {
   return (
-    <YStack height={height} width="100%" rounded={999} bg="$gray3" overflow="hidden">
-      <YStack height="100%" width={`${pct}%`} bg={rateColor(rate) as any} rounded={999} />
-    </YStack>
-  )
-}
-
-function Kpi({ hint, label, value }: { hint?: string; label: string; value: string }) {
-  return (
-    <YStack
-      flex={1}
-      minW={150}
-      rounded={12}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$background"
-      p={12}
-      gap={4}
-    >
+    <YStack gap={2} minW={84}>
       <Text fontSize={12} color="$gray10">
         {label}
       </Text>
-      <Text fontSize={19} fontWeight="700" color="$color" numberOfLines={1}>
-        {value}
-      </Text>
-      {hint ? (
-        <Text fontSize={11} color="$gray9" numberOfLines={1}>
-          {hint}
-        </Text>
-      ) : null}
-    </YStack>
-  )
-}
-
-function Figure({ label, unit, value }: { label: string; unit: string; value: string }) {
-  return (
-    <YStack gap={2} minW={84}>
-      <Text fontSize={11} color="$gray10">
-        {label}
-      </Text>
-      <XStack items="flex-end" gap={3}>
-        <Text fontSize={15} fontWeight="700" color="$color">
+      <XStack items="baseline" gap={3}>
+        <Text fontSize={16} fontWeight="700" color={(color ?? '$color') as any}>
           {value}
         </Text>
-        <Text fontSize={11} color="$gray10">
-          {unit}
-        </Text>
+        {unit ? (
+          <Text fontSize={12} color="$gray10">
+            {unit}
+          </Text>
+        ) : null}
       </XStack>
     </YStack>
   )
 }
 
-function MiniStat({ color, label, value }: { color?: string; label: string; value: string }) {
+function HeaderStat({
+  color,
+  label,
+  unit,
+  value,
+}: {
+  color?: string
+  label: string
+  unit?: string
+  value: string
+}) {
   return (
-    <YStack gap={2} minW={92}>
-      <Text fontSize={11} color="$gray10">
+    <XStack items="baseline" gap={4}>
+      <Text fontSize={14} color="$gray10">
         {label}
       </Text>
-      <Text fontSize={13} fontWeight="600" color={(color ?? '$color') as any}>
+      <Text fontSize={15} fontWeight="600" color={(color ?? '$color') as any}>
         {value}
       </Text>
+      {unit ? (
+        <Text fontSize={12} color="$gray10">
+          {unit}
+        </Text>
+      ) : null}
+    </XStack>
+  )
+}
+
+/** 指标格：等宽栅格里容纳一张 `Statistic` */
+function StatCell({ children }: { children: ReactNode }) {
+  return (
+    <YStack flex={1} minW={170}>
+      {children}
     </YStack>
   )
 }
 
-function Avatar({ name, uri }: { name?: string; uri?: string }) {
-  const [failed, setFailed] = useState(false)
-  const label = (name || '运').trim().slice(0, 1) || '运'
-
-  if (uri && !failed) {
-    return (
-      <Image
-        accessibilityLabel={name ? `${name}头像` : '负责人头像'}
-        contentFit="cover"
-        onError={() => setFailed(true)}
-        source={{ uri }}
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          borderWidth: 1,
-          borderColor: '#E4E7EC',
-        }}
-      />
-    )
-  }
+function EditRemarkButton({ onPress }: { onPress: () => void }) {
+  const theme = useTheme()
+  const color = theme.gray9?.get?.() ?? gray[600]
 
   return (
-    <YStack width={56} height={56} rounded={999} bg="$blue3" items="center" justify="center">
-      <Text fontSize={20} fontWeight="700" color="$blue10">
-        {label}
-      </Text>
-    </YStack>
-  )
-}
-
-function MonthTable({
-  months,
-  station,
-}: {
-  months: MonthPoint[]
-  station: ObjectivePanelStation
-}) {
-  const totalRate = numeric(station.progress)
-
-  return (
-    <YStack rounded={10} borderWidth={1} borderColor="$borderColor" overflow="hidden">
-      <XStack bg="$background" px={10} py={8} gap={6}>
-        <Text flex={0.7} fontSize={11} fontWeight="600" color="$gray10">
-          月份
-        </Text>
-        <Text flex={1} fontSize={11} fontWeight="600" color="$gray10" text="right">
-          目标(MWh)
-        </Text>
-        <Text flex={1} fontSize={11} fontWeight="600" color="$gray10" text="right">
-          完成(MWh)
-        </Text>
-        <Text flex={0.9} fontSize={11} fontWeight="600" color="$gray10" text="right">
-          达成率
-        </Text>
-      </XStack>
-      {months.map((item) => {
-        const rate = numeric(item.progress)
-        return (
-          <XStack
-            key={item.month}
-            px={10}
-            py={7}
-            gap={6}
-            borderTopWidth={1}
-            borderColor="$borderColor"
-          >
-            <Text flex={0.7} fontSize={11} color="$gray11">
-              {item.month}月
-            </Text>
-            <Text flex={1} fontSize={11} color="$gray11" text="right">
-              {mwhNumber(item.energyKwhTarget)}
-            </Text>
-            <Text flex={1} fontSize={11} color="$gray11" text="right">
-              {mwhNumber(item.energyKwh)}
-            </Text>
-            <Text flex={0.9} fontSize={11} fontWeight="600" color={rateColor(rate) as any} text="right">
-              {percentage(item.progress)}
-            </Text>
-          </XStack>
-        )
-      })}
-      <XStack px={10} py={8} gap={6} borderTopWidth={1} borderColor="$borderColor" bg="$background">
-        <Text flex={0.7} fontSize={11} fontWeight="700" color="$color">
-          合计
-        </Text>
-        <Text flex={1} fontSize={11} fontWeight="700" color="$color" text="right">
-          {mwhNumber(station.energyKwhTarget)}
-        </Text>
-        <Text flex={1} fontSize={11} fontWeight="700" color="$color" text="right">
-          {mwhNumber(station.energyKwh)}
-        </Text>
-        <Text flex={0.9} fontSize={11} fontWeight="700" color={rateColor(totalRate) as any} text="right">
-          {percentage(station.progress)}
-        </Text>
-      </XStack>
-    </YStack>
+    <Tooltip label="编辑情况说明">
+      <Button
+        unstyled
+        width={26}
+        height={26}
+        rounded={4}
+        items="center"
+        justify="center"
+        cursor="pointer"
+        aria-label="编辑情况说明"
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.7 }}
+        onPress={onPress}
+      >
+        <UiGlyph name="pencil" color={color} size={16} />
+      </Button>
+    </Tooltip>
   )
 }
 
@@ -308,12 +218,15 @@ function StationCard({
   onEdit: (station: ObjectivePanelStation) => void
   station: ObjectivePanelStation
 }) {
-  const [showMonths, setShowMonths] = useState(false)
+  const { brandColor } = useTemplateConfig()
+  const { resolvedTheme } = useThemeMode()
+  /** 目标曲线用中性灰：浅色/深色主题各取一档，避免深色下对比度不足 */
+  const targetColor = resolvedTheme === 'dark' ? gray[300] : gray[600]
   const months = useMemo(() => monthPoints(station.items), [station.items])
   const rate = numeric(station.progress)
   const trendUp = numeric(station.samePeriodLastYear) >= 0
   const trendValue = Math.abs(numeric(station.samePeriodLastYear) * 100)
-  const exceptionFactors = Array.isArray(station.factorList) ? station.factorList : []
+  const exceptions = Array.isArray(station.factorList) ? station.factorList : []
   const tickets = (Array.isArray(station.workStatisticList) ? station.workStatisticList : []).map(
     (item, index) => ({
       desc: item.workOrderTypeDesc || item.workOrderType || `工单${index + 1}`,
@@ -321,144 +234,180 @@ function StationCard({
     })
   )
 
+  const chartSeries = useMemo(
+    () => [
+      {
+        color: targetColor,
+        data: months.map((item) => Math.round(numeric(item.energyKwhTarget) / 10) / 100),
+        name: '发电目标',
+      },
+      {
+        color: brandColor,
+        data: months.map((item) => Math.round(numeric(item.energyKwh) / 10) / 100),
+        name: '发电完成',
+      },
+    ],
+    [brandColor, months, targetColor]
+  )
+
   return (
-    <YStack
-      rounded={12}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$background"
-      p={14}
-      gap={12}
-    >
-      <XStack justify="space-between" items="flex-start" gap={10} flexWrap="wrap">
-        <XStack items="center" gap={10} flex={1} minW={180}>
-          <YStack width={36} height={36} rounded={10} bg="$blue3" items="center" justify="center">
-            <Text fontSize={17}>🏭</Text>
+    <CardBox p={20} gap={16}>
+      {/* 顶部：电站名 + 并网月数 + 三项年度目标 */}
+      <XStack
+        width="100%"
+        justify="space-between"
+        items="center"
+        gap={16}
+        flexWrap="wrap"
+        pb={12}
+        borderBottomWidth={1}
+        borderColor="$borderColor"
+      >
+        <XStack items="center" gap={12} flex={1} minW={220}>
+          <YStack width={42} height={42} rounded={10} bg="$blue3" items="center" justify="center">
+            <Text fontSize={20}>🏭</Text>
           </YStack>
-          <YStack gap={2} flex={1} minW={0}>
-            <Text fontSize={15} fontWeight="700" color="$color" numberOfLines={1}>
+          <YStack gap={4} flex={1} minW={0}>
+            <Text fontSize={17} fontWeight="700" color="$color" numberOfLines={1}>
               {station.siteName || '未命名电站'}
             </Text>
-            <Text fontSize={11} color="$gray10" numberOfLines={1}>
-              并网 {countText(station.numOfMonthsOnline)} 个月
-              {station.province ? ` · ${station.province}` : ''}
-            </Text>
+            <XStack>
+              <Tag size="sm">{`并网 ${countText(station.numOfMonthsOnline)} 个月`}</Tag>
+            </XStack>
           </YStack>
         </XStack>
-        <XStack gap={14} flexWrap="wrap">
-          <Figure label="装机容量" unit="kWp" value={numberText(station.installcapacity)} />
-          <Figure label="年度目标" unit="MWh" value={mwhNumber(station.energyKwhTarget)} />
-          <Figure label="满发小时目标" unit="h" value={numberText(station.serviceHoursTarget)} />
+
+        <XStack gap={24} flexWrap="wrap">
+          <Figure
+            label="装机容量"
+            unit="kWp"
+            value={numberText(numeric(station.installcapacity))}
+          />
+          <Figure
+            label="全年发电目标"
+            unit="MWh"
+            value={numberText(numeric(station.energyKwhTarget) / 1000)}
+          />
+          <Figure
+            label="全年满发小时目标"
+            unit="h"
+            value={numberText(numeric(station.serviceHoursTarget))}
+          />
         </XStack>
       </XStack>
 
-      <YStack gap={6}>
-        <XStack justify="space-between" items="center">
-          <Text fontSize={12} color="$gray10">
-            年度完成率
-          </Text>
-          <Text fontSize={14} fontWeight="700" color={rateColor(rate) as any}>
-            {percentage(station.progress)}
-          </Text>
-        </XStack>
-        <TargetProgress rate={rate} />
-      </YStack>
-
-      <XStack gap={16} flexWrap="wrap">
-        <MiniStat label="年度实际发电" value={energyMwh(station.energyKwh)} />
-        <MiniStat label="实际满发小时" value={hours(station.serviceHours)} />
-        <MiniStat
-          color={hasValue(station.samePeriodLastYear) ? (trendUp ? TREND_UP : TREND_DOWN) : undefined}
-          label="同比"
-          value={
-            hasValue(station.samePeriodLastYear)
-              ? `${trendUp ? '↑' : '↓'} ${trendValue.toFixed(2)}%`
-              : '-'
-          }
-        />
-        <MiniStat label="年度目标" value={energyMwh(station.energyKwhTarget)} />
-      </XStack>
-
-      {months.length > 0 ? (
-        <YStack gap={6}>
+      {/* 中部：月度目标 / 完成图表 + 达成率 + 三项累计 */}
+      <YStack flexDirection="row" flexWrap="wrap" gap={24} items="flex-start">
+        <YStack flex={1} minW={300} gap={8}>
           <Text fontSize={12} color="$gray10">
             月度目标 / 完成对比（MWh）
           </Text>
-          <SimpleAreaChart
-            categories={months.map((item) => `${item.month}月`)}
-            height={210}
-            series={[
-              {
-                color: CHART_TARGET,
-                data: months.map((item) => Math.round(numeric(item.energyKwhTarget) / 10) / 100),
-                name: '发电目标',
-              },
-              {
-                color: CHART_ACTUAL,
-                data: months.map((item) => Math.round(numeric(item.energyKwh) / 10) / 100),
-                name: '发电完成',
-              },
-            ]}
-          />
+          {months.length > 0 ? (
+            <SimpleAreaChart
+              categories={months.map((item) => `${item.month}月`)}
+              height={200}
+              series={chartSeries}
+            />
+          ) : (
+            <Text fontSize={12} color="$gray10">
+              暂无月度目标 / 完成数据
+            </Text>
+          )}
         </YStack>
-      ) : (
-        <Text fontSize={12} color="$gray10">
-          暂无月度目标 / 完成数据
-        </Text>
-      )}
 
-      {months.length > 0 ? (
-        <YStack gap={8}>
-          <AppButton size="sm" variant="outline" onPress={() => setShowMonths((prev) => !prev)}>
-            {showMonths ? '收起月度明细' : `查看月度明细（${months.length} 个月）`}
-          </AppButton>
-          {showMonths ? <MonthTable months={months} station={station} /> : null}
-        </YStack>
-      ) : null}
+        <XStack gap={28} flexWrap="wrap" items="center">
+          <YStack gap={6} minW={140}>
+            <Text fontSize={12} color="$gray10">
+              当前达成率
+            </Text>
+            <Text fontSize={22} fontWeight="700" color={rateColor(station.progress) as any}>
+              {percentage(station.progress)}
+            </Text>
+            <KitProgress value={Math.max(0, Math.min(100, rate * 100))} size={6} />
+          </YStack>
 
+          <YStack gap={10}>
+            <Figure
+              label="年发电累计"
+              unit="MWh"
+              value={numberText(numeric(station.energyKwh) / 1000)}
+            />
+            <Figure
+              label="年满发累计"
+              unit="h"
+              value={numberText(numeric(station.serviceHours))}
+            />
+            <Figure
+              color={hasValue(station.samePeriodLastYear) ? (trendColor(station.samePeriodLastYear) as string) : undefined}
+              label="年累计同比"
+              value={
+                hasValue(station.samePeriodLastYear)
+                  ? `${trendUp ? '↑' : '↓'} ${trendValue.toFixed(2)}%`
+                  : '-'
+              }
+            />
+          </YStack>
+        </XStack>
+      </YStack>
+
+      {/* 底部：情况说明 + 工单统计 */}
       <YStack
         rounded={10}
         borderWidth={1}
         borderColor="$borderColor"
-        bg="$backgroundStrong"
+        borderLeftWidth={3}
+        borderLeftColor={warning[500]}
+        bg="$yellow5"
         p={12}
         gap={8}
       >
-        <XStack justify="space-between" items="center" gap={8} flexWrap="wrap">
-          <Text fontSize={12} fontWeight="700" color="$color">
-            ⚠️ 异常因素与情况说明
+        <XStack justify="space-between" items="center" gap={8}>
+          <Text fontSize={14} fontWeight="600" color="$yellow10">
+            ⚠️ 情况说明
           </Text>
-          <AppButton size="sm" variant="outline" onPress={() => onEdit(station)}>
-            编辑说明
-          </AppButton>
+          <EditRemarkButton onPress={() => onEdit(station)} />
         </XStack>
-        {exceptionFactors.length > 0 ? (
-          exceptionFactors.map((item, index) => (
-            <XStack key={`${item.exceptionFactorDesc || '异常'}-${index}`} gap={6} items="flex-start">
-              <Text fontSize={12} color="$gray11" fontWeight="600">
-                {item.exceptionFactorDesc || '异常'}：
-              </Text>
-              <Text fontSize={12} color="$gray11" flex={1}>
-                {item.remark || '待处理'}
-              </Text>
-            </XStack>
-          ))
-        ) : (
-          <Text fontSize={12} color="$gray10">
-            暂无异常因素
-          </Text>
-        )}
+
+        <YStack gap={4}>
+          {exceptions.length > 0 ? (
+            exceptions.map((item, index) => (
+              <XStack key={`${item.exceptionFactorDesc || '异常'}-${index}`} gap={4} items="flex-start">
+                <Text fontSize={14} fontWeight="600" color="$gray11" shrink={0}>
+                  {item.exceptionFactorDesc || '异常'}：
+                </Text>
+                <Text fontSize={14} color="$gray11" flex={1} numberOfLines={2}>
+                  {item.remark || '待处理'}
+                </Text>
+              </XStack>
+            ))
+          ) : (
+            <Text fontSize={14} color="$gray10">
+              暂无情况
+            </Text>
+          )}
+        </YStack>
+
         {tickets.length > 0 ? (
-          <XStack gap={16} flexWrap="wrap" pt={8} borderTopWidth={1} borderColor="$borderColor">
+          <XStack
+            gap={20}
+            flexWrap="wrap"
+            justify="space-around"
+            pt={10}
+            borderTopWidth={1}
+            borderColor="$borderColor"
+          >
             {tickets.map((item, index) => (
-              <Text key={`${item.desc}-${index}`} fontSize={12} color="$gray11">
-                {item.desc}：<Text fontWeight="700">{item.value}</Text>
+              <Text key={`${item.desc}-${index}`} fontSize={13} color="$gray11">
+                {item.desc}：
+                <Text fontSize={13} fontWeight="700" color="$color">
+                  {item.value}
+                </Text>
               </Text>
             ))}
           </XStack>
         ) : null}
       </YStack>
-    </YStack>
+    </CardBox>
   )
 }
 
@@ -474,58 +423,61 @@ function ProvinceBlock({
   province: ObjectivePanelProvince
 }) {
   const stations = Array.isArray(province.items) ? province.items : []
-  const rate = numeric(province.progress)
 
   return (
-    <YStack
-      rounded={14}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$backgroundStrong"
-      overflow="hidden"
-    >
-      <Pressable
-        accessibilityLabel={`${province.province || '未知省份'}，${expanded ? '收起' : '展开'}`}
-        accessibilityRole="button"
+    <CardBox overflow="hidden">
+      <XStack
+        width="100%"
+        px={20}
+        py={16}
+        gap={12}
+        flexWrap="wrap"
+        items="center"
+        justify="space-between"
+        bg="$gray1"
+        cursor="pointer"
         onPress={onToggle}
+        hoverStyle={{ bg: '$backgroundHover' }}
       >
-        <YStack px={14} py={12} gap={10} bg="$background">
-          <XStack justify="space-between" items="center" gap={10}>
-            <XStack items="center" gap={8} flex={1} minW={0}>
-              <Text fontSize={15} fontWeight="700" color="$color" numberOfLines={1}>
-                🏛️ {province.province || '未知省份'}
-              </Text>
-              <Text
-                fontSize={11}
-                px={8}
-                py={2}
-                rounded={999}
-                bg="$blue3"
-                color="$blue10"
-                numberOfLines={1}
-              >
-                {`${countText(province.siteCount)} 座电站`}
-              </Text>
-            </XStack>
-            <Text fontSize={12} color="$gray10">
-              {expanded ? '收起' : '展开'}
-            </Text>
-          </XStack>
-          <XStack gap={16} flexWrap="wrap">
-            <MiniStat label="装机容量" value={capacityMw(province.installcapacity)} />
-            <MiniStat label="年度目标" value={energyMwh(province.energyKwhTarget)} />
-            <MiniStat label="满发小时目标" value={hours(province.serviceHoursTarget)} />
-            <MiniStat
-              color={rateColor(rate) as any}
-              label="完成率"
-              value={percentage(province.progress)}
-            />
-          </XStack>
-        </YStack>
-      </Pressable>
+        <XStack items="center" gap={12} flex={1} minW={220}>
+          <Text fontSize={20}>🏛️</Text>
+          <Text fontSize={18} fontWeight="700" color="$color" numberOfLines={1}>
+            {province.province || '未知省份'}
+          </Text>
+          <Tag size="sm">{`${countText(province.siteCount)} 个电站`}</Tag>
+        </XStack>
+
+        <XStack gap={24} flexWrap="wrap" items="center">
+          <HeaderStat
+            label="装机容量"
+            unit="MWp"
+            value={numberText(numeric(province.installcapacity) / 1000)}
+          />
+          <HeaderStat
+            label="全年发电目标"
+            unit="MWh"
+            value={numberText(numeric(province.energyKwhTarget) / 1000)}
+          />
+          <HeaderStat
+            label="全年满发小时目标"
+            unit="h"
+            value={numberText(numeric(province.serviceHoursTarget))}
+          />
+          <HeaderStat
+            color={rateColor(province.progress)}
+            label="当前达成率"
+            unit="%"
+            value={rateText(province.progress)}
+          />
+        </XStack>
+
+        <Text fontSize={12} color="$gray10">
+          {expanded ? '收起 ▾' : '展开 ▸'}
+        </Text>
+      </XStack>
 
       {expanded ? (
-        <YStack p={12} gap={12} borderTopWidth={1} borderColor="$borderColor">
+        <YStack p={20} gap={16} borderTopWidth={1} borderColor="$borderColor">
           {stations.length > 0 ? (
             stations.map((station, index) => (
               <StationCard
@@ -535,17 +487,19 @@ function ProvinceBlock({
               />
             ))
           ) : (
-            <Text fontSize={13} color="$gray10" py={16} text="center">
-              该省份暂无电站目标数据
-            </Text>
+            <YStack items="center" py={16}>
+              <Text fontSize={14} color="$gray10">
+                暂无电站数据
+              </Text>
+            </YStack>
           )}
         </YStack>
       ) : null}
-    </YStack>
+    </CardBox>
   )
 }
 
-function ExceptionModal({
+function EditRemarkModal({
   editing,
   error,
   onChangeRemark,
@@ -562,94 +516,45 @@ function ExceptionModal({
   remark: string
   saving: boolean
 }) {
-  const chrome = usePortalChrome()
-
-  if (!editing) return null
-
-  const body = (
-    <View
-      style={[
-        modalStyles.overlay,
-        Platform.OS === 'web'
-          ? ({ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000 } as object)
-          : null,
-        { backgroundColor: chrome.overlayDim },
-      ]}
-    >
-      <Pressable
-        accessibilityLabel="关闭编辑情况说明"
-        onPress={onClose}
-        style={StyleSheet.absoluteFill}
-      />
-      <View
-        style={[
-          modalStyles.panel,
-          { backgroundColor: chrome.panelBg, borderColor: chrome.panelBorder },
-        ]}
-      >
-        <YStack gap={10} width="100%">
-          <Text fontSize={18} fontWeight="700" color={chrome.text as any}>
-            编辑情况说明
-          </Text>
-          <Text fontSize={12} color={chrome.muted as any} numberOfLines={1}>
-            {editing.siteName || '未命名电站'}
-          </Text>
-          <AppTextArea
-            onChangeText={onChangeRemark}
-            placeholder="请输入情况说明（200 字以内）"
-            numberOfLines={4}
-            value={remark}
-          />
-          <Text fontSize={11} color="$gray10">
-            {`${remark.length}/${MAX_REMARK}`}
-          </Text>
-          {error ? (
-            <Text fontSize={12} color="$red10">
-              {error}
-            </Text>
-          ) : null}
-          <XStack gap={10} justify="flex-end">
-            <AppButton disabled={saving} onPress={onClose} size="sm" variant="outline">
-              取消
-            </AppButton>
-            <AppButton disabled={saving} onPress={onSave} size="sm">
-              {saving ? '保存中…' : '保存'}
-            </AppButton>
-          </XStack>
-        </YStack>
-      </View>
-    </View>
-  )
-
-  if (Platform.OS === 'web') return body
-
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <PortalProviders>{body}</PortalProviders>
-    </Modal>
+    <AppModal
+      open={editing !== null}
+      onClose={onClose}
+      title="编辑情况说明"
+      width={520}
+      footer={
+        <XStack gap={8} justify="flex-end">
+          <AppButton variant="default" disabled={saving} onPress={onClose}>
+            取消
+          </AppButton>
+          <AppButton variant="primary" loading={saving} onPress={onSave}>
+            保存
+          </AppButton>
+        </XStack>
+      }
+    >
+      <Text fontSize={13} color="$gray10" numberOfLines={1}>
+        {editing?.siteName || '未命名电站'}
+      </Text>
+      <AppTextArea
+        value={remark}
+        onChangeText={onChangeRemark}
+        placeholder="请输入情况说明"
+        numberOfLines={4}
+      />
+      <Text fontSize={11} color="$gray10">
+        {`${remark.length}/${MAX_REMARK}`}
+      </Text>
+      {error ? (
+        <Text fontSize={12} color="$red10">
+          {error}
+        </Text>
+      ) : null}
+    </AppModal>
   )
 }
 
-const modalStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  panel: {
-    width: '100%',
-    maxWidth: 520,
-    borderWidth: 1,
-    borderRadius: 20,
-    padding: 20,
-  },
-})
-
 export default function ObjectivesPanelPage() {
-  const { width } = useWindowDimensions()
-  const wide = width >= 900
-
   const [persons, setPersons] = useState<ObjectivePanelPerson[]>([])
   const [personError, setPersonError] = useState<null | string>(null)
   const [filters, setFilters] = useState<Filters>({
@@ -667,6 +572,9 @@ export default function ObjectivesPanelPage() {
   const [remark, setRemark] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<null | string>(null)
+
+  const media = useMedia()
+  const cardPad = media['max-md'] ? 16 : 24
 
   const requestId = useRef(0)
 
@@ -699,7 +607,7 @@ export default function ObjectivesPanelPage() {
     }
   }, [])
 
-  // 首次进入：先取运维经理列表，默认选中第一位（与原站一致）
+  // 首次进入：先取运维经理列表，默认选中第一位（与参考页一致）
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -729,8 +637,6 @@ export default function ObjectivesPanelPage() {
     void load(applied)
   }, [applied, load])
 
-  const yearInvalid = filters.year !== '' && !/^\d{4}$/.test(filters.year)
-
   // 输入 500ms 后自动查询（原站 watch + useDebounceFn(500) 的行为）
   useEffect(() => {
     if (!applied) return
@@ -750,6 +656,11 @@ export default function ObjectivesPanelPage() {
     return () => clearTimeout(timer)
   }, [applied, filters])
 
+  const personOptions = useMemo(
+    () => persons.map((person) => ({ label: person.fullName, value: person.fullName })),
+    [persons]
+  )
+
   const provinces = useMemo(
     () => (Array.isArray(overview?.items) ? overview.items : []),
     [overview]
@@ -766,10 +677,6 @@ export default function ObjectivesPanelPage() {
   }
 
   const handleQuery = () => {
-    if (yearInvalid) {
-      setNotice({ text: '年份需为 4 位数字，如 2026', tone: 'warning' })
-      return
-    }
     if (!filters.chargeperson) {
       setNotice({ text: '暂无运维经理数据，无法查询', tone: 'warning' })
       return
@@ -811,7 +718,7 @@ export default function ObjectivesPanelPage() {
         siteUuid: String(editing.siteUuid),
       })
       setEditing(null)
-      setNotice({ text: '情况说明已保存', tone: 'success' })
+      setNotice({ text: '保存成功', tone: 'success' })
       if (applied) void load(applied)
     } catch (err) {
       setSaveError(errorMessage(err))
@@ -820,224 +727,137 @@ export default function ObjectivesPanelPage() {
     }
   }
 
-  const overviewRate = numeric(overview?.progress)
-  const emptyHint = personError
-    ? `负责人列表加载失败：${personError}`
-    : persons.length === 0
-      ? '暂无运维经理数据，无法查询运维目标看板'
-      : '请确认所选运维经理与年份是否有目标数据'
-
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="运维目标看板"  hideTitle />
+    <PageShell title="运维目标看板">
+      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      {notice ? (
+        <Alert
+          variant={notice.tone === 'success' ? 'success' : 'warning'}
+          title="提示"
+          message={notice.text}
+        />
+      ) : null}
+      {personError ? (
+        <Alert variant="error" title="负责人列表加载失败" message={personError} />
+      ) : null}
 
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            运维目标看板
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            按运维经理查看年度 / 月度发电目标达成情况
-          </Text>
-        </YStack>
-        {loading && overview ? (
-          <Text fontSize={12} color="$gray10">
-            正在刷新…
-          </Text>
-        ) : null}
-      </XStack>
-
-      <YStack
-        rounded={14}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        p={14}
-        gap={12}
-      >
-        <YStack gap={6}>
-          <Text fontSize={12} color="$gray10">
-            运维经理
-          </Text>
-          {persons.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <XStack gap={8} pr={8}>
-                {persons.map((person, index) => {
-                  const active = filters.chargeperson === person.fullName
-                  return (
-                    <AppButton
-                      key={person.uuid || person.id || `${person.fullName}-${index}`}
-                      onPress={() => setFilters((prev) => ({ ...prev, chargeperson: person.fullName }))}
-                      size="sm"
-                      variant={active ? 'primary' : 'outline'}
-                    >
-                      {person.fullName}
-                    </AppButton>
-                  )
-                })}
-              </XStack>
-            </ScrollView>
-          ) : (
-            <Text fontSize={12} color="$gray10">
-              {personError ? `负责人列表加载失败：${personError}` : '加载负责人列表…'}
-            </Text>
-          )}
-        </YStack>
-
-        <XStack gap={10} flexWrap="wrap" items="flex-end">
-          <YStack flex={1} minW={200}>
-            <Text fontSize={12} color="$gray10" mb={4}>
-              电站名称
-            </Text>
-            <AppInput
-              onChangeText={(text) => setFilters((prev) => ({ ...prev, siteName: text }))}
-              placeholder="请输入电站名称"
-              value={filters.siteName}
-            />
-          </YStack>
-          <YStack width={wide ? 160 : '100%'} minW={120}>
-            <Text fontSize={12} color="$gray10" mb={4}>
-              年份
-            </Text>
-            <AppInput
-              error={yearInvalid}
-              hint={yearInvalid ? '年份需为 4 位数字，如 2026' : undefined}
-              keyboardType="numeric"
-              onChangeText={(text) =>
-                setFilters((prev) => ({ ...prev, year: text.replace(/[^\d]/g, '').slice(0, 4) }))
-              }
-              placeholder="如 2026"
-              value={filters.year}
-            />
-          </YStack>
-          <AppButton disabled={loading} onPress={handleQuery} size="sm">
-            查询
-          </AppButton>
-          <AppButton disabled={loading} onPress={handleRefresh} size="sm" variant="outline">
+      <FilterCard
+        actions={
+          <AppButton variant="primary" loading={loading} onPress={handleRefresh}>
             刷新
           </AppButton>
-        </XStack>
-      </YStack>
+        }
+      >
+        <FilterGrid>
+          <FilterRow label="运维经理">
+            <AppSelect
+              options={personOptions}
+              value={filters.chargeperson}
+              onChange={(value) => setFilters((prev) => ({ ...prev, chargeperson: value }))}
+              placeholder="运维经理"
+            />
+          </FilterRow>
 
-      {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10} gap={8}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-          <XStack>
-            <AppButton onPress={handleRefresh} size="sm" variant="outline">
-              重试
-            </AppButton>
-          </XStack>
-        </YStack>
-      ) : null}
+          <FilterRow label="电站名称">
+            <AppInput
+              value={filters.siteName}
+              onChangeText={(value) => setFilters((prev) => ({ ...prev, siteName: value }))}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
 
-      {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor={notice.tone === 'success' ? '$green9' : '$yellow9'}
-          bg={notice.tone === 'success' ? '$green5' : '$yellow5'}
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color={notice.tone === 'success' ? '$green10' : '$yellow10'}>
-            {notice.text}
-          </Text>
-        </YStack>
-      ) : null}
+          <FilterRow label="统计年份">
+            <DateField
+              value={filters.year}
+              onChange={(next) => setFilters((prev) => ({ ...prev, year: next.slice(0, 4) }))}
+              mode="month"
+              placeholder="请选择年份"
+            />
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
 
-      {loading && !overview && !error ? (
-        <Text fontSize={13} color="$gray10">
-          正在加载运维目标看板…
-        </Text>
-      ) : null}
-
-      {!loading && !overview && !error ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={10}
-        >
-          <Text fontSize={14} color="$gray10">
-            暂无运维目标看板数据
-          </Text>
-          <Text fontSize={12} color="$gray10">
-            {emptyHint}
-          </Text>
-          <AppButton disabled={loading} onPress={handleRefresh} size="sm" variant="outline">
-            重新加载
-          </AppButton>
+      {loading && !overview ? (
+        <YStack items="center" justify="center" py={60}>
+          <Spinner size="large" color="$color" />
         </YStack>
       ) : null}
 
       {overview ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={16}
-          gap={14}
-        >
-          <XStack
-            flexDirection={wide ? 'row' : 'column'}
-            items={wide ? 'center' : 'flex-start'}
-            justify="space-between"
-            gap={16}
-          >
-            <XStack items="center" gap={14} flex={1} minW={0}>
-              <Avatar name={overview.chargeperson} uri={overview.avatar} />
-              <YStack gap={4} flex={1} minW={0}>
-                <Text fontSize={22} fontWeight="700" color="$color" numberOfLines={1}>
-                  {overview.chargeperson || '未命名负责人'}
+        <CardBox p={cardPad} gap={20}>
+          <XStack items="center" gap={20} flexWrap="wrap">
+            <KitAvatar name={overview.chargeperson} src={overview.avatar} size={84} />
+            <YStack gap={6} flex={1} minW={0}>
+              <Text fontSize={24} fontWeight="700" color="$color" numberOfLines={1}>
+                {overview.chargeperson || '未命名负责人'}
+              </Text>
+              <XStack gap={4} items="baseline" flexWrap="wrap">
+                <Text fontSize={14} color="$gray10">
+                  负责
                 </Text>
-                <Text fontSize={12} color="$gray10">
-                  {`负责 ${countText(overview.siteCount)} 座电站，覆盖 ${provinces.length} 个省份`}
+                <Text fontSize={16} fontWeight="600" color="$color">
+                  {countText(overview.siteCount)}
                 </Text>
-                {overview.phone ? (
-                  <Text fontSize={11} color="$gray9">
-                    {overview.phone}
-                  </Text>
-                ) : null}
-              </YStack>
-            </XStack>
-            <YStack gap={6} width={wide ? 200 : '100%'}>
-              <XStack justify="space-between" items="center">
-                <Text fontSize={12} color="$gray10">
-                  年度完成率
+                <Text fontSize={14} color="$gray10">
+                  个电站，覆盖
                 </Text>
-                <Text fontSize={20} fontWeight="700" color={rateColor(overviewRate) as any}>
-                  {percentage(overview?.progress)}
+                <Text fontSize={16} fontWeight="600" color="$color">
+                  {String(provinces.length)}
+                </Text>
+                <Text fontSize={14} color="$gray10">
+                  个省份
                 </Text>
               </XStack>
-              <TargetProgress height={6} rate={overviewRate} />
             </YStack>
           </XStack>
 
-          <XStack gap={10} flexWrap="wrap">
-            <Kpi label="装机容量" value={capacityMw(overview.installcapacity)} />
-            <Kpi label="年度发电目标" value={energyMwh(overview.energyKwhTarget)} />
-            <Kpi label="年度实际发电" value={energyMwh(overview.energyKwh)} />
-            <Kpi label="满发小时目标" value={hours(overview.serviceHoursTarget)} />
-            <Kpi label="实际满发小时" value={hours(overview.serviceHours)} />
-            <Kpi
-              hint={`共 ${countText(overview.siteCount)} 座电站`}
-              label="覆盖省份"
-              value={`${provinces.length}`}
-            />
+          <XStack gap={12} flexWrap="wrap">
+            <StatCell>
+              <Statistic
+                title="装机容量"
+                value={numberText(numeric(overview.installcapacity) / 1000)}
+                suffix="MWp"
+              />
+            </StatCell>
+            <StatCell>
+              <Statistic
+                title="全年发电目标"
+                value={numberText(numeric(overview.energyKwhTarget) / 1000)}
+                suffix="MWh"
+              />
+            </StatCell>
+            <StatCell>
+              <Statistic
+                title="全年满发小时目标"
+                value={numberText(numeric(overview.serviceHoursTarget))}
+                suffix="h"
+              />
+            </StatCell>
+            <StatCell>
+              <Statistic
+                title="当前达成率"
+                value={
+                  <Text
+                    fontSize={24}
+                    fontWeight="600"
+                    color={rateColor(overview.progress) as any}
+                  >
+                    {rateText(overview.progress)}
+                  </Text>
+                }
+                suffix="%"
+              />
+            </StatCell>
           </XStack>
-        </YStack>
+        </CardBox>
       ) : null}
 
       {overview ? (
-        <YStack gap={12}>
-          {provinces.length > 0 ? (
-            provinces.map((province, index) => {
+        provinces.length > 0 ? (
+          <YStack gap={16}>
+            {provinces.map((province, index) => {
               const key = `${province.province || '未知省份'}-${index}`
               return (
                 <ProvinceBlock
@@ -1050,25 +870,22 @@ export default function ObjectivesPanelPage() {
                   province={province}
                 />
               )
-            })
-          ) : (
-            <YStack
-              rounded={14}
-              borderWidth={1}
-              borderColor="$borderColor"
-              bg="$backgroundStrong"
-              p={28}
-              items="center"
-            >
-              <Text fontSize={13} color="$gray10">
-                该运维经理暂无省份目标数据
-              </Text>
-            </YStack>
-          )}
-        </YStack>
+            })}
+          </YStack>
+        ) : (
+          <CardBox p={28}>
+            <EmptyState text="暂无数据" />
+          </CardBox>
+        )
       ) : null}
 
-      <ExceptionModal
+      {!loading && !overview && !error ? (
+        <CardBox p={28}>
+          <EmptyState text="暂无数据" />
+        </CardBox>
+      ) : null}
+
+      <EditRemarkModal
         editing={editing}
         error={saveError}
         onChangeRemark={(text) => setRemark(text.slice(0, MAX_REMARK))}
@@ -1077,6 +894,6 @@ export default function ObjectivesPanelPage() {
         remark={remark}
         saving={saving}
       />
-    </YStack>
+    </PageShell>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
@@ -385,8 +385,12 @@ export default function StringInfoPage() {
   const [columnOpen, setColumnOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>([])
 
+  const requestSeq = useRef(0)
+
   const load = useCallback(
     async (nextPage: number, nextSize: number, nextFilters: { sn: string; uuid: string }) => {
+      // 与参考页 requestSeq 一致：只认最后一次请求的结果
+      const seq = ++requestSeq.current
       setLoading(true)
       setError(null)
       try {
@@ -396,14 +400,16 @@ export default function StringInfoPage() {
           ...(nextFilters.sn.trim() ? { sn: nextFilters.sn.trim() } : {}),
           ...(nextFilters.uuid ? { uuid: nextFilters.uuid } : {}),
         })
+        if (seq !== requestSeq.current) return
         setRows(body.data ?? [])
         setTotal(body.total ?? 0)
         setPage(nextPage)
         setExpandedSn(null)
       } catch (err) {
+        if (seq !== requestSeq.current) return
         setError(err instanceof Error ? err.message : '加载失败')
       } finally {
-        setLoading(false)
+        if (seq === requestSeq.current) setLoading(false)
       }
     },
     []
@@ -471,7 +477,7 @@ export default function StringInfoPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : '组串明细加载失败')
     } finally {
-      setStringLoading(null)
+      setStringLoading((prev) => (prev === row.sn ? null : prev))
     }
   }
 

@@ -17,6 +17,28 @@ export type DescriptionsProps = {
 
 type Row = Array<{ item: DescriptionItem; span: number } | null>
 
+/**
+ * Text-like values keep the 14px `$color` styling; anything else (Tag, link,
+ * custom node) is rendered as-is so components never end up inside a `Text`.
+ */
+function DescriptionValue({ value, size }: { value: ReactNode; size: number }) {
+  if (value === null || value === undefined || value === '') {
+    return (
+      <Text fontSize={size} color="$color">
+        —
+      </Text>
+    )
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    return (
+      <Text fontSize={size} color="$color">
+        {value}
+      </Text>
+    )
+  }
+  return <>{value}</>
+}
+
 function buildRows(items: DescriptionItem[], columns: number): Row[] {
   const rows: Row[] = []
   let row: Row = []
@@ -93,9 +115,7 @@ export function Descriptions({
                       </Text>
                     </YStack>
                     <YStack flex={1} px={12} py={cellPy}>
-                      <Text fontSize={valueSize} color="$color">
-                        {cell.item.value ?? '—'}
-                      </Text>
+                      <DescriptionValue value={cell.item.value} size={valueSize} />
                     </YStack>
                   </>
                 ) : null}
@@ -117,9 +137,7 @@ export function Descriptions({
                 <Text fontSize={labelSize} color="$gray10" numberOfLines={1}>
                   {cell.item.label}
                 </Text>
-                <Text fontSize={valueSize} color="$color">
-                  {cell.item.value ?? '—'}
-                </Text>
+                <DescriptionValue value={cell.item.value} size={valueSize} />
               </YStack>
             ) : (
               <YStack key={`fill-${rowIndex}-${cellIndex}`} flex={1} />

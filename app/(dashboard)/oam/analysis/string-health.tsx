@@ -1,18 +1,22 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import { Modal, Pressable, ScrollView, useWindowDimensions } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useWindowDimensions } from 'react-native'
+import { ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
+import { AppModal } from '@/components/kit/Modal'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { FormItem } from '@/components/kit/FormItem'
+import { KitProgress } from '@/components/kit/Progress'
+import { Statistic } from '@/components/kit/Statistic'
+import { Tag, type TagVariant } from '@/components/kit/Tag'
+import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ToolbarIcons } from '@/components/kit/ToolbarIcons'
+import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
 import { AppButton } from '@/components/ui/Button'
 import { getStationPage, type StationRow } from '@/lib/api/station'
@@ -20,12 +24,19 @@ import {
   getStringHealthBatchList,
   getStringHealthPage,
   type StringHealthBatch,
-  type StringHealthLevelValue,
   type StringHealthOverview,
   type StringHealthRow,
 } from '@/lib/api/string-health'
 
-const PAGE_SIZE = 10
+/**
+ * 异常组串派单（组串健康度）
+ *
+ * 结构对照 `aofeine-yz/src/views/oam/analysis/string-health/index.vue`：
+ * 左侧电站树 + 右侧「等级统计 → 筛选卡 → 表格卡（工具栏 / 表格 / 分页）」，
+ * 派单使用 `AppModal`。数据调用 / 参数 / 分页逻辑沿用原页面。
+ */
+
+const DEFAULT_PAGE_SIZE = 10
 /** 后端要求 stringHealthLevelList 必传；不筛选时传全部等级 */
 const ALL_LEVEL_VALUE_LIST = '4,3,2,1,0'
 
@@ -33,7 +44,7 @@ const LEVELS = ['优', '良', '中', '可', '差'] as const
 type HealthLevel = (typeof LEVELS)[number]
 
 /** 健康等级 -> 后端 stringHealthLevel 数值 */
-const LEVEL_VALUE: Record<HealthLevel, StringHealthLevelValue> = {
+const LEVEL_VALUE: Record<HealthLevel, number> = {
   优: 4,
   良: 3,
   中: 2,
@@ -64,27 +75,16 @@ const LEVEL_BY_DESC: Record<string, HealthLevel> = {
   较差: '差',
 }
 
-const LEVEL_STYLES: Record<HealthLevel, { bg: string; fg: string }> = {
-  优: { bg: '$green3', fg: '$green10' },
-  良: { bg: '$blue3', fg: '$blue10' },
-  中: { bg: '$yellow3', fg: '$yellow10' },
-  可: { bg: '$orange3', fg: '$orange10' },
-  差: { bg: '$red3', fg: '$red10' },
+const LEVEL_TAG_VARIANT: Record<HealthLevel, TagVariant> = {
+  优: 'success',
+  良: 'processing',
+  中: 'warning',
+  可: 'default',
+  差: 'error',
 }
 
-type SummaryTone = 'total' | HealthLevel
-
-const SUMMARY_STYLES: Record<
-  SummaryTone,
-  { badge: string; badgeText: string; bg: string; border: string }
-> = {
-  total: { badge: '$blue9', badgeText: '#fff', bg: '$blue2', border: '$blue7' },
-  优: { badge: '$green9', badgeText: '#fff', bg: '$green2', border: '$green7' },
-  良: { badge: '$blue9', badgeText: '#fff', bg: '$blue2', border: '$blue7' },
-  中: { badge: '$yellow9', badgeText: '#7c4a03', bg: '$yellow2', border: '$yellow7' },
-  可: { badge: '$orange9', badgeText: '#fff', bg: '$orange2', border: '$orange7' },
-  差: { badge: '$red9', badgeText: '#fff', bg: '$red2', border: '$red7' },
-}
+/** 与参考页一致：派单人下拉的候选值 */
+const PERSON_NAMES = ['张伟', '王芳', '李强', '刘洋']
 
 type CityGroup = { city: string; key: string; stations: StationRow[] }
 type ProvinceGroup = { cities: CityGroup[]; count: number; province: string }
@@ -152,175 +152,194 @@ function regionOf(station: StationRow) {
   return { city, cityKey: `${province}/${city}`, province }
 }
 
-function LevelTag({ level }: { level: HealthLevel }) {
-  const style = LEVEL_STYLES[level]
+/** 组串健康分数：进度条 + 「xx 分」 */
+function HealthScore({ score }: { score: unknown }) {
+  const percent = Math.max(0, Math.min(100, asNumber(score)))
   return (
-    <YStack px={8} py={2} rounded={999} bg={style.bg as any} self="flex-start">
-      <Text fontSize={11} color={style.fg as any}>
-        {level}
-      </Text>
-    </YStack>
-  )
-}
-
-function HealthScore({ score, bad }: { score: unknown; bad: boolean }) {
-  const parsed = asNumber(score)
-  const percent = Math.max(0, Math.min(100, parsed))
-  return (
-    <XStack gap={8} items="center" minW={130} width="100%">
-      <YStack
-        flex={1}
-        height={10}
-        rounded={5}
-        overflow="hidden"
-        bg={(bad ? '$red2' : '$gray3') as any}
-        borderWidth={bad ? 1 : 0}
-        borderColor="$red7"
-      >
-        <YStack
-          height="100%"
-          width={`${percent}%` as any}
-          rounded={5}
-          bg={(bad ? '$red7' : '$green9') as any}
-        />
+    <XStack gap={8} items="center" minW={120} width="100%">
+      <YStack flex={1} minW={0}>
+        <KitProgress value={percent} size={10} />
       </YStack>
       <Text fontSize={12} color="$color">
-        {formatNumber(parsed)} 分
+        {formatNumber(score)} 分
       </Text>
     </XStack>
   )
 }
 
-function SummaryCard({
-  capacity,
-  count,
-  label,
-  tone,
+/** 等级统计卡：参考页 2 / 3 / 6 列栅格，数据为接口返回的全量汇总 */
+function SummaryCards({
+  cards,
 }: {
-  capacity: string
-  count: number
-  label: string
-  tone: SummaryTone
+  cards: { capacity: string; count: number; label: string }[]
 }) {
-  const style = SUMMARY_STYLES[tone]
+  const { width } = useWindowDimensions()
+  const columns = width >= 1280 ? 6 : width >= 640 ? 3 : 2
+  const gap = 12
+  const rows = useMemo(() => {
+    const chunked: (typeof cards)[] = []
+    for (let index = 0; index < cards.length; index += columns) {
+      chunked.push(cards.slice(index, index + columns))
+    }
+    return chunked
+  }, [cards, columns])
+
   return (
-    <YStack
-      flex={1}
-      minW={150}
-      rounded={12}
-      borderWidth={1}
-      borderColor={style.border as any}
-      bg={style.bg as any}
-      p={14}
-      gap={6}
-    >
-      <XStack justify="space-between" items="center" gap={6}>
-        <Text flex={1} minW={0} fontSize={12} color="$gray11" numberOfLines={1}>
-          {label}
-        </Text>
-        <YStack
-          width={18}
-          height={18}
-          rounded={999}
-          bg={style.badge as any}
-          items="center"
-          justify="center"
-        >
-          <Text fontSize={10} fontWeight="700" color={style.badgeText as any}>
-            {tone === 'total' ? '总' : tone}
-          </Text>
-        </YStack>
-      </XStack>
-      <XStack items="baseline" gap={3}>
-        <Text fontSize={24} fontWeight="700" color="$color" lineHeight={26}>
-          {count}
-        </Text>
-        <Text fontSize={12} color="$gray10">
-          个
-        </Text>
-      </XStack>
-      <Text fontSize={12} color="$gray10" numberOfLines={1}>
-        {capacity} kWp
-      </Text>
+    <YStack width="100%" gap={gap}>
+      {rows.map((row) => (
+        <XStack key={row[0]?.label ?? 'row'} width="100%" gap={gap} items="stretch">
+          {row.map((card) => (
+            <Statistic
+              key={card.label}
+              title={card.label}
+              value={card.count}
+              suffix="个"
+              description={`${card.capacity} kWp`}
+            />
+          ))}
+          {Array.from({ length: columns - row.length }).map((_, index) => (
+            <YStack key={`spacer-${index}`} flex={1} minW={0} />
+          ))}
+        </XStack>
+      ))}
     </YStack>
   )
 }
 
-function Chip({
-  active,
-  label,
-  onPress,
+/** 左侧电站树：省 → 市 → 电站（对应参考页 a-tree，节点用 Tamagui 原语） */
+function StationTree({
+  expandedCities,
+  expandedProvinces,
+  forceOpen,
+  groups,
+  onSelectCity,
+  onSelectProvince,
+  onSelectStation,
+  selectedUuid,
 }: {
-  active: boolean
-  label: string
-  onPress: () => void
+  expandedCities: Set<string>
+  expandedProvinces: Set<string>
+  forceOpen: boolean
+  groups: ProvinceGroup[]
+  onSelectCity: (group: CityGroup, province: string) => void
+  onSelectProvince: (group: ProvinceGroup) => void
+  onSelectStation: (station: StationRow) => void
+  selectedUuid: string
 }) {
   return (
-    <Pressable onPress={onPress}>
-      <YStack
-        px={12}
-        py={7}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        hoverStyle={{ bg: '$backgroundHover' }}
-      >
-        <Text
-          fontSize={12}
-          fontWeight={active ? '600' : '400'}
-          color={(active ? '$blue10' : '$color') as any}
-        >
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
-}
+    <YStack width="100%" gap={2}>
+      {groups.map((group) => {
+        const provinceOpen = forceOpen || expandedProvinces.has(group.province)
+        return (
+          <YStack key={group.province} width="100%">
+            <XStack
+              items="center"
+              gap={6}
+              px={8}
+              py={7}
+              rounded={6}
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              onPress={() => onSelectProvince(group)}
+            >
+              <Text fontSize={10} color="$gray9" width={10}>
+                {provinceOpen ? '▾' : '▸'}
+              </Text>
+              <Text
+                flex={1}
+                minW={0}
+                fontSize={14}
+                fontWeight="600"
+                color="$color"
+                numberOfLines={1}
+              >
+                {group.province}
+              </Text>
+              <Text fontSize={11} color="$gray10">
+                {group.count} 座
+              </Text>
+            </XStack>
 
-function SelectBox({
-  checked,
-  onPress,
-}: {
-  checked: boolean
-  onPress: () => void
-}) {
-  return (
-    <Pressable onPress={onPress} hitSlop={8}>
-      <XStack
-        width={20}
-        height={20}
-        rounded={4}
-        borderWidth={1}
-        borderColor={(checked ? '$blue9' : '$borderColor') as any}
-        bg={(checked ? '$blue9' : 'transparent') as any}
-        items="center"
-        justify="center"
-      >
-        {checked ? (
-          <Text fontSize={12} fontWeight="700" color="#fff" lineHeight={16}>
-            ✓
-          </Text>
-        ) : null}
-      </XStack>
-    </Pressable>
-  )
-}
+            {provinceOpen
+              ? group.cities.map((cityGroup) => {
+                  const cityOpen = forceOpen || expandedCities.has(cityGroup.key)
+                  return (
+                    <YStack key={cityGroup.key} width="100%">
+                      <XStack
+                        items="center"
+                        gap={6}
+                        pl={24}
+                        pr={8}
+                        py={6}
+                        rounded={6}
+                        cursor="pointer"
+                        hoverStyle={{ bg: '$backgroundHover' }}
+                        onPress={() => onSelectCity(cityGroup, group.province)}
+                      >
+                        <Text fontSize={10} color="$gray9" width={10}>
+                          {cityOpen ? '▾' : '▸'}
+                        </Text>
+                        <Text
+                          flex={1}
+                          minW={0}
+                          fontSize={13}
+                          color="$gray11"
+                          numberOfLines={1}
+                        >
+                          {cityGroup.city}
+                        </Text>
+                        <Text fontSize={11} color="$gray10">
+                          {cityGroup.stations.length}
+                        </Text>
+                      </XStack>
 
-function Field({ children, label }: { children: ReactNode; label: string }) {
-  return (
-    <YStack gap={6}>
-      <Text fontSize={13} color="$gray10">
-        {label}
-      </Text>
-      {children}
+                      {cityOpen
+                        ? cityGroup.stations.map((station) => {
+                            const active = station.uuid === selectedUuid
+                            return (
+                              <XStack
+                                key={station.uuid}
+                                items="center"
+                                gap={6}
+                                pl={40}
+                                pr={8}
+                                py={6}
+                                rounded={6}
+                                cursor="pointer"
+                                bg={(active ? '$blue3' : 'transparent') as never}
+                                hoverStyle={{
+                                  bg: (active ? '$blue3' : '$backgroundHover') as never,
+                                }}
+                                onPress={() => onSelectStation(station)}
+                              >
+                                <Text
+                                  flex={1}
+                                  minW={0}
+                                  fontSize={13}
+                                  fontWeight={active ? '600' : '400'}
+                                  color={(active ? '$blue10' : '$color') as never}
+                                  numberOfLines={2}
+                                >
+                                  {station.name}
+                                </Text>
+                              </XStack>
+                            )
+                          })
+                        : null}
+                    </YStack>
+                  )
+                })
+              : null}
+          </YStack>
+        )
+      })}
     </YStack>
   )
 }
 
 export default function StringHealthPage() {
-  const { width } = useWindowDimensions()
-  const wide = width >= 1024
+  const { height, width } = useWindowDimensions()
+  const wide = width >= 900
 
   /* -------------------------------- 电站 -------------------------------- */
 
@@ -348,19 +367,22 @@ export default function StringHealthPage() {
   const [summary, setSummary] = useState<StringHealthOverview | null>(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
 
   /* -------------------------------- 派单弹窗 -------------------------------- */
 
   const [dispatchOpen, setDispatchOpen] = useState(false)
+  const [dispatchTargets, setDispatchTargets] = useState<StringHealthRow[]>([])
   const [dispatchTitle, setDispatchTitle] = useState('异常组串处理工单')
   const [dispatchOwner, setDispatchOwner] = useState('')
   const [dispatchReceiver, setDispatchReceiver] = useState('')
   const [dispatchRemark, setDispatchRemark] = useState('')
-  const [dispatchError, setDispatchError] = useState<null | string>(null)
+  const [ownerError, setOwnerError] = useState<null | string>(null)
 
   const requestRef = useRef(0)
 
@@ -385,7 +407,7 @@ export default function StringHealthPage() {
           .map(([city, list]) => ({
             city,
             key: `${province}/${city}`,
-            stations: list,
+            stations: [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')),
           }))
           .sort((a, b) => a.city.localeCompare(b.city, 'zh-CN'))
         return {
@@ -434,6 +456,15 @@ export default function StringHealthPage() {
       : '-'
   }, [batchId, batches])
 
+  const batchOptions = useMemo(
+    () =>
+      batches.map((batch) => ({
+        label: `${batch.countStartTime ?? ''} 至 ${batch.countEndTime ?? ''}`,
+        value: batch.id,
+      })),
+    [batches]
+  )
+
   const abnormalCount = Number(summary?.noPowerGenerationQuantity ?? 0)
 
   const summaryCards = useMemo(
@@ -442,41 +473,42 @@ export default function StringHealthPage() {
         capacity: formatCapacity(summary?.totalCapacity),
         count: Number(summary?.totalQuantity ?? 0),
         label: '组串总览',
-        tone: 'total' as const,
       },
       {
         capacity: formatCapacity(summary?.niceCapacity),
         count: Number(summary?.niceQuantity ?? 0),
         label: '优',
-        tone: '优' as const,
       },
       {
         capacity: formatCapacity(summary?.goodCapacity),
         count: Number(summary?.goodQuantity ?? 0),
         label: '良',
-        tone: '良' as const,
       },
       {
         capacity: formatCapacity(summary?.generalCapacity),
         count: Number(summary?.generalQuantity ?? 0),
         label: '中',
-        tone: '中' as const,
       },
       {
         capacity: formatCapacity(summary?.differenceCapacity),
         count: Number(summary?.differenceQuantity ?? 0),
         label: '可',
-        tone: '可' as const,
       },
       {
         capacity: formatCapacity(summary?.noPowerGenerationCapacity),
         count: Number(summary?.noPowerGenerationQuantity ?? 0),
         label: '差',
-        tone: '差' as const,
       },
     ],
     [summary]
   )
+
+  const personOptions = useMemo(() => {
+    const names = [...PERSON_NAMES]
+    const chargeperson = selectedStation?.chargeperson?.trim()
+    if (chargeperson && !names.includes(chargeperson)) names.unshift(chargeperson)
+    return names.map((name) => ({ label: name, value: name }))
+  }, [selectedStation])
 
   const loadStations = useCallback(async () => {
     setStationsLoading(true)
@@ -529,20 +561,20 @@ export default function StringHealthPage() {
       nextPage: number,
       siteUuid: string,
       batch: string,
-      levelFilter: HealthLevel[]
+      levelFilter: HealthLevel[],
+      size: number
     ) => {
       const requestId = requestRef.current + 1
       requestRef.current = requestId
       setLoading(true)
       setError(null)
-      setNotice(null)
       try {
         const levelList = levelFilter.length
           ? levelFilter.map((level) => LEVEL_VALUE[level]).join(',')
           : ALL_LEVEL_VALUE_LIST
         const body = await getStringHealthPage({
           current: nextPage,
-          pageSize: PAGE_SIZE,
+          pageSize: size,
           siteUuid,
           stringHealthBatchId: batch || undefined,
           stringHealthLevelList: levelList,
@@ -567,11 +599,11 @@ export default function StringHealthPage() {
     []
   )
 
-  /* 电站 / 批次 / 已应用等级变化时回到第一页重新查询 */
+  /* 电站 / 批次 / 已应用等级 / 每页条数变化时回到第一页重新查询 */
   useEffect(() => {
     if (!stationUuid || !batchId) return
-    void load(1, stationUuid, batchId, appliedLevels)
-  }, [appliedLevels, batchId, load, stationUuid])
+    void load(1, stationUuid, batchId, appliedLevels, pageSize)
+  }, [appliedLevels, batchId, load, pageSize, stationUuid])
 
   const selectStation = useCallback((station: StationRow) => {
     const region = regionOf(station)
@@ -581,35 +613,50 @@ export default function StringHealthPage() {
     setPage(1)
   }, [])
 
-  const toggleProvince = (province: string) => {
+  /** 点击省：展开并选中其下第一座电站（明细必须按电站查询） */
+  const toggleProvince = (group: ProvinceGroup) => {
+    const opening = !expandedProvinces.has(group.province)
     setExpandedProvinces((prev) => {
       const next = new Set(prev)
-      if (next.has(province)) next.delete(province)
-      else next.add(province)
+      if (opening) next.add(group.province)
+      else next.delete(group.province)
       return next
     })
+    if (!opening) return
+    const first = group.cities.flatMap((city) => city.stations)[0]
+    if (first) {
+      setExpandedCities((prev) => new Set(prev).add(regionOf(first).cityKey))
+      setStationUuid(first.uuid)
+      setPage(1)
+    }
   }
 
-  const toggleCity = (key: string) => {
+  /** 点击市：展开并选中其下第一座电站 */
+  const toggleCity = (cityGroup: CityGroup, province: string) => {
+    const opening = !expandedCities.has(cityGroup.key)
     setExpandedCities((prev) => {
       const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+      if (opening) next.add(cityGroup.key)
+      else next.delete(cityGroup.key)
       return next
     })
+    if (!opening) return
+    const first = cityGroup.stations[0]
+    if (first) {
+      setExpandedProvinces((prev) => new Set(prev).add(province))
+      setStationUuid(first.uuid)
+      setPage(1)
+    }
   }
 
-  const selectBatch = (id: string) => {
-    if (id === batchId) return
+  const handleBatchChange = (id: string) => {
     setBatchId(id)
     setPage(1)
   }
 
   const toggleLevel = (level: HealthLevel) => {
     setLevels((prev) =>
-      prev.includes(level)
-        ? prev.filter((item) => item !== level)
-        : [...prev, level]
+      prev.includes(level) ? prev.filter((item) => item !== level) : [...prev, level]
     )
   }
 
@@ -619,6 +666,7 @@ export default function StringHealthPage() {
       return
     }
     setError(null)
+    setNotice(null)
     setPage(1)
     setAppliedLevels([...levels])
   }
@@ -632,83 +680,40 @@ export default function StringHealthPage() {
 
   const refreshRows = () => {
     if (!stationUuid || !batchId) return
-    void load(page, stationUuid, batchId, appliedLevels)
+    void load(page, stationUuid, batchId, appliedLevels, pageSize)
   }
 
   const goPage = (next: number) => {
     if (!stationUuid || !batchId) return
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+    const pages = Math.max(1, Math.ceil(total / pageSize))
     if (next < 1 || next > pages || loading) return
-    setPage(next)
-    void load(next, stationUuid, batchId, appliedLevels)
+    void load(next, stationUuid, batchId, appliedLevels, pageSize)
   }
 
-  const pageIds = rows.map(rowKey)
-  const allPageSelected =
-    pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id))
-
-  const toggleRow = useCallback((key: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }, [])
-
-  const toggleSelectPage = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (pageIds.length > 0 && pageIds.every((id) => next.has(id))) {
-        for (const id of pageIds) next.delete(id)
-      } else {
-        for (const id of pageIds) next.add(id)
-      }
-      return next
-    })
-  }
-
-  const selectAbnormal = () => {
-    const abnormalRows = rows.filter((row) => levelOf(row) === '差')
-    if (!abnormalRows.length) {
-      setError(null)
-      setNotice('本页没有健康等级为「差」的异常组串。')
+  const dispatchSelected = () => {
+    const targets = rows.filter((row) => selectedIds.has(rowKey(row)))
+    const effective = targets.length > 0 ? targets : rows
+    if (effective.length === 0) {
+      setNotice('暂无可派单的异常组串')
       return
     }
-    setError(null)
-    setSelectedIds(new Set(abnormalRows.map(rowKey)))
-    setNotice(`已选择本页 ${abnormalRows.length} 个健康等级为「差」的异常组串。`)
-  }
-
-  const dispatchTargets = useMemo(
-    () => rows.filter((row) => selectedIds.has(rowKey(row))),
-    [rows, selectedIds]
-  )
-
-  const openDispatch = () => {
-    if (!dispatchTargets.length) {
-      setNotice(null)
-      setError('请先勾选需要派单的异常组串。')
-      return
-    }
-    setError(null)
-    setNotice(null)
+    setDispatchTargets(effective)
     setDispatchTitle('异常组串处理工单')
     setDispatchOwner(selectedStation?.chargeperson ?? '')
     setDispatchReceiver('')
     setDispatchRemark('')
-    setDispatchError(null)
+    setOwnerError(null)
     setDispatchOpen(true)
   }
 
   const closeDispatch = () => {
     setDispatchOpen(false)
-    setDispatchError(null)
+    setOwnerError(null)
   }
 
   const submitDispatch = () => {
     if (!dispatchOwner.trim()) {
-      setDispatchError('请填写工作负责人')
+      setOwnerError('请选择工作负责人')
       return
     }
     const count = dispatchTargets.length
@@ -716,7 +721,7 @@ export default function StringHealthPage() {
     const owner = dispatchOwner.trim()
     const receiver = dispatchReceiver.trim()
     setDispatchOpen(false)
-    setDispatchError(null)
+    setOwnerError(null)
     setSelectedIds(new Set())
     setNotice(
       `已生成派单草稿「${title}」：${count} 个异常组串，工作负责人 ${owner}${
@@ -725,24 +730,19 @@ export default function StringHealthPage() {
     )
   }
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const toggleDensity = () => {
+    setTableSize((prev) => (prev === 'small' ? 'middle' : 'small'))
+  }
+
+  const pages = Math.max(1, Math.ceil(total / pageSize))
 
   const columns: DataTableColumn<StringHealthRow>[] = [
     {
-      key: 'select',
-      title: '选择',
-      width: 56,
-      render: (row) => {
-        const key = rowKey(row)
-        return <SelectBox checked={selectedIds.has(key)} onPress={() => toggleRow(key)} />
-      },
-    },
-    {
       key: 'siteName',
       title: '电站名称',
-      width: 170,
+      width: 120,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={2}>
+        <Text fontSize={14} color="$color" numberOfLines={2}>
           {display(row.siteName)}
         </Text>
       ),
@@ -750,9 +750,9 @@ export default function StringHealthPage() {
     {
       key: 'devName',
       title: '逆变器',
-      width: 110,
+      width: 80,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={2}>
+        <Text fontSize={14} color="$color" numberOfLines={2}>
           {display(row.devName)}
         </Text>
       ),
@@ -760,9 +760,9 @@ export default function StringHealthPage() {
     {
       key: 'pvIndex',
       title: '组串',
-      width: 80,
+      width: 70,
       render: (row) => (
-        <Text fontSize={12} color="$color">
+        <Text fontSize={14} color="$color">
           {display(row.pvIndex)}
         </Text>
       ),
@@ -770,23 +770,24 @@ export default function StringHealthPage() {
     {
       key: 'status',
       title: '状态',
-      width: 72,
-      render: (row) => <LevelTag level={levelOf(row)} />,
+      width: 64,
+      render: (row) => {
+        const level = levelOf(row)
+        return <Tag variant={LEVEL_TAG_VARIANT[level]}>{level}</Tag>
+      },
     },
     {
       key: 'healthScore',
       title: '组串健康分数',
-      width: 180,
-      render: (row) => (
-        <HealthScore score={row.stringHealthScore} bad={levelOf(row) === '差'} />
-      ),
+      width: 140,
+      render: (row) => <HealthScore score={row.stringHealthScore} />,
     },
     {
       key: 'serviceHours',
       title: '满发小时数',
       width: 100,
       render: (row) => (
-        <Text fontSize={12} color="$color">
+        <Text fontSize={14} color="$color">
           {formatNumber(row.serviceHours)}
         </Text>
       ),
@@ -794,9 +795,9 @@ export default function StringHealthPage() {
     {
       key: 'stringCapacity',
       title: '组串容量(Wp)',
-      width: 120,
+      width: 112,
       render: (row) => (
-        <Text fontSize={12} color="$color">
+        <Text fontSize={14} color="$color">
           {formatNumber(row.stringCapacity)}
         </Text>
       ),
@@ -804,9 +805,9 @@ export default function StringHealthPage() {
     {
       key: 'moduleQuantity',
       title: '组件数量',
-      width: 90,
+      width: 80,
       render: (row) => (
-        <Text fontSize={12} color="$color">
+        <Text fontSize={14} color="$color">
           {formatNumber(row.moduleQuantity)}
         </Text>
       ),
@@ -814,90 +815,48 @@ export default function StringHealthPage() {
     {
       key: 'maxModulePower',
       title: '组件最大功率(W)',
-      width: 140,
+      width: 132,
       render: (row) => (
-        <Text fontSize={12} color="$color">
+        <Text fontSize={14} color="$color">
           {formatNumber(row.maxModulePower)}
         </Text>
       ),
     },
   ]
 
+  const selectedKeys = useMemo(() => [...selectedIds], [selectedIds])
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="异常组串派单"  hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            异常组串派单
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {selectedStation ? selectedStation.name : '请选择电站'} · 统计批次 {batchLabel} · 共{' '}
-            {total} 条
-          </Text>
-        </YStack>
-        <AppButton
-          size="sm"
-          variant="outline"
-          disabled={!stationUuid || !batchId || loading}
-          onPress={refreshRows}
-        >
-          刷新
-        </AppButton>
-      </XStack>
-
-      {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
-      ) : null}
-
-      {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$green7"
-          bg="$green2"
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
-        </YStack>
-      ) : null}
-
-      <XStack
+    <PageShell title="异常组串派单">
+      <YStack
+        width="100%"
         flexDirection={wide ? 'row' : 'column'}
         items="flex-start"
         gap={16}
-        width="100%"
       >
+        {/* 左侧：选择电站 */}
         <YStack
-          width={wide ? 300 : '100%'}
-          rounded={14}
+          width={wide ? 280 : '100%'}
+          shrink={0}
+          bg="$backgroundStrong"
           borderWidth={1}
           borderColor="$borderColor"
-          bg="$backgroundStrong"
+          rounded={12}
           p={12}
           gap={10}
         >
-          <XStack justify="space-between" items="center" gap={8}>
-            <Text fontSize={15} fontWeight="600" color="$color">
+          <XStack width="100%" items="center" justify="space-between" gap={8}>
+            <Text fontSize={18} fontWeight="600" color="$color">
               选择电站
             </Text>
-            <Text fontSize={12} color="$gray10">
-              共 {stations.length} 座
-            </Text>
+            <ToolbarIcons onRefresh={() => void loadStations()} />
           </XStack>
 
           <AppInput
             value={stationKeyword}
             onChangeText={setStationKeyword}
-            placeholder="搜索省份 / 城市 / 电站"
+            placeholder="请输入查询"
+            allowClear
           />
 
           <XStack
@@ -906,10 +865,14 @@ export default function StringHealthPage() {
             borderColor="$orange7"
             px={10}
             py={6}
-            rounded={6}
+            rounded={4}
           >
-            <Text fontSize={12} color="$orange10">
-              异常组串数量：{abnormalCount} 个
+            <Text fontSize={14} color="$orange10">
+              异常组串数量：
+              <Text fontSize={14} fontWeight="600" color="$orange10">
+                {abnormalCount}
+              </Text>{' '}
+              个
             </Text>
           </XStack>
 
@@ -918,453 +881,214 @@ export default function StringHealthPage() {
               <Text fontSize={12} color="$red10">
                 {stationError}
               </Text>
-              <AppButton
-                size="sm"
-                variant="outline"
-                onPress={() => void loadStations()}
-              >
+              <AppButton size="sm" variant="outline" onPress={() => void loadStations()}>
                 重新加载电站
               </AppButton>
             </YStack>
           ) : null}
 
-          <ScrollView style={{ maxHeight: wide ? 560 : 320 }}>
+          <ScrollView
+            width="100%"
+            maxH={wide ? Math.max(360, height - 340) : 320}
+            showsVerticalScrollIndicator
+          >
             {stationsLoading ? (
-              <Text fontSize={13} color="$gray10" p={8}>
-                电站加载中…
-              </Text>
+              <YStack width="100%" items="center" py={24}>
+                <Spinner size="small" color="$gray9" />
+              </YStack>
             ) : filteredGroups.length === 0 ? (
-              <Text fontSize={13} color="$gray10" p={8}>
-                {stations.length === 0 ? '暂无电站' : '没有匹配的电站'}
-              </Text>
+              <EmptyState text="暂无电站" compact />
             ) : (
-              filteredGroups.map((group) => {
-                const provinceOpen = searching || expandedProvinces.has(group.province)
-                return (
-                  <YStack key={group.province}>
-                    <Pressable onPress={() => toggleProvince(group.province)}>
-                      <XStack
-                        items="center"
-                        gap={6}
-                        px={8}
-                        py={7}
-                        rounded={6}
-                        hoverStyle={{ bg: '$backgroundHover' }}
-                      >
-                        <Text fontSize={10} color="$gray9" width={10}>
-                          {provinceOpen ? '▾' : '▸'}
-                        </Text>
-                        <Text
-                          flex={1}
-                          minW={0}
-                          fontSize={13}
-                          fontWeight="600"
-                          color="$color"
-                          numberOfLines={1}
-                        >
-                          {group.province}
-                        </Text>
-                        <Text fontSize={11} color="$gray10">
-                          {group.count} 座
-                        </Text>
-                      </XStack>
-                    </Pressable>
-
-                    {provinceOpen
-                      ? group.cities.map((cityGroup) => {
-                          const cityOpen =
-                            searching || expandedCities.has(cityGroup.key)
-                          return (
-                            <YStack key={cityGroup.key}>
-                              <Pressable
-                                onPress={() => toggleCity(cityGroup.key)}
-                              >
-                                <XStack
-                                  items="center"
-                                  gap={6}
-                                  pl={24}
-                                  pr={8}
-                                  py={6}
-                                  rounded={6}
-                                  hoverStyle={{ bg: '$backgroundHover' }}
-                                >
-                                  <Text fontSize={10} color="$gray9" width={10}>
-                                    {cityOpen ? '▾' : '▸'}
-                                  </Text>
-                                  <Text
-                                    flex={1}
-                                    minW={0}
-                                    fontSize={12}
-                                    color="$gray11"
-                                    numberOfLines={1}
-                                  >
-                                    {cityGroup.city}
-                                  </Text>
-                                  <Text fontSize={11} color="$gray10">
-                                    {cityGroup.stations.length}
-                                  </Text>
-                                </XStack>
-                              </Pressable>
-
-                              {cityOpen
-                                ? cityGroup.stations.map((station) => {
-                                    const active = station.uuid === stationUuid
-                                    return (
-                                      <Pressable
-                                        key={station.uuid}
-                                        onPress={() => selectStation(station)}
-                                      >
-                                        <XStack
-                                          items="center"
-                                          gap={6}
-                                          pl={40}
-                                          pr={8}
-                                          py={6}
-                                          rounded={6}
-                                          bg={(active ? '$blue3' : 'transparent') as any}
-                                          hoverStyle={{
-                                            bg: (active
-                                              ? '$blue3'
-                                              : '$backgroundHover') as any,
-                                          }}
-                                        >
-                                          <Text
-                                            flex={1}
-                                            minW={0}
-                                            fontSize={12}
-                                            fontWeight={active ? '600' : '400'}
-                                            color={(active ? '$blue10' : '$color') as any}
-                                            numberOfLines={2}
-                                          >
-                                            {station.name}
-                                          </Text>
-                                        </XStack>
-                                      </Pressable>
-                                    )
-                                  })
-                                : null}
-                            </YStack>
-                          )
-                        })
-                      : null}
-                  </YStack>
-                )
-              })
+              <StationTree
+                expandedCities={expandedCities}
+                expandedProvinces={expandedProvinces}
+                forceOpen={searching}
+                groups={filteredGroups}
+                onSelectCity={toggleCity}
+                onSelectProvince={toggleProvince}
+                onSelectStation={selectStation}
+                selectedUuid={stationUuid}
+              />
             )}
           </ScrollView>
         </YStack>
 
-        <YStack flex={1} minW={0} width="100%" gap={16}>
-          <YStack gap={8}>
-            <XStack justify="space-between" items="center" gap={8} flexWrap="wrap">
-              <Text fontSize={13} fontWeight="600" color="$color">
-                组串健康度汇总
-              </Text>
-              <Text fontSize={11} color="$gray10">
-                全量汇总，不受健康等级筛选影响
-              </Text>
-            </XStack>
+        {/* 右侧：统计 → 筛选 → 表格 */}
+        <YStack
+          minW={0}
+          width={wide ? undefined : '100%'}
+          gap={24}
+          {...(wide ? { flex: 1 } : null)}
+        >
+          <SummaryCards cards={summaryCards} />
 
-            <XStack flexWrap="wrap" gap={12} width="100%">
-              {summaryCards.map((card) => (
-                <SummaryCard
-                  key={card.tone}
-                  capacity={card.capacity}
-                  count={card.count}
-                  label={card.label}
-                  tone={card.tone}
-                />
-              ))}
-            </XStack>
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={14}
-            gap={12}
+          <FilterCard
+            actions={
+              <>
+                <AppButton variant="default" onPress={handleReset}>
+                  重置
+                </AppButton>
+                <AppButton variant="primary" onPress={handleQuery}>
+                  查询
+                </AppButton>
+              </>
+            }
           >
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                统计批次
-              </Text>
-              {batchesLoading ? (
-                <Text fontSize={13} color="$gray10">
-                  批次加载中…
-                </Text>
-              ) : batchError ? (
-                <YStack gap={6}>
-                  <Text fontSize={12} color="$red10">
-                    {batchError}
-                  </Text>
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    onPress={() => void loadBatches()}
-                  >
-                    重新加载批次
-                  </AppButton>
-                </YStack>
-              ) : batches.length === 0 ? (
-                <Text fontSize={13} color="$gray10">
-                  暂无统计批次
-                </Text>
-              ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <XStack gap={6} py={2}>
-                    {batches.map((batch) => (
-                      <Chip
-                        key={batch.id}
-                        active={batch.id === batchId}
-                        label={`${display(batch.countStartTime)} 至 ${display(
-                          batch.countEndTime
-                        )}`}
-                        onPress={() => selectBatch(batch.id)}
-                      />
-                    ))}
-                  </XStack>
-                </ScrollView>
-              )}
-            </YStack>
-
-            <YStack gap={6}>
-              <Text fontSize={12} color="$gray10">
-                健康等级
-              </Text>
-              <XStack gap={6} flexWrap="wrap" items="center">
-                {LEVELS.map((level) => (
-                  <Chip
-                    key={level}
-                    active={levels.includes(level)}
-                    label={level}
-                    onPress={() => toggleLevel(level)}
+            <FilterGrid>
+              <FilterRow label="批次">
+                <YStack width="100%" gap={4}>
+                  <AppSelect
+                    options={batchOptions}
+                    value={batchId}
+                    placeholder="请选择批次"
+                    disabled={batchesLoading}
+                    onChange={handleBatchChange}
                   />
-                ))}
-                <Text fontSize={11} color="$gray10">
-                  不选则查询全部等级，修改后点击「查询」生效
-                </Text>
-              </XStack>
-            </YStack>
+                  {batchError ? (
+                    <XStack gap={8} items="center" flexWrap="wrap">
+                      <Text fontSize={12} color="$red10">
+                        {batchError}
+                      </Text>
+                      <AppButton size="xs" variant="link" onPress={() => void loadBatches()}>
+                        重新加载
+                      </AppButton>
+                    </XStack>
+                  ) : null}
+                </YStack>
+              </FilterRow>
 
-            <XStack justify="flex-end" gap={8}>
-              <AppButton size="sm" variant="outline" onPress={handleReset}>
-                重置
-              </AppButton>
-              <AppButton
-                size="sm"
-                disabled={!stationUuid || !batchId}
-                onPress={handleQuery}
+              <FilterRow label="状态">
+                <XStack gap={16} flexWrap="wrap" items="center" minW={0}>
+                  {LEVELS.map((level) => (
+                    <Checkbox
+                      key={level}
+                      label={level}
+                      checked={levels.includes(level)}
+                      onChange={() => toggleLevel(level)}
+                    />
+                  ))}
+                </XStack>
+              </FilterRow>
+            </FilterGrid>
+          </FilterCard>
+
+          <TableCard
+            toolbar={
+              <TableToolbar
+                size={tableSize}
+                showExport={false}
+                showColumnSetting={false}
+                onRefresh={refreshRows}
+                onToggleDensity={toggleDensity}
               >
-                查询
-              </AppButton>
-            </XStack>
-          </YStack>
-
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            overflow="hidden"
-          >
-            <XStack
-              px={14}
-              py={12}
-              justify="space-between"
-              items="center"
-              gap={10}
-              flexWrap="wrap"
-              borderBottomWidth={1}
-              borderColor="$borderColor"
-            >
-              <YStack gap={2}>
-                <Text fontSize={15} fontWeight="600" color="$color">
-                  组串健康明细
-                </Text>
-                <Text fontSize={12} color="$gray10">
-                  统计时间：{batchLabel} · 已选 {selectedIds.size} 个
-                </Text>
-              </YStack>
-              <XStack gap={8} flexWrap="wrap">
-                <AppButton
-                  size="sm"
-                  variant="outline"
-                  disabled={rows.length === 0}
-                  onPress={toggleSelectPage}
-                >
-                  {allPageSelected ? '取消全选' : '全选本页'}
-                </AppButton>
-                <AppButton
-                  size="sm"
-                  variant="outline"
-                  disabled={rows.length === 0}
-                  onPress={selectAbnormal}
-                >
-                  选择本页异常
-                </AppButton>
-                <AppButton
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedIds.size === 0}
-                  onPress={() => setSelectedIds(new Set())}
-                >
-                  清空选择
-                </AppButton>
-                <AppButton
-                  size="sm"
-                  disabled={dispatchTargets.length === 0}
-                  onPress={openDispatch}
-                >
+                <AppButton variant="primary" onPress={dispatchSelected}>
                   一键派单
                 </AppButton>
-              </XStack>
-            </XStack>
-
-            {loading ? (
-              <Text fontSize={13} color="$gray10" p={14}>
-                加载中…
-              </Text>
-            ) : rows.length === 0 ? (
-              <YStack p={28} items="center" gap={6}>
                 <Text fontSize={14} color="$gray10">
-                  {!stationUuid || !batchId
-                    ? '请选择电站与统计批次'
-                    : appliedLevels.length
-                      ? '当前筛选条件下暂无组串'
-                      : '该电站当前批次暂无组串健康数据'}
+                  统计时间：{batchLabel}
                 </Text>
-                <Text fontSize={12} color="$gray10">
-                  {!stationUuid || !batchId
-                    ? '在左侧选择电站，并选择统计批次后查看。'
-                    : '可切换统计批次或健康等级筛选后重试。'}
-                </Text>
-              </YStack>
-            ) : (
-              <DataTable columns={columns} rows={rows} />
-            )}
-          </YStack>
-
-          <TablePager
-            loading={loading}
-            onNext={() => goPage(page + 1)}
-            onPrev={() => goPage(page - 1)}
-            page={page}
-            pageSize={PAGE_SIZE}
-            pages={pages}
-            total={total}
-          />
-        </YStack>
-      </XStack>
-
-      <Modal
-        animationType="fade"
-        transparent
-        visible={dispatchOpen}
-        onRequestClose={closeDispatch}
-      >
-        <YStack
-          flex={1}
-          bg={'rgba(0, 0, 0, 0.45)' as any}
-          items="center"
-          justify="center"
-          p={16}
-        >
-          <YStack
-            width="100%"
-            maxW={520}
-            maxH={'90%' as any}
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            overflow="hidden"
+              </TableToolbar>
+            }
           >
-            <XStack
-              px={18}
-              py={14}
-              justify="space-between"
-              items="center"
-              borderBottomWidth={1}
-              borderColor="$borderColor"
-            >
-              <Text fontSize={16} fontWeight="700" color="$color">
-                一键派单
+            {notice ? (
+              <Text fontSize={12} color="$green10" mb={8}>
+                {notice}
               </Text>
-              <Pressable onPress={closeDispatch} hitSlop={8}>
-                <Text fontSize={20} color="$gray10">
-                  ×
-                </Text>
-              </Pressable>
-            </XStack>
+            ) : null}
+            {error ? (
+              <Text fontSize={12} color="$red10" mb={8}>
+                {error}
+              </Text>
+            ) : null}
 
-            <ScrollView>
-              <YStack p={18} gap={12}>
-                <Field label="工单名称">
-                  <AppInput
-                    value={dispatchTitle}
-                    onChangeText={setDispatchTitle}
-                    placeholder="请输入工单名称"
-                  />
-                </Field>
-                <Field label="工作负责人">
-                  <AppInput
-                    value={dispatchOwner}
-                    onChangeText={setDispatchOwner}
-                    placeholder="请输入工作负责人"
-                  />
-                </Field>
-                <Field label="接单人（选填）">
-                  <AppInput
-                    value={dispatchReceiver}
-                    onChangeText={setDispatchReceiver}
-                    placeholder="请输入接单人"
-                  />
-                </Field>
-                <Field label="派单组串">
-                  <Text fontSize={13} color="$color">
-                    {dispatchTargets.length} 个异常组串
-                  </Text>
-                </Field>
-                <Field label="备注">
-                  <AppTextArea
-                    value={dispatchRemark}
-                    onChangeText={setDispatchRemark}
-                    numberOfLines={3}
-                    placeholder="请输入备注"
-                  />
-                </Field>
+            <DataTable
+              columns={columns}
+              rows={rows}
+              rowKey={rowKey}
+              size={tableSize}
+              loading={loading}
+              emptyText="暂无数据"
+              selectable
+              selectedKeys={selectedKeys}
+              onSelectionChange={(keys) => setSelectedIds(new Set(keys))}
+            />
 
-                {dispatchError ? (
-                  <Text fontSize={12} color="$red10">
-                    {dispatchError}
-                  </Text>
-                ) : null}
-                <Text fontSize={12} color="$gray10">
-                  当前版本仅生成派单草稿；工单接口开放后再提交至后端。
-                </Text>
-              </YStack>
-            </ScrollView>
-
-            <XStack
-              px={18}
-              py={12}
-              justify="flex-end"
-              gap={8}
-              borderTopWidth={1}
-              borderColor="$borderColor"
-            >
-              <AppButton size="sm" variant="outline" onPress={closeDispatch}>
-                取消
-              </AppButton>
-              <AppButton size="sm" onPress={submitDispatch}>
-                确认派单
-              </AppButton>
-            </XStack>
-          </YStack>
+            <TablePager
+              page={page}
+              pageSize={pageSize}
+              pages={pages}
+              total={total}
+              loading={loading}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={goPage}
+              onPageSizeChange={setPageSize}
+            />
+          </TableCard>
         </YStack>
-      </Modal>
-    </YStack>
+      </YStack>
+
+      {/* 一键派单 */}
+      <AppModal
+        open={dispatchOpen}
+        onClose={closeDispatch}
+        title="一键派单"
+        width={520}
+        footer={
+          <XStack gap={8} justify="flex-end">
+            <AppButton variant="default" onPress={closeDispatch}>
+              取消
+            </AppButton>
+            <AppButton variant="primary" onPress={submitDispatch}>
+              确定
+            </AppButton>
+          </XStack>
+        }
+      >
+        <FormItem label="工单名称">
+          <AppInput
+            value={dispatchTitle}
+            onChangeText={setDispatchTitle}
+            placeholder="请输入工单名称"
+          />
+        </FormItem>
+
+        <FormItem label="工作负责人" required error={ownerError ?? undefined}>
+          <AppSelect
+            options={personOptions}
+            value={dispatchOwner}
+            placeholder="请选择工作负责人"
+            onChange={(value) => {
+              setDispatchOwner(value)
+              if (value) setOwnerError(null)
+            }}
+          />
+        </FormItem>
+
+        <FormItem label="接单人">
+          <AppSelect
+            options={personOptions}
+            value={dispatchReceiver}
+            placeholder="请选择接单人"
+            allowClear
+            onChange={setDispatchReceiver}
+          />
+        </FormItem>
+
+        <FormItem label="派单组串">
+          <Text fontSize={14} color="$gray10">
+            {dispatchTargets.length} 个异常组串
+          </Text>
+        </FormItem>
+
+        <FormItem label="备注">
+          <AppTextArea
+            value={dispatchRemark}
+            onChangeText={setDispatchRemark}
+            numberOfLines={3}
+            placeholder="请输入备注"
+          />
+        </FormItem>
+      </AppModal>
+    </PageShell>
   )
 }

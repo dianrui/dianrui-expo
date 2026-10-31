@@ -332,6 +332,7 @@ export default function StringDetailPage() {
     setLoading(true)
     setError(null)
     setNotice(null)
+    setEditing(false)
 
     void (async () => {
       try {
@@ -360,7 +361,10 @@ export default function StringDetailPage() {
           })()
         }
       } catch (err) {
-        if (!cancelled) setError(describeError(err, '加载组串详情失败'))
+        if (!cancelled) {
+          setDetail(null)
+          setError(describeError(err, '加载组串详情失败'))
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }

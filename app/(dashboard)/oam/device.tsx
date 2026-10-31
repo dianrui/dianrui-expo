@@ -635,7 +635,7 @@ function StringConfigModal({
     {
       key: '__operation',
       title: '操作',
-      width: 160,
+      width: 175,
       render: (row) => (
         <XStack items="center" gap={8} justify="flex-end">
           <AppButton
@@ -1182,9 +1182,9 @@ export default function DeviceListPage() {
       {
         key: '__operation',
         title: '操作',
-        width: 190,
+        width: 210,
         render: (row) => (
-          <XStack items="center" gap={12} justify="flex-end">
+          <XStack items="center" gap={8} justify="flex-end">
             <AppButton
               size="xs"
               variant="link"

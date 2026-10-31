@@ -7,12 +7,17 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Pressable, ScrollView, useWindowDimensions } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useWindowDimensions } from 'react-native'
+import { Spinner, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import { FormItem } from '@/components/kit/FormItem'
+import { DateField } from '@/components/kit/DateField'
+import { CardBox } from '@/components/kit/TableShell'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError } from '@/lib/api/client'
 import {
@@ -27,15 +32,21 @@ import {
 } from '@/lib/api/work-order-edit'
 
 /**
- * OAM 工单新建 / 编辑页
+ * OAM 工单新建 / 编辑
  *
- * 对应源站 `src/views/oam/devops/work-order/edit.vue`：
- *  - 页面标题：新建工单 / 编辑工单
- *  - 白底卡片内是 vertical 表单（工单名称 → 电站名称 → 工单类型 → 工单状态 →
- *    负责人 → 操作人 → 处理开始时间 → 处理结束时间 → 工单说明），字段顺序与
- *    源站 schema 数组一致
- *  - 卡片底部（原 mt-4）是「保存」主按钮 + 「返回」次按钮
- *  - 详情按工单类型走对应接口，保存统一走 saveWorkOrder
+ * 对照 aofeine-yz `src/views/oam/devops/work-order/edit.vue`：
+ * `Page(新建工单 | 编辑工单)` → 单张表单卡（参考页 `bg-card rounded-md p-4`，
+ * `layout="vertical"` 的 1 / 2 / 3 列栅格）
+ * → 卡片底部「保存(primary)」+「返回(default)」。
+ *
+ * 字段顺序与参考页 schema 完全一致：
+ * 工单名称* · 电站名称* · 工单类型* · 工单状态 · 负责人 · 操作人
+ * · 处理开始时间 · 处理结束时间 · 工单说明。
+ * 控件：Input → AppInput，Select → AppSelect，DatePicker(showTime) → DateField(datetime)，
+ * Textarea(rows=4) → AppTextArea。
+ *
+ * 接口、校验、payload 与 `@/lib/api/work-order-edit` 保持一致：
+ * 详情按工单类型读取，保存统一走 saveWorkOrder。
  *
  * 页面参数（源站由路由 name / query 承载，这里用 query）：
  *  - id    工单 id；为空或 0 时是新建
@@ -57,8 +68,6 @@ type WorkOrderFormState = {
 
 type FormErrors = Partial<Record<keyof WorkOrderFormState, string>>
 
-type NoticeTone = 'error' | 'success' | 'warning'
-
 /** 源站 devops.workOrderForm 的中文文案（zh-CN/devops.json） */
 const LABELS = {
   description: '工单说明',
@@ -79,7 +88,7 @@ const TYPE_OPTIONS: { label: string; value: WorkOrderType }[] = [
   { label: '组串维护工单', value: 'STRING_UPHOLD_ORDER' },
 ]
 
-/** 源站 devops.enum.state（含 PendingAudit：待审核） */
+/** 源站 devops.enum.state（含 PendingAudit：待审核，参考页 stateOptions 同） */
 const STATE_OPTIONS: { label: string; value: WorkOrderState }[] = [
   { label: '未开始', value: 'Unstarted' },
   { label: '处理中', value: 'Processing' },
@@ -102,16 +111,12 @@ const EMPTY_FORM: WorkOrderFormState = {
 /** 源站列表 / 详情页的跳转目标；保存成功与返回都回到工单列表 */
 const LIST_PATH = '/oam/work-orders'
 
-const TONE_META: Record<
-  NoticeTone,
-  { bg: string; border: string; color: string }
-> = {
-  error: { bg: '$red2', border: '$red7', color: '$red10' },
-  success: { bg: '$green2', border: '$green7', color: '$green10' },
-  warning: { bg: '$yellow2', border: '$yellow7', color: '$yellow11' },
-}
-
-const MAX_STATION_ROWS = 200
+/** 卡片内边距：参考页 `p-4`（桌面 24，移动 16） */
+const CARD_PADDING_MOBILE = 16
+const CARD_PADDING_DESKTOP = 24
+/** 表单栅格间距，同 §3：x 24 / y 20 */
+const GRID_GAP_X = 24
+const GRID_GAP_Y = 20
 
 function textValue(value: unknown) {
   if (value === null || value === undefined) return ''
@@ -202,268 +207,6 @@ function fromDetail(row: WorkOrderDetail): WorkOrderFormState {
   }
 }
 
-function Banner({
-  action,
-  children,
-  tone,
-}: {
-  action?: ReactNode
-  children: ReactNode
-  tone: NoticeTone
-}) {
-  const meta = TONE_META[tone]
-  return (
-    <XStack
-      width="100%"
-      rounded={10}
-      borderWidth={1}
-      borderColor={meta.border as any}
-      bg={meta.bg as any}
-      px={14}
-      py={10}
-      gap={12}
-      items="center"
-      flexWrap="wrap"
-    >
-      <Text flex={1} minW={0} fontSize={13} color={meta.color as any}>
-        {children}
-      </Text>
-      {action}
-    </XStack>
-  )
-}
-
-/** 源站 antd form layout="vertical"：标签在上、必填星号在标签前 */
-function Field({
-  children,
-  error,
-  label,
-  required,
-}: {
-  children: ReactNode
-  error?: string
-  label: string
-  required?: boolean
-}) {
-  return (
-    <YStack gap={6} flex={1} minW={0}>
-      <XStack gap={2} items="center" flexWrap="wrap">
-        {required ? (
-          <Text fontSize={12} color="$red10">
-            *
-          </Text>
-        ) : null}
-        <Text fontSize={12} color="$gray10">
-          {label}
-        </Text>
-      </XStack>
-      {children}
-      {error ? (
-        <Text fontSize={12} color="$red10">
-          {error}
-        </Text>
-      ) : null}
-    </YStack>
-  )
-}
-
-/** 单选 chips：源站 Select 在 RN 端的等价形态（3 个工单类型 / 4 个状态） */
-function Chips<T extends string>({
-  disabled,
-  onChange,
-  options,
-  value,
-}: {
-  disabled?: boolean
-  onChange: (value: T) => void
-  options: { label: string; value: T }[]
-  value: string
-}) {
-  return (
-    <XStack gap={8} flexWrap="wrap">
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            disabled={disabled}
-            onPress={disabled ? undefined : () => onChange(option.value)}
-          >
-            <YStack
-              px={12}
-              py={7}
-              rounded={8}
-              borderWidth={1}
-              borderColor={
-                (active ? '$blue7' : '$borderColor') as any
-              }
-              bg={(active ? '$blue2' : '$background') as any}
-              opacity={disabled ? 0.55 : 1}
-            >
-              <Text
-                fontSize={12}
-                fontWeight={active ? '600' : '400'}
-                color={active ? '$blue10' : '$gray11'}
-              >
-                {option.label}
-              </Text>
-            </YStack>
-          </Pressable>
-        )
-      })}
-    </XStack>
-  )
-}
-
-/**
- * 电站选择：源站是 antd Select（options = 电站名称）。
- * 电站最多 500 条，这里做成「触发器 + 内联可搜索列表」，保持原字段位置不变。
- */
-function StationSelect({
-  disabled,
-  error,
-  onChange,
-  options,
-  value,
-}: {
-  disabled?: boolean
-  error?: boolean
-  onChange: (name: string) => void
-  options: WorkOrderStationOption[]
-  value: string
-}) {
-  const [open, setOpen] = useState(false)
-  const [keyword, setKeyword] = useState('')
-
-  const filtered = useMemo(() => {
-    const search = keyword.trim()
-    if (!search) return options
-    return options.filter((station) =>
-      [station.name, station.province].some(
-        (item) => typeof item === 'string' && item.includes(search)
-      )
-    )
-  }, [keyword, options])
-
-  const visible = filtered.slice(0, MAX_STATION_ROWS)
-
-  const select = (name: string) => {
-    onChange(name)
-    setOpen(false)
-    setKeyword('')
-  }
-
-  return (
-    <YStack gap={8} width="100%">
-      <Pressable
-        accessibilityRole="button"
-        disabled={disabled}
-        onPress={disabled ? undefined : () => setOpen((prev) => !prev)}
-        style={{ width: '100%' }}
-      >
-        <XStack
-          height={44}
-          width="100%"
-          px={16}
-          rounded={8}
-          borderWidth={1}
-          borderColor={(error ? '$red7' : '$borderColor') as any}
-          bg="$background"
-          justify="space-between"
-          items="center"
-          gap={8}
-          opacity={disabled ? 0.55 : 1}
-        >
-          <Text
-            flex={1}
-            minW={0}
-            fontSize={14}
-            numberOfLines={1}
-            color={value ? '$color' : '$gray10'}
-          >
-            {value || '请选择电站'}
-          </Text>
-          <Text fontSize={11} color="$gray10">
-            {open ? '▴' : '▾'}
-          </Text>
-        </XStack>
-      </Pressable>
-
-      {open ? (
-        <YStack gap={8} width="100%">
-          <AppInput
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder="搜索电站名称 / 省市区"
-          />
-          <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled>
-            <YStack gap={2}>
-              {visible.length > 0 ? (
-                visible.map((station, index) => {
-                  const active = station.name === value
-                  return (
-                    <Pressable
-                      key={station.uuid || `${station.name}-${index}`}
-                      accessibilityRole="button"
-                      onPress={() => select(station.name)}
-                    >
-                      <XStack
-                        items="center"
-                        gap={10}
-                        px={10}
-                        py={9}
-                        rounded={8}
-                        bg={(active ? '$blue2' : 'transparent') as any}
-                      >
-                        <YStack
-                          width={16}
-                          height={16}
-                          rounded={4}
-                          borderWidth={1}
-                          borderColor={(active ? '$blue9' : '$borderColor') as any}
-                          bg={(active ? '$blue9' : '$background') as any}
-                          items="center"
-                          justify="center"
-                        >
-                          {active ? (
-                            <Text fontSize={11} color="#fff">
-                              ✓
-                            </Text>
-                          ) : null}
-                        </YStack>
-                        <YStack flex={1} minW={0}>
-                          <Text fontSize={13} color="$color" numberOfLines={1}>
-                            {station.name}
-                          </Text>
-                          {station.province ? (
-                            <Text fontSize={11} color="$gray10" numberOfLines={1}>
-                              {station.province}
-                            </Text>
-                          ) : null}
-                        </YStack>
-                      </XStack>
-                    </Pressable>
-                  )
-                })
-              ) : (
-                <Text fontSize={13} color="$gray10" py={10}>
-                  {options.length === 0 ? '暂无可选电站' : '没有匹配的电站'}
-                </Text>
-              )}
-            </YStack>
-          </ScrollView>
-          {filtered.length > visible.length ? (
-            <Text fontSize={11} color="$gray10">
-              匹配 {filtered.length} 个电站，仅显示前 {MAX_STATION_ROWS} 个，请输入关键字缩小范围
-            </Text>
-          ) : null}
-        </YStack>
-      ) : null}
-    </YStack>
-  )
-}
-
 export default function WorkOrderEditPage() {
   const router = useRouter()
   const params = useLocalSearchParams<{
@@ -474,7 +217,9 @@ export default function WorkOrderEditPage() {
   }>()
 
   const { width } = useWindowDimensions()
-  const columns = width >= 900 ? 2 : 1
+  /** 参考页 `grid-cols-1 md:grid-cols-2 xl:grid-cols-3` */
+  const columns = width >= 1280 ? 3 : width >= 768 ? 2 : 1
+  const cardPadding = width < 768 ? CARD_PADDING_MOBILE : CARD_PADDING_DESKTOP
 
   const idParam = firstParam(params.id).trim()
   const routeId = idParam === '' ? '0' : idParam
@@ -598,6 +343,19 @@ export default function WorkOrderEditPage() {
     [fixedType]
   )
 
+  /** 源站 Select options 只有电站名称（label / value 都是 name） */
+  const stationOptions = useMemo(() => {
+    const seen = new Set<string>()
+    const options: { label: string; value: string }[] = []
+    for (const station of stations) {
+      const name = station.name.trim()
+      if (!name || seen.has(name)) continue
+      seen.add(name)
+      options.push({ label: name, value: name })
+    }
+    return options
+  }, [stations])
+
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back()
     else router.replace(listHref as any)
@@ -687,248 +445,267 @@ export default function WorkOrderEditPage() {
   const blocked = invalidEditParam || Boolean(loadError)
   const submitDisabled = saving || saved || loading || blocked
 
-  const subtitle = editing
-    ? `工单 ID ${routeId}${detail?.workOrderName ? ` · ${detail.workOrderName}` : ''} · 保存后返回工单列表`
-    : '填写工单基本信息，保存后返回工单列表'
-
-  const fieldNodes: ReactNode[] = [
-    <Field
-      key="workOrderName"
-      label={LABELS.workOrderName}
-      required
-      error={errors.workOrderName}
-    >
-      <AppInput
-        value={form.workOrderName}
-        onChangeText={(value) => update('workOrderName', value)}
-        placeholder="请输入"
-        error={Boolean(errors.workOrderName)}
-      />
-    </Field>,
-    <Field
-      key="siteName"
-      label={LABELS.siteName}
-      required
-      error={errors.siteName}
-    >
-      <StationSelect
-        options={stations}
-        value={form.siteName}
-        onChange={(value) => update('siteName', value)}
-        error={Boolean(errors.siteName)}
-      />
-    </Field>,
-    <Field
-      key="workOrderType"
-      label={LABELS.workOrderType}
-      required
-      error={errors.workOrderType}
-    >
-      <Chips
-        options={TYPE_OPTIONS}
-        value={typeValue}
-        disabled={Boolean(fixedType)}
-        onChange={(value) => update('workOrderType', value)}
-      />
-      {fixedType ? (
-        <Text fontSize={11} color="$gray10">
-          类型由入口固定，不可修改
-        </Text>
-      ) : null}
-      {typeMismatch ? (
-        <Text fontSize={11} color="$yellow11">
-          {`详情返回类型为「${typeLabel(detail?.workOrderType)}」，保存仍按入口类型提交`}
-        </Text>
-      ) : null}
-    </Field>,
-    <Field key="workOrderState" label={LABELS.workOrderState}>
-      <Chips
-        options={STATE_OPTIONS}
-        value={form.workOrderState}
-        onChange={(value) => update('workOrderState', value)}
-      />
-    </Field>,
-    <Field key="responsiblePerson" label={LABELS.responsiblePerson}>
-      <AppInput
-        value={form.responsiblePerson}
-        onChangeText={(value) => update('responsiblePerson', value)}
-        placeholder="请输入"
-      />
-    </Field>,
-    <Field key="operationMan" label={LABELS.operationMan}>
-      <AppInput
-        value={form.operationMan}
-        onChangeText={(value) => update('operationMan', value)}
-        placeholder="请输入"
-      />
-    </Field>,
-    <Field
-      key="actualProcessingStartTime"
-      label={LABELS.startTime}
-      error={errors.actualProcessingStartTime}
-    >
-      <AppInput
-        value={form.actualProcessingStartTime}
-        onChangeText={(value) => update('actualProcessingStartTime', value)}
-        placeholder="YYYY-MM-DD HH:mm:ss"
-        error={Boolean(errors.actualProcessingStartTime)}
-      />
-    </Field>,
-    <Field
-      key="actualProcessingEndTime"
-      label={LABELS.endTime}
-      error={errors.actualProcessingEndTime}
-    >
-      <AppInput
-        value={form.actualProcessingEndTime}
-        onChangeText={(value) => update('actualProcessingEndTime', value)}
-        placeholder="YYYY-MM-DD HH:mm:ss"
-        error={Boolean(errors.actualProcessingEndTime)}
-      />
-    </Field>,
-    <Field key="description" label={LABELS.description}>
-      <AppTextArea
-        value={form.description}
-        onChangeText={(value) => update('description', value)}
-        placeholder="请输入"
-        numberOfLines={4}
-      />
-    </Field>,
+  const fieldNodes: { key: string; node: ReactNode }[] = [
+    {
+      key: 'workOrderName',
+      node: (
+        <FormItem
+          label={LABELS.workOrderName}
+          required
+          error={errors.workOrderName}
+        >
+          <AppInput
+            value={form.workOrderName}
+            onChangeText={(value) => update('workOrderName', value)}
+            placeholder="请输入"
+            error={Boolean(errors.workOrderName)}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'siteName',
+      node: (
+        <FormItem label={LABELS.siteName} required error={errors.siteName}>
+          <AppSelect
+            value={form.siteName}
+            onChange={(value) => update('siteName', value)}
+            options={stationOptions}
+            placeholder="请选择"
+            allowClear
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'workOrderType',
+      node: (
+        <FormItem
+          label={LABELS.workOrderType}
+          required
+          error={errors.workOrderType}
+          hint={
+            fixedType
+              ? typeMismatch
+                ? `详情返回类型为「${typeLabel(detail?.workOrderType)}」，保存仍按入口类型提交`
+                : '类型由入口固定，不可修改'
+              : undefined
+          }
+        >
+          <AppSelect
+            value={typeValue}
+            onChange={(value) => update('workOrderType', value)}
+            options={TYPE_OPTIONS}
+            placeholder="请选择"
+            disabled={Boolean(fixedType)}
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'workOrderState',
+      node: (
+        <FormItem label={LABELS.workOrderState}>
+          <AppSelect
+            value={form.workOrderState}
+            onChange={(value) => update('workOrderState', value)}
+            options={STATE_OPTIONS}
+            placeholder="请选择"
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'responsiblePerson',
+      node: (
+        <FormItem label={LABELS.responsiblePerson}>
+          <AppInput
+            value={form.responsiblePerson}
+            onChangeText={(value) => update('responsiblePerson', value)}
+            placeholder="请输入"
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'operationMan',
+      node: (
+        <FormItem label={LABELS.operationMan}>
+          <AppInput
+            value={form.operationMan}
+            onChangeText={(value) => update('operationMan', value)}
+            placeholder="请输入"
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'actualProcessingStartTime',
+      node: (
+        <FormItem
+          label={LABELS.startTime}
+          error={errors.actualProcessingStartTime}
+        >
+          <DateField
+            value={form.actualProcessingStartTime}
+            onChange={(value) => update('actualProcessingStartTime', value)}
+            mode="datetime"
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'actualProcessingEndTime',
+      node: (
+        <FormItem label={LABELS.endTime} error={errors.actualProcessingEndTime}>
+          <DateField
+            value={form.actualProcessingEndTime}
+            onChange={(value) => update('actualProcessingEndTime', value)}
+            mode="datetime"
+          />
+        </FormItem>
+      ),
+    },
+    {
+      key: 'description',
+      node: (
+        <FormItem label={LABELS.description}>
+          <AppTextArea
+            value={form.description}
+            onChangeText={(value) => update('description', value)}
+            placeholder="请输入"
+            numberOfLines={4}
+          />
+        </FormItem>
+      ),
+    },
   ]
 
-  const rows: ReactNode[][] = []
+  const rows: { key: string; node: ReactNode }[][] = []
   for (let index = 0; index < fieldNodes.length; index += columns) {
     rows.push(fieldNodes.slice(index, index + columns))
   }
 
+  const formErrorTitle = formError?.startsWith('保存失败')
+    ? '保存失败'
+    : '请检查表单'
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb
-        pageTitle={title}
-        items={[{ label: '工单列表' }, { label: title }]}
-       hideTitle />
-
-      <YStack gap={4}>
-        <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-          {title}
-        </Text>
-        <Text fontSize={13} color="$gray10">
-          {subtitle}
-        </Text>
-      </YStack>
-
+    <PageShell title={title}>
       {invalidEditParam ? (
-        <Banner
-          tone="error"
-          action={
-            <AppButton size="sm" variant="outline" onPress={goBack}>
+        <YStack width="100%" gap={10}>
+          <Alert
+            variant="error"
+            title="无法编辑"
+            message="编辑模式缺少工单 id，请从工单列表进入，或在地址中带上 ?id=工单id&mode=edit。"
+          />
+          <XStack gap={8} flexWrap="wrap" justify="flex-end">
+            <AppButton size="sm" variant="default" onPress={goBack}>
               返回工单列表
             </AppButton>
-          }
-        >
-          编辑模式缺少工单 id，请从工单列表进入，或在地址中带上 ?id=工单id&amp;mode=edit。
-        </Banner>
+          </XStack>
+        </YStack>
       ) : null}
 
       {invalidTypeParam ? (
-        <Banner tone="warning">
-          {`工单类型参数「${typeParam}」无效，已忽略该参数。`}
-        </Banner>
+        <Alert
+          variant="warning"
+          title="参数已忽略"
+          message={`工单类型参数「${typeParam}」无效，已忽略该参数。`}
+        />
       ) : null}
 
       {loadError ? (
-        <Banner
-          tone="error"
-          action={
-            <XStack gap={8}>
-              <AppButton size="sm" variant="outline" onPress={reload}>
-                重试
-              </AppButton>
-              <AppButton size="sm" variant="outline" onPress={goBack}>
-                返回工单列表
-              </AppButton>
-            </XStack>
-          }
-        >
-          {`无法加载工单详情：${loadError}`}
-        </Banner>
+        <YStack width="100%" gap={10}>
+          <Alert
+            variant="error"
+            title="加载失败"
+            message={`无法加载工单详情：${loadError}`}
+          />
+          <XStack gap={8} flexWrap="wrap" justify="flex-end">
+            <AppButton size="sm" variant="default" onPress={reload}>
+              重试
+            </AppButton>
+            <AppButton size="sm" variant="default" onPress={goBack}>
+              返回工单列表
+            </AppButton>
+          </XStack>
+        </YStack>
       ) : null}
 
       {stationError ? (
-        <Banner
-          tone="warning"
-          action={
+        <YStack width="100%" gap={10}>
+          <Alert
+            variant="warning"
+            title="电站选项加载失败"
+            message={`${stationError}，电站下拉可能为空。`}
+          />
+          <XStack gap={8} flexWrap="wrap" justify="flex-end">
             <AppButton
               size="sm"
-              variant="outline"
+              variant="default"
               onPress={() => void loadStations()}
             >
               重新加载
             </AppButton>
-          }
-        >
-          {`电站选项加载失败：${stationError}，电站下拉可能为空。`}
-        </Banner>
-      ) : null}
-
-      {formError ? <Banner tone="error">{formError}</Banner> : null}
-      {notice ? <Banner tone="success">{notice}</Banner> : null}
-
-      {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
-      ) : blocked ? null : (
-        <YStack
-          width="100%"
-          bg="$backgroundStrong"
-          borderWidth={1}
-          borderColor="$borderColor"
-          rounded={8}
-          p={16}
-          gap={16}
-        >
-          {rows.map((row, rowIndex) => (
-            <XStack
-              key={`form-row-${rowIndex}`}
-              gap={16}
-              items="flex-start"
-              width="100%"
-            >
-              {row.map((field, fieldIndex) => (
-                <YStack key={`form-cell-${rowIndex}-${fieldIndex}`} flex={1} minW={0}>
-                  {field}
-                </YStack>
-              ))}
-              {Array.from({ length: columns - row.length }).map(
-                (_, fillerIndex) => (
-                  <YStack key={`form-filler-${rowIndex}-${fillerIndex}`} flex={1} />
-                )
-              )}
-            </XStack>
-          ))}
-
-          {/* 源站：卡片底部 mt-4 的保存 / 返回按钮 */}
-          <XStack gap={8} flexWrap="wrap" items="center">
-            <AppButton disabled={submitDisabled} onPress={() => void submit()}>
-              {saving ? '保存中…' : saved ? '已保存' : '保存'}
-            </AppButton>
-            <AppButton variant="outline" disabled={saving} onPress={goBack}>
-              返回
-            </AppButton>
-            {saving ? (
-              <Text fontSize={12} color="$gray10">
-                正在提交工单…
-              </Text>
-            ) : null}
           </XStack>
         </YStack>
-      )}
+      ) : null}
 
-      <Text fontSize={12} color="$gray10">
-        详情按工单类型读取（orderInspection / orderInverterAlarm / orderStringUphold），保存调用源站
-        saveWorkOrder（POST /v2/workOrder/save）；页面数据均来自接口，不做本地假数据兜底。
-      </Text>
-    </YStack>
+      {formError ? (
+        <Alert variant="error" title={formErrorTitle} message={formError} />
+      ) : null}
+
+      {notice ? (
+        <Alert variant="success" title="保存成功" message={notice} />
+      ) : null}
+
+      {loading ? (
+        <CardBox p={28} items="center">
+          <Spinner size="large" color="$gray9" />
+        </CardBox>
+      ) : blocked ? null : (
+        <CardBox p={cardPadding} gap={20}>
+          <YStack width="100%" gap={GRID_GAP_Y}>
+            {rows.map((row) => (
+              <XStack
+                key={row.map((field) => field.key).join('-')}
+                width="100%"
+                gap={GRID_GAP_X}
+                items="flex-start"
+              >
+                {row.map((field) => (
+                  <YStack key={field.key} flex={1} minW={0}>
+                    {field.node}
+                  </YStack>
+                ))}
+                {Array.from({ length: columns - row.length }).map((_, index) => (
+                  <YStack
+                    key={`${row[0]?.key ?? 'row'}-filler-${index}`}
+                    flex={1}
+                    minW={0}
+                  />
+                ))}
+              </XStack>
+            ))}
+          </YStack>
+
+          {/* 参考页卡片底部：保存(primary) 在前、返回(default) 在后 */}
+          <XStack width="100%" gap={10} items="center" justify="flex-end">
+            <AppButton
+              variant="primary"
+              onPress={() => void submit()}
+              loading={saving}
+              disabled={submitDisabled}
+            >
+              保存
+            </AppButton>
+            <AppButton variant="default" onPress={goBack} disabled={saving}>
+              返回
+            </AppButton>
+          </XStack>
+        </CardBox>
+      )}
+    </PageShell>
   )
 }

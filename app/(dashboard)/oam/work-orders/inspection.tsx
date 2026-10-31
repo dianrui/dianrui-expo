@@ -1,1038 +1,507 @@
-import { openURL } from 'expo-linking'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
-  Children,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
-import {
-  Modal as RNModal,
-  Platform,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-} from 'react-native'
+import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { TablePager } from '@/components/TablePager'
+import { PageShell } from '@/components/PageShell'
+import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { TableToolbar } from '@/components/kit/TableToolbar'
+import { AppModal, ConfirmModal } from '@/components/kit/Modal'
+import { Descriptions } from '@/components/kit/Descriptions'
+import { DateField } from '@/components/kit/DateField'
+import { FormItem } from '@/components/kit/FormItem'
+import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect, type SelectOption } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { Checkbox } from '@/components/form/Checkbox'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
-import { ApiError, getApiOrigin } from '@/lib/api/client'
+import { ApiError, request } from '@/lib/api/client'
+import { auditWorkOrder } from '@/lib/api/work-order-detail'
 import {
-  auditInspectionOrder,
-  getInspectionCheckResultDict,
+  getOperationManList,
+  getResponsiblePersonList,
+  type WorkOrderPerson,
+} from '@/lib/api/work-order-dispatch'
+import {
   getInspectionOrderDetail,
-  updateInspectionOrder,
-  type InspectionItem,
   type InspectionOrderDetail,
 } from '@/lib/api/work-order-inspection'
+import {
+  getWorkOrderPage,
+  type WorkOrderRow,
+  type WorkOrderType,
+} from '@/lib/api/work-orders'
 
 /**
- * OAM 巡检单详情 / 编辑 / 审核页
+ * 巡检工单 / 组串维护工单列表 —— 对照 aofeine-yz
+ * `oam/devops/work-order/index.vue`（同一个页面按路由的工单类型区分）：
  *
- * 对应源站：
- *  - inspection-view-modal.vue   （查看：基础信息 → 巡检项目列表 → 备注 → 关闭）
- *  - inspection-edit-modal.vue   （编辑：基础信息 → 巡检项目列表 → 备注 → 取消/提交）
- *  - 工单列表的审核弹窗           （审核：审核备注 → 驳回/审核通过）
+ *   页头 → 筛选卡（名称 / 电站 / 巡检类型 / 工单状态 / 审核状态）
+ *   → 表格卡（工具栏：新建巡检单 + 导出 / 刷新 / 密度 / 列设置）
+ *   → 表格（名称 / 电站 / 工单类型 / 巡检类型 / 开始时间 / 完成时间 /
+ *     工作负责人 / 接单人 / 工单状态 / 审核状态 / 创建时间 / 创建人 / 操作）
+ *   → 分页（10 / 20 / 50）
+ *   → 行操作（查看 / 编辑 / 完成 / 转派 / 延期 / 取消 / 导出 / 审核，按源站
+ *     `v-if` 条件显隐）与对应弹窗。
  *
- * 页面参数（源站是弹窗 props，页面化后用 query 承载）：
- *  - id   巡检单 id（必填）
- *  - mode view / edit / audit（默认 view）
+ * 路由参数：
+ *  - `type=INSPECTION_ORDER`（默认）/ `STRING_UPHOLD_ORDER` 选择列表类型，
+ *    与源站按路由区分 `INSPECTION_ORDER` / `STRING_UPHOLD_ORDER` 一致；
+ *  - 旧的巡检单详情深链 `?id=..&mode=..` 会重定向到 `inspection-detail`。
+ *
+ * 列表接口与分页沿用 `@/lib/api/work-orders`；巡检单详情（导出）沿用
+ * `@/lib/api/work-order-inspection`；审核走 `@/lib/api/work-order-detail`。
  */
 
-type Mode = 'audit' | 'edit' | 'view'
+const PAGE_SIZE_OPTIONS = [10, 20, 50]
+const DEFAULT_PAGE_SIZE = 10
 
-type CheckResultOption = {
-  id: number
-  label: string
-  value: string
-}
-
-type EditItem = {
-  attachmentUrlList: string[]
-  checkItem: string
-  checkResultCode: null | string
-  checkResultRemark: string
-  checkType: string
-  /** 服务端返回的字典 id，字典未命中时兜底 */
-  fallbackCheckResultId: null | number
-  id: string
-  remark: string
-  showUrlList: string[]
-}
-
-type Row = {
-  attachmentUrlList: string[]
-  checkItem: string
-  checkResultCode: null | string
-  checkResultRaw: null | string
-  checkResultRemark: string
-  checkType: string
-  id: string
-  remark: string
-  showUrlList: string[]
-}
-
-type NoticeTone = 'error' | 'success' | 'warning'
-
-type Notice = {
-  text: string
-  tone: NoticeTone
-}
-
-/** 源站 work-order-meta.ts 的枚举（仅巡检单相关部分） */
-const STATE_LABELS: Record<string, string> = {
-  Complete: '已完成',
-  PendingAudit: '待审核',
-  Processing: '进行中',
-  Unstarted: '未开始',
-}
-
+/** 源站 `typeLabel` */
 const TYPE_LABELS: Record<string, string> = {
   ALARM_LOSS_ORDER: '告警消缺单',
   INSPECTION_ORDER: '巡检单',
   STRING_UPHOLD_ORDER: '组串维护单',
 }
 
-/**
- * 检查结果默认项：源站字典 order_inspection_item_check_result 为
- * normal(正常, id=1) / exception(异常, id=2)，字典不可用时沿用这两项。
- */
-const DEFAULT_CHECK_RESULT_OPTIONS: CheckResultOption[] = [
-  { id: 1, label: '正常', value: 'normal' },
-  { id: 2, label: '异常', value: 'exception' },
+/** 源站 `stateLabel` / `stateColor`（巡检 / 组串列表用「进行中」） */
+const STATE_LABELS: Record<string, string> = {
+  Complete: '已完成',
+  Processing: '进行中',
+  Unstarted: '未开始',
+}
+
+const STATE_TAGS: Record<string, TagVariant> = {
+  Complete: 'success',
+  Processing: 'processing',
+  Unstarted: 'default',
+}
+
+/** 源站 `auditLabel` / `auditColor` */
+const AUDIT_LABELS: Record<string, string> = {
+  NOT_PASS: '未通过',
+  PASS: '已通过',
+  PENDING_AUDIT: '待审核',
+}
+
+const AUDIT_TAGS: Record<string, TagVariant> = {
+  NOT_PASS: 'error',
+  PASS: 'success',
+  PENDING_AUDIT: 'warning',
+}
+
+/** 后端枚举只有这三个值（PendingAudit 会返回「参数有误」） */
+const STATE_OPTIONS: SelectOption[] = Object.entries(STATE_LABELS).map(
+  ([value, label]) => ({ label, value })
+)
+const AUDIT_OPTIONS: SelectOption[] = Object.entries(AUDIT_LABELS).map(
+  ([value, label]) => ({ label, value })
+)
+
+/** 源站 `work-order-meta.ts` 的巡检类型选项（字典不可用时的兜底） */
+const FALLBACK_INSPECTION_TYPES: SelectOption[] = [
+  '电站清洗',
+  '协查',
+  '电站巡检',
+  '漏水',
+  '功率因数',
+  '厂房拆装',
+  '数据补采',
+  '抄表器',
+].map((value) => ({ label: value, value }))
+
+/** 列设置（源站 `OPTIONAL_COLUMNS`，操作列为固定列，不参与设置） */
+const OPTIONAL_COLUMNS = [
+  { key: 'workOrderName', label: '名称' },
+  { key: 'siteName', label: '电站' },
+  { key: 'workOrderType', label: '工单类型' },
+  { key: 'inspectionType', label: '巡检类型' },
+  { key: 'actualProcessingStartTime', label: '开始时间' },
+  { key: 'actualProcessingEndTime', label: '完成时间' },
+  { key: 'responsiblePerson', label: '工作负责人' },
+  { key: 'operationMan', label: '接单人' },
+  { key: 'workOrderState', label: '工单状态' },
+  { key: 'workOrderAudit', label: '审核状态' },
+  { key: 'createdDate', label: '创建时间' },
+  { key: 'createPerson', label: '创建人' },
 ]
 
-const MODE_META: Record<Mode, { title: string }> = {
-  audit: { title: '审核巡检单' },
-  edit: { title: '编辑巡检单' },
-  view: { title: '查看巡检单' },
+/* -------------------------------------------------------------------------- */
+/* 源站接口：lib/api 尚未导出的工单动作（与源站路径 / 入参保持一致）           */
+/* -------------------------------------------------------------------------- */
+
+const WORK_ORDER_BASE = '/api/aofei-work-order/v2/workOrder'
+const DICT_URL = '/api/aofei-system/system/dict'
+
+type DictNode = {
+  children?: DictNode[] | null
+  code?: number | string | null
+  desc?: number | string | null
+  id?: number | string | null
+  valueList?: DictNode[] | null
 }
 
-const MODE_TABS: { label: string; value: Mode }[] = [
-  { label: '查看', value: 'view' },
-  { label: '编辑', value: 'edit' },
-  { label: '审核', value: 'audit' },
-]
-
-const NOTICE_META: Record<
-  NoticeTone,
-  { bg: string; border: string; color: string }
-> = {
-  error: { bg: '$red2', border: '$red7', color: '$red10' },
-  success: { bg: '$green2', border: '$green7', color: '$green10' },
-  warning: { bg: '$yellow2', border: '$yellow7', color: '$yellow10' },
+/** 巡检类型树（字典 order_inspection_item 的一级节点） */
+function getInspectionTypeTree() {
+  return request<DictNode | null>(`${DICT_URL}/getKeyTreeByLevel`, {
+    params: {
+      code: 'order_inspection_item',
+      level: 2,
+      needChildren: true,
+      needValue: false,
+    },
+  })
 }
 
-/** 与源站弹窗表格列宽一致（序号 64 / 附件 120 起，其余按内容略放宽） */
-const COLUMN_WIDTHS = {
-  checkItem: 240,
-  checkType: 170,
-  file: 130,
-  index: 64,
-  remark: 200,
-  result: 220,
+/** 完成工单（源站 `completeWorkOrder`：POST updateWorkOrderState/complete） */
+function completeWorkOrder(id: number | string) {
+  return request<unknown>(`${WORK_ORDER_BASE}/updateWorkOrderState/complete`, {
+    body: { data: String(id) },
+    method: 'POST',
+  })
 }
 
-const TABLE_WIDTH =
-  COLUMN_WIDTHS.index +
-  COLUMN_WIDTHS.checkType +
-  COLUMN_WIDTHS.checkItem +
-  COLUMN_WIDTHS.remark +
-  COLUMN_WIDTHS.result +
-  COLUMN_WIDTHS.file
+/** 转派工单（源站 `appointWorkOrder`，入参 id / operationManUuid / userUuid） */
+function appointWorkOrder(data: {
+  id: string
+  operationManUuid?: string
+  userUuid?: string
+}) {
+  return request<unknown>(`${WORK_ORDER_BASE}/appointWorkOrder`, {
+    body: data,
+    method: 'POST',
+  })
+}
 
-const CHECK_OK_COLOR = '#52c41a'
-const CHECK_ERROR_COLOR = '#ff4d4f'
+/** 延期工单（源站 `extendWorkOrder`：POST extension） */
+function extendWorkOrder(data: {
+  extensionEndTime: string
+  extensionRemark: string
+  extensionStartTime: string
+  id: string
+}) {
+  return request<unknown>(`${WORK_ORDER_BASE}/extension`, {
+    body: data,
+    method: 'POST',
+  })
+}
+
+/** 取消工单（源站 `cancelWorkOrder`：入参是 `{ data: id }`） */
+function cancelWorkOrder(id: number | string) {
+  return request<unknown>(`${WORK_ORDER_BASE}/deleteWorkOrder`, {
+    body: { data: String(id) },
+    method: 'POST',
+  })
+}
+
+/* -------------------------------------------------------------------------- */
+/* helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function display(value: unknown, fallback = '-') {
   if (value === null || value === undefined || value === '') return fallback
   return String(value)
 }
 
-function toId(value: unknown) {
-  if (Array.isArray(value)) return String(value[0] ?? '').trim()
-  if (value === null || value === undefined) return ''
-  return String(value).trim()
-}
-
-function normalizeMode(value: unknown): Mode {
-  const text = toId(value)
-  if (text === 'edit' || text === 'audit') return text
-  return 'view'
+/** 只取日期部分（源站列表同样截取前 10 位） */
+function datePart(value?: null | string) {
+  const text = display(value, '')
+  if (!text) return '-'
+  return text.slice(0, 10)
 }
 
 function errorText(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.code === 401) return '登录已过期，请重新登录后再试。'
+    if (error.code === 401) {
+      return '未登录或登录已过期，请重新登录后再查询工单。'
+    }
+    if (error.code === 500) {
+      return `工单服务暂时不可用（500）：${error.message}`
+    }
     return error.message
   }
-  return error instanceof Error ? error.message : '请求失败，请稍后重试'
+  return error instanceof Error ? error.message : '加载工单失败，请稍后重试'
 }
 
-function orderStateText(row: InspectionOrderDetail | null) {
-  if (!row) return '-'
+function normalizeType(value: unknown): WorkOrderType {
+  const text = Array.isArray(value) ? value[0] : value
+  if (text === 'STRING_UPHOLD_ORDER') return 'STRING_UPHOLD_ORDER'
+  return 'INSPECTION_ORDER'
+}
+
+function normalizeId(value: unknown) {
+  const text = Array.isArray(value) ? value[0] : value
+  return text === null || text === undefined ? '' : String(text).trim()
+}
+
+function toggleKey(list: string[], key: string) {
+  return list.includes(key)
+    ? list.filter((item) => item !== key)
+    : [...list, key]
+}
+
+function personLabel(person: WorkOrderPerson) {
+  return person.fullName || person.uuid
+}
+
+function stateText(row: WorkOrderRow) {
   const code = row.workOrderState ?? ''
   return STATE_LABELS[code] ?? row.workOrderStateDesc ?? (code || '-')
 }
 
-function orderTypeText(row: InspectionOrderDetail | null) {
-  if (!row) return '-'
-  const code = row.workOrderType ?? ''
-  return TYPE_LABELS[code] ?? row.workOrderTypeDesc ?? (code || '-')
+function auditText(row: WorkOrderRow) {
+  const code = row.workOrderAudit ?? ''
+  return AUDIT_LABELS[code] ?? row.workOrderAuditDesc ?? (code || '-')
 }
 
-function extensionText(row: InspectionOrderDetail | null) {
-  if (!row?.extensionStartTime && !row?.extensionEndTime) return '-'
-  return `${row?.extensionStartTime || '-'} 至 ${row?.extensionEndTime || '-'}`
-}
-
-function summaryText(row: InspectionOrderDetail | null) {
-  return display(row?.remarkPrompt || row?.description)
-}
-
-function auditText(code?: null | string) {
-  const normalized = String(code ?? '')
-    .replace(/_/g, '')
-    .toUpperCase()
-  if (normalized === 'PENDINGAUDIT') return '待审核'
-  if (normalized === 'PASS') return '已通过'
-  if (normalized === 'NOTPASS') return '未通过'
-  return code ? String(code) : '-'
-}
-
-/** 源站仅在 workOrderAudit=PENDING_AUDIT 时提供「审核」入口；空值不阻断 */
-function isPendingAudit(code?: null | string) {
-  const normalized = String(code ?? '')
-    .replace(/_/g, '')
-    .toUpperCase()
-  return normalized === '' || normalized === 'PENDINGAUDIT'
-}
-
-function resolveCheckResultCode(item: InspectionItem): null | string {
-  if (item.checkResultCode) return item.checkResultCode
-  if (item.checkResult === '正常') return 'normal'
-  if (item.checkResult === '异常') return 'exception'
-  return null
-}
-
-function optionId(options: CheckResultOption[], code: null | string) {
-  return options.find((option) => option.value === code)?.id ?? null
-}
-
-function optionLabel(options: CheckResultOption[], code: null | string) {
-  return options.find((option) => option.value === code)?.label ?? null
-}
-
-function rowResultLabel(row: Row, options: CheckResultOption[]) {
-  return optionLabel(options, row.checkResultCode) ?? row.checkResultRaw ?? ''
-}
-
-/**
- * 附件地址可能是相对路径（源站直接放进 <a href>，由浏览器按同源解析）。
- * 这里补上接口 origin，原生端才能打开；完整 http(s) 地址原样保留。
- */
-function resolveAttachmentUrl(url: string) {
-  const text = url.trim()
-  if (!text) return ''
-  if (/^https?:\/\//i.test(text)) return text
-  if (text.startsWith('//')) return `https:${text}`
-  return `${getApiOrigin()}${text.startsWith('/') ? '' : '/'}${text}`
-}
-
-function NoticeBar({ notice }: { notice: Notice }) {
-  const meta = NOTICE_META[notice.tone]
-  return (
-    <YStack
-      rounded={10}
-      borderWidth={1}
-      px={14}
-      py={10}
-      bg={meta.bg as any}
-      borderColor={meta.border as any}
-      width="100%"
-    >
-      <Text fontSize={13} color={meta.color as any}>
-        {notice.text}
-      </Text>
-    </YStack>
-  )
-}
-
-/** 源站 .detail-panel / .edit-panel：白底卡片 + 左侧 3px 蓝色标题条 */
-function Panel({
-  children,
-  note,
-  title,
-}: {
-  children: ReactNode
-  note?: string
-  title: string
-}) {
-  return (
-    <YStack
-      bg="$backgroundStrong"
-      borderWidth={1}
-      borderColor="$borderColor"
-      rounded={12}
-      px={18}
-      py={16}
-      width="100%"
-    >
-      <XStack items="center" gap={10} mb={16} flexWrap="wrap">
-        <XStack items="center" gap={10}>
-          <YStack width={3} height={18} rounded={2} bg="#1677ff" />
-          <Text fontSize={16} fontWeight="600" color="$color">
-            {title}
-          </Text>
-        </XStack>
-        {note ? (
-          <Text fontSize={12} color="$gray10">
-            {note}
-          </Text>
-        ) : null}
-      </XStack>
-      {children}
-    </YStack>
-  )
-}
-
-function MetaField({
-  children,
-  label,
-  value,
-}: {
-  children?: ReactNode
-  label: string
-  value?: ReactNode
-}) {
-  return (
-    <XStack gap={4} items="flex-start" minW={0} width="100%">
-      <Text style={{ flexShrink: 0 }} fontSize={14} lineHeight={22} color="$gray10">
-        {label}
-      </Text>
-      <YStack flex={1} minW={0}>
-        {children ?? (
-          <Text fontSize={14} lineHeight={22} color="$color">
-            {value ?? '-'}
-          </Text>
-        )}
-      </YStack>
-    </XStack>
-  )
-}
-
-/**
- * 源站 .detail-grid：宽屏 3 列、≤900 两列、≤600 单列。
- * RN 没有 CSS grid，这里按行分组并给最后一行补空位，保证列宽一致。
- */
-function MetaGrid({
-  children,
-  columns,
-}: {
-  children: ReactNode
-  columns?: number
-}) {
-  const { width } = useWindowDimensions()
-  const effectiveColumns = columns ?? (width >= 900 ? 3 : width >= 600 ? 2 : 1)
-  const fields = Children.toArray(children)
-  const rows: ReactNode[][] = []
-  for (let index = 0; index < fields.length; index += effectiveColumns) {
-    rows.push(fields.slice(index, index + effectiveColumns))
-  }
-  return (
-    <YStack width="100%">
-      {rows.map((row, rowIndex) => (
-        <XStack
-          key={`meta-row-${rowIndex}`}
-          gap={20}
-          items="flex-start"
-          width="100%"
-          mb={rowIndex === rows.length - 1 ? 0 : 14}
-        >
-          {row.map((field, fieldIndex) => (
-            <YStack key={`meta-field-${rowIndex}-${fieldIndex}`} flex={1} minW={0}>
-              {field}
-            </YStack>
-          ))}
-          {Array.from({ length: effectiveColumns - row.length }).map(
-            (_, fillerIndex) => (
-              <YStack key={`meta-filler-${rowIndex}-${fillerIndex}`} flex={1} />
-            )
-          )}
-        </XStack>
-      ))}
-    </YStack>
-  )
-}
-
-function CheckResultText({
-  options,
-  row,
-}: {
-  options: CheckResultOption[]
-  row: Row
-}) {
-  const label =
-    row.checkResultRaw ??
-    optionLabel(options, row.checkResultCode) ??
-    optionLabel(DEFAULT_CHECK_RESULT_OPTIONS, row.checkResultCode)
-  if (!label) {
-    return (
-      <Text fontSize={13} color="$gray10">
-        -
-      </Text>
+/** 源站按 CSV 转义规则导出当前页数据 */
+function downloadCsv(filename: string, lines: string[][]) {
+  if (Platform.OS !== 'web') return false
+  const csv = lines
+    .map((cells) =>
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')
     )
-  }
+    .join('\r\n')
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return true
+}
+
+function safeFilename(name?: null | string) {
+  const text = display(name, '巡检单')
+  return text.replaceAll(/[\\/:*?"<>|]/g, '-')
+}
+
+/* -------------------------------------------------------------------------- */
+/* 单元格                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function StateTag({ row }: { row: WorkOrderRow }) {
+  const code = row.workOrderState ?? ''
   return (
-    <YStack gap={2} items="center" width="100%">
-      <Text
-        fontSize={13}
-        color={row.checkResultCode === 'exception' ? CHECK_ERROR_COLOR : CHECK_OK_COLOR}
-        text="center"
-      >
-        {label}
-      </Text>
-      {row.checkResultCode === 'exception' && row.checkResultRemark ? (
-        <Text fontSize={11} color="$gray10" text="center">
-          {row.checkResultRemark}
-        </Text>
-      ) : null}
-    </YStack>
+    <Tag variant={STATE_TAGS[code] ?? 'default'}>{stateText(row)}</Tag>
   )
 }
 
-function ResultPickerTrigger({
-  disabled,
-  label,
-  onPress,
-}: {
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
+function AuditTag({ row }: { row: WorkOrderRow }) {
+  const code = row.workOrderAudit ?? ''
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={disabled ? undefined : onPress}
-      style={{ width: '100%' }}
-    >
-      <XStack
-        height={36}
-        width="100%"
-        px={10}
-        rounded={6}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$background"
-        justify="space-between"
-        items="center"
-        gap={8}
-        opacity={disabled ? 0.55 : 1}
-      >
-        <Text
-          flex={1}
-          minW={0}
-          fontSize={13}
-          numberOfLines={1}
-          color={label ? '$color' : '$gray10'}
-        >
-          {label || '请选择检查结果'}
-        </Text>
-        <Text fontSize={11} color="$gray10">
-          ▾
-        </Text>
-      </XStack>
-    </Pressable>
+    <Tag variant={AUDIT_TAGS[code] ?? 'default'}>{auditText(row)}</Tag>
   )
 }
 
-/**
- * 结果选择：源站用 antd Select；RN 端用弹层选择，避免表格横向滚动时下拉被裁切。
- * 选项文字与字典一致（正常 / 异常），提交的是字典 id。
- */
-function ResultPickerModal({
-  onClose,
-  onSelect,
-  open,
-  options,
-  title,
-  value,
-}: {
-  onClose: () => void
-  onSelect: (value: string) => void
-  open: boolean
-  options: CheckResultOption[]
-  title: string
-  value: null | string
-}) {
-  return (
-    <RNModal
-      animationType="fade"
-      onRequestClose={onClose}
-      transparent
-      visible={open}
-    >
-      <YStack flex={1} items="center" justify="center" px={20}>
-        <Pressable
-          accessibilityLabel="关闭选择"
-          onPress={onClose}
-          style={{
-            backgroundColor: 'rgba(0, 0, 0, 0.35)',
-            bottom: 0,
-            left: 0,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
-        <YStack
-          width="100%"
-          maxW={360}
-          bg="$backgroundStrong"
-          borderWidth={1}
-          borderColor="$borderColor"
-          rounded={12}
-          p={16}
-          gap={10}
-        >
-          <Text fontSize={15} fontWeight="600" color="$color">
-            {title}
-          </Text>
-          {options.map((option) => {
-            const active = option.value === value
-            return (
-              <Pressable
-                key={option.value}
-                accessibilityRole="button"
-                onPress={() => {
-                  onSelect(option.value)
-                  onClose()
-                }}
-              >
-                <XStack
-                  px={12}
-                  py={10}
-                  rounded={8}
-                  borderWidth={1}
-                  borderColor={(active ? '$blue8' : 'transparent') as any}
-                  bg={(active ? '$blue3' : 'transparent') as any}
-                  justify="space-between"
-                  items="center"
-                >
-                  <Text
-                    fontSize={14}
-                    color={active ? '$blue10' : '$color'}
-                    fontWeight={active ? '600' : '400'}
-                  >
-                    {option.label}
-                  </Text>
-                  {active ? (
-                    <Text fontSize={13} color="$blue10">
-                      ✓
-                    </Text>
-                  ) : null}
-                </XStack>
-              </Pressable>
-            )
-          })}
-          <XStack justify="flex-end">
-            <AppButton size="sm" variant="outline" onPress={onClose}>
-              取 消
-            </AppButton>
-          </XStack>
-        </YStack>
-      </YStack>
-    </RNModal>
-  )
-}
+/* -------------------------------------------------------------------------- */
+/* 路由入口：详情深链重定向                                                    */
+/* -------------------------------------------------------------------------- */
 
-function AttachmentLinks({
-  onOpenUrl,
-  urls,
-}: {
-  onOpenUrl: (url: string) => void
-  urls: string[]
-}) {
-  if (urls.length === 0) {
+export default function InspectionWorkOrderRoute() {
+  const params = useLocalSearchParams<{
+    id?: string
+    mode?: string
+    type?: string
+  }>()
+  const detailId = normalizeId(params.id)
+
+  // 旧链接 `inspection?mode=edit&id=..` 改为独立详情页，避免与列表混淆
+  if (detailId) {
     return (
-      <Text fontSize={13} color="$gray10">
-        -
-      </Text>
-    )
-  }
-  return (
-    <XStack flexWrap="wrap" gap={8}>
-      {urls.map((url, index) => (
-        <Pressable
-          key={`${url}-${index}`}
-          accessibilityRole="link"
-          onPress={() => onOpenUrl(url)}
-        >
-          <Text
-            fontSize={13}
-            color="$blue10"
-            style={{ textDecorationLine: 'underline' }}
-          >
-            {`附件${index + 1}`}
-          </Text>
-        </Pressable>
-      ))}
-    </XStack>
-  )
-}
-
-function ResultCell({
-  mode,
-  onChangeRemark,
-  onPickResult,
-  options,
-  row,
-}: {
-  mode: Mode
-  onChangeRemark: (id: string, text: string) => void
-  onPickResult: (id: string) => void
-  options: CheckResultOption[]
-  row: Row
-}) {
-  if (mode !== 'edit') {
-    return <CheckResultText row={row} options={options} />
-  }
-  return (
-    <YStack width="100%" gap={8}>
-      <ResultPickerTrigger
-        label={rowResultLabel(row, options)}
-        onPress={() => onPickResult(row.id)}
+      <Redirect
+        href={
+          {
+            pathname: '/oam/work-orders/inspection-detail',
+            params: {
+              id: detailId,
+              ...(params.mode
+                ? {
+                    mode: Array.isArray(params.mode)
+                      ? params.mode[0]
+                      : params.mode,
+                  }
+                : {}),
+            },
+          } as any
+        }
       />
-      {row.checkResultCode === 'exception' ? (
-        <AppInput
-          value={row.checkResultRemark}
-          onChangeText={(text) => onChangeRemark(row.id, text)}
-          placeholder="请填写异常原因"
-        />
-      ) : null}
-    </YStack>
-  )
-}
-
-function TableCell({
-  center,
-  children,
-  header,
-  last,
-  width,
-}: {
-  center?: boolean
-  children: ReactNode
-  header?: boolean
-  last?: boolean
-  width: number
-}) {
-  return (
-    <XStack
-      width={width}
-      px={12}
-      py={11}
-      items="center"
-      justify={center ? 'center' : 'flex-start'}
-      borderRightWidth={last ? 0 : 1}
-      borderColor="$borderColor"
-      bg={header ? '$blue3' : undefined}
-    >
-      {header ? (
-        <Text
-          fontSize={13}
-          fontWeight="600"
-          color="$color"
-          width="100%"
-          text={center ? 'center' : 'left'}
-        >
-          {children}
-        </Text>
-      ) : (
-        children
-      )}
-    </XStack>
-  )
-}
-
-function ItemsTable({
-  mode,
-  onChangeRemark,
-  onOpenUrl,
-  onPickResult,
-  options,
-  rows,
-}: {
-  mode: Mode
-  onChangeRemark: (id: string, text: string) => void
-  onOpenUrl: (url: string) => void
-  onPickResult: (id: string) => void
-  options: CheckResultOption[]
-  rows: Row[]
-}) {
-  const { width } = useWindowDimensions()
-  const narrow = width < 900
-  const emptyText = mode === 'edit' ? '暂无巡检项目' : '暂无数据'
-
-  if (narrow) {
-    return (
-      <YStack gap={10} width="100%">
-        {rows.length === 0 ? (
-          <YStack
-            borderWidth={1}
-            borderColor="$borderColor"
-            rounded={10}
-            py={22}
-            items="center"
-          >
-            <Text fontSize={13} color="$gray10">
-              {emptyText}
-            </Text>
-          </YStack>
-        ) : (
-          rows.map((row, index) => (
-            <YStack
-              key={row.id}
-              borderWidth={1}
-              borderColor="$borderColor"
-              rounded={10}
-              p={12}
-              gap={8}
-              bg="$background"
-            >
-              <XStack gap={10} items="flex-start">
-                <Text width={92} style={{ flexShrink: 0 }} fontSize={12} color="$gray10">
-                  序号
-                </Text>
-                <Text fontSize={12} color="$color">
-                  {index + 1}
-                </Text>
-              </XStack>
-              {(
-                [
-                  ['巡检项目', row.checkType || '-'],
-                  ['检查范围', row.checkItem || '-'],
-                  ['备注', row.remark || '-'],
-                ] as const
-              ).map(([label, value]) => (
-                <XStack key={label} gap={10} items="flex-start">
-                  <Text width={92} style={{ flexShrink: 0 }} fontSize={12} color="$gray10">
-                    {label}
-                  </Text>
-                  <Text flex={1} minW={0} fontSize={12} color="$color">
-                    {value}
-                  </Text>
-                </XStack>
-              ))}
-              <XStack gap={10} items="flex-start">
-                <Text width={92} style={{ flexShrink: 0 }} fontSize={12} color="$gray10">
-                  检查结果/修复
-                </Text>
-                <YStack flex={1} minW={0}>
-                  <ResultCell
-                    mode={mode}
-                    options={options}
-                    row={row}
-                    onPickResult={onPickResult}
-                    onChangeRemark={onChangeRemark}
-                  />
-                </YStack>
-              </XStack>
-              <XStack gap={10} items="flex-start">
-                <Text width={92} style={{ flexShrink: 0 }} fontSize={12} color="$gray10">
-                  附件
-                </Text>
-                <YStack flex={1} minW={0}>
-                  <AttachmentLinks urls={row.showUrlList} onOpenUrl={onOpenUrl} />
-                </YStack>
-              </XStack>
-            </YStack>
-          ))
-        )}
-      </YStack>
     )
   }
 
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator>
-      <YStack
-        minW={TABLE_WIDTH}
-        borderWidth={1}
-        borderColor="$borderColor"
-        rounded={8}
-        overflow="hidden"
-      >
-        <XStack borderBottomWidth={1} borderColor="$borderColor" bg="$blue3">
-          <TableCell header center width={COLUMN_WIDTHS.index}>
-            序号
-          </TableCell>
-          <TableCell header width={COLUMN_WIDTHS.checkType}>
-            巡检项目
-          </TableCell>
-          <TableCell header width={COLUMN_WIDTHS.checkItem}>
-            检查范围
-          </TableCell>
-          <TableCell header width={COLUMN_WIDTHS.remark}>
-            备注
-          </TableCell>
-          <TableCell header center width={COLUMN_WIDTHS.result}>
-            检查结果/修复
-          </TableCell>
-          <TableCell header center last width={COLUMN_WIDTHS.file}>
-            附件
-          </TableCell>
-        </XStack>
-
-        {rows.length === 0 ? (
-          <XStack width={TABLE_WIDTH} py={22} items="center" justify="center">
-            <Text fontSize={13} color="$gray10">
-              {emptyText}
-            </Text>
-          </XStack>
-        ) : (
-          rows.map((row, index) => (
-            <XStack
-              key={row.id}
-              items="stretch"
-              borderBottomWidth={index === rows.length - 1 ? 0 : 1}
-              borderColor="$borderColor"
-            >
-              <TableCell center width={COLUMN_WIDTHS.index}>
-                <Text fontSize={13} color="$color">
-                  {index + 1}
-                </Text>
-              </TableCell>
-              <TableCell width={COLUMN_WIDTHS.checkType}>
-                <Text width="100%" fontSize={13} color="$color">
-                  {row.checkType || '-'}
-                </Text>
-              </TableCell>
-              <TableCell width={COLUMN_WIDTHS.checkItem}>
-                <Text width="100%" fontSize={13} color="$color">
-                  {row.checkItem || '-'}
-                </Text>
-              </TableCell>
-              <TableCell width={COLUMN_WIDTHS.remark}>
-                <Text width="100%" fontSize={13} color="$color">
-                  {row.remark || '-'}
-                </Text>
-              </TableCell>
-              <TableCell center width={COLUMN_WIDTHS.result}>
-                <ResultCell
-                  mode={mode}
-                  options={options}
-                  row={row}
-                  onPickResult={onPickResult}
-                  onChangeRemark={onChangeRemark}
-                />
-              </TableCell>
-              <TableCell center last width={COLUMN_WIDTHS.file}>
-                <XStack width="100%" justify="center">
-                  <AttachmentLinks urls={row.showUrlList} onOpenUrl={onOpenUrl} />
-                </XStack>
-              </TableCell>
-            </XStack>
-          ))
-        )}
-      </YStack>
-    </ScrollView>
-  )
+  return <InspectionWorkOrderList type={normalizeType(params.type)} />
 }
 
-function ModePill({
-  active,
-  disabled,
-  label,
-  onPress,
-}: {
-  active: boolean
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={disabled ? undefined : onPress}
-    >
-      <YStack
-        px={14}
-        py={7}
-        rounded={999}
-        borderWidth={1}
-        borderColor={(active ? '$blue8' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        opacity={disabled ? 0.4 : 1}
-      >
-        <Text
-          fontSize={12}
-          fontWeight={active ? '600' : '400'}
-          color={active ? '$blue10' : '$gray11'}
-        >
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
-  )
+/* -------------------------------------------------------------------------- */
+/* 列表                                                                       */
+/* -------------------------------------------------------------------------- */
+
+type Filters = {
+  inspectionType: string
+  siteName: string
+  workOrderAudit: string
+  workOrderName: string
+  workOrderState: string
 }
 
-/** 源站审核弹窗的「驳回」是 danger 按钮，这里用红色描边还原 */
-function DangerButton({
-  children,
-  disabled,
-  onPress,
-}: {
-  children: ReactNode
-  disabled?: boolean
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={disabled ? undefined : onPress}
-    >
-      <XStack
-        px={18}
-        py={11}
-        rounded={8}
-        borderWidth={1}
-        borderColor="$red7"
-        bg="$red2"
-        items="center"
-        justify="center"
-        opacity={disabled ? 0.5 : 1}
-      >
-        <Text fontSize={14} fontWeight="500" color="$red10">
-          {children}
-        </Text>
-      </XStack>
-    </Pressable>
-  )
+const EMPTY_FILTERS: Filters = {
+  inspectionType: '',
+  siteName: '',
+  workOrderAudit: '',
+  workOrderName: '',
+  workOrderState: '',
 }
 
-export default function InspectionOrderPage() {
+type ActionNotice = { text: string; tone: 'error' | 'success' }
+
+function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
   const router = useRouter()
-  const params = useLocalSearchParams<{ id?: string; mode?: string }>()
-  const id = toId(params.id)
-  const modeParam = toId(params.mode)
-  const { width } = useWindowDimensions()
-  const compact = width < 600
+  const activeType = type
+  const isInspection = activeType === 'INSPECTION_ORDER'
 
-  const [mode, setMode] = useState<Mode>(() => normalizeMode(modeParam))
-  const [detail, setDetail] = useState<InspectionOrderDetail | null>(null)
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [rows, setRows] = useState<WorkOrderRow[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [form, setForm] = useState({
-    contactOwner: '',
-    contactPhone: '',
-    remark: '',
-  })
-  const [editItems, setEditItems] = useState<EditItem[]>([])
-  const [options, setOptions] = useState<CheckResultOption[]>(
-    DEFAULT_CHECK_RESULT_OPTIONS
+  const [notice, setNotice] = useState<ActionNotice | null>(null)
+  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
+  const [visibleKeys, setVisibleKeys] = useState<string[]>(
+    OPTIONAL_COLUMNS.map((column) => column.key)
   )
-  const [optionsFromDict, setOptionsFromDict] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [auditing, setAuditing] = useState(false)
+  const [inspectionTypeOptions, setInspectionTypeOptions] = useState<
+    SelectOption[]
+  >(FALLBACK_INSPECTION_TYPES)
+
+  // 列设置
+  const [columnOpen, setColumnOpen] = useState(false)
+  const [draftKeys, setDraftKeys] = useState<string[]>([])
+
+  // 完成 / 取消
+  const [completeTarget, setCompleteTarget] = useState<null | WorkOrderRow>(null)
+  const [completeBusy, setCompleteBusy] = useState(false)
+  const [cancelTarget, setCancelTarget] = useState<null | WorkOrderRow>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
+
+  // 转派
+  const [transferRow, setTransferRow] = useState<null | WorkOrderRow>(null)
+  const [transferBusy, setTransferBusy] = useState(false)
+  const [transferError, setTransferError] = useState<null | string>(null)
+  const [transferForm, setTransferForm] = useState({
+    operationManUuid: '',
+    responsiblePersonUuid: '',
+  })
+  const [personOptions, setPersonOptions] = useState<{
+    operationMan: SelectOption[]
+    responsible: SelectOption[]
+  }>({ operationMan: [], responsible: [] })
+
+  // 延期
+  const [extendRow, setExtendRow] = useState<null | WorkOrderRow>(null)
+  const [extendBusy, setExtendBusy] = useState(false)
+  const [extendError, setExtendError] = useState<null | string>(null)
+  const [extendForm, setExtendForm] = useState({
+    end: '',
+    remark: '',
+    start: '',
+  })
+
+  // 审核
+  const [auditRow, setAuditRow] = useState<null | WorkOrderRow>(null)
+  const [auditBusy, setAuditBusy] = useState(false)
+  const [auditError, setAuditError] = useState<null | string>(null)
   const [auditRemark, setAuditRemark] = useState('')
-  const [pickerItemId, setPickerItemId] = useState<null | string>(null)
-  const optionsRef = useRef(options)
 
-  useEffect(() => {
-    optionsRef.current = options
-  }, [options])
+  // 导出
+  const [exportRow, setExportRow] = useState<null | WorkOrderRow>(null)
+  const [exportDetail, setExportDetail] =
+    useState<InspectionOrderDetail | null>(null)
+  const [exportBusy, setExportBusy] = useState(false)
+  const [exportLoading, setExportLoading] = useState(false)
+  const [exportError, setExportError] = useState<null | string>(null)
 
-  // 地址栏 mode 变化（浏览器前进/后退、直接改 URL）时同步本地模式
-  useEffect(() => {
-    setMode(normalizeMode(modeParam))
-  }, [modeParam])
+  const requestSeq = useRef(0)
+  const personsLoaded = useRef(false)
 
-  const applyDetail = useCallback((row: InspectionOrderDetail) => {
-    setForm({
-      contactOwner: row.contactOwner ?? '',
-      contactPhone: row.contactPhone ?? '',
-      remark: row.remark ?? '',
-    })
-    setEditItems(
-      (row.itemList ?? []).map((item) => ({
-        attachmentUrlList: item.attachmentUrlList ?? [],
-        checkItem: item.checkItem ?? '',
-        checkResultCode: resolveCheckResultCode(item),
-        checkResultRemark: item.checkResultRemark ?? '',
-        checkType: item.checkType ?? '',
-        fallbackCheckResultId: item.checkResultId ?? null,
-        id: String(item.id),
-        remark: item.remark ?? '',
-        showUrlList: item.showUrlList ?? [],
-      }))
-    )
-  }, [])
-
-  const loadDetail = useCallback(async () => {
-    if (!id) {
-      setDetail(null)
+  const load = useCallback(
+    async (
+      nextType: WorkOrderType,
+      nextPage: number,
+      nextSize: number,
+      nextFilters: Filters
+    ) => {
+      const seq = requestSeq.current + 1
+      requestSeq.current = seq
+      setLoading(true)
       setError(null)
-      setLoading(false)
-      return false
-    }
-    setLoading(true)
-    try {
-      const row = await getInspectionOrderDetail(id)
-      if (!row || row.id === undefined || row.id === null) {
-        throw new Error('接口未返回巡检单数据')
+      try {
+        const body = await getWorkOrderPage({
+          current: nextPage,
+          pageSize: nextSize,
+          inspectionType:
+            nextType === 'INSPECTION_ORDER'
+              ? nextFilters.inspectionType || undefined
+              : undefined,
+          siteName: nextFilters.siteName.trim() || undefined,
+          workOrderAudit: nextFilters.workOrderAudit || undefined,
+          workOrderName: nextFilters.workOrderName.trim() || undefined,
+          workOrderState: nextFilters.workOrderState || undefined,
+          workOrderType: nextType,
+        })
+        // 快速切换类型 / 翻页时丢弃过期响应
+        if (seq !== requestSeq.current) return
+        setRows(Array.isArray(body.data) ? body.data : [])
+        setTotal(typeof body.total === 'number' ? body.total : 0)
+        setPage(nextPage)
+        setPageSize(nextSize)
+      } catch (err) {
+        if (seq !== requestSeq.current) return
+        setRows([])
+        setTotal(0)
+        setPage(1)
+        setError(errorText(err))
+      } finally {
+        if (seq === requestSeq.current) setLoading(false)
       }
-      setDetail(row)
-      applyDetail(row)
-      setError(null)
-      return true
-    } catch (err) {
-      setDetail(null)
-      setError(`加载巡检单失败：${errorText(err)}`)
-      return false
-    } finally {
-      setLoading(false)
-    }
-  }, [applyDetail, id])
+    },
+    []
+  )
 
+  // 工单类型由路由决定：切换类型时清空筛选并从第一页查询（源站切路由行为）
   useEffect(() => {
-    void loadDetail()
-  }, [loadDetail])
+    setFilters(EMPTY_FILTERS)
+    setNotice(null)
+    void load(activeType, 1, DEFAULT_PAGE_SIZE, EMPTY_FILTERS)
+  }, [activeType, load])
 
-  // 检查结果字典（保存时提交字典 id；失败时沿用源站默认两项）
+  // 巡检类型字典（失败时沿用源站内置选项）
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
-        const dict = await getInspectionCheckResultDict()
+        const dict = await getInspectionTypeTree()
         if (cancelled) return
-        const list = (dict?.valueList ?? [])
+        const list = (dict?.children ?? [])
           .map((item) => ({
-            id: Number(item.id),
             label: String(item.desc ?? ''),
             value: String(item.code ?? ''),
           }))
-          .filter(
-            (item) =>
-              Number.isFinite(item.id) &&
-              item.label !== '' &&
-              item.value !== ''
-          )
-        if (list.length > 0) {
-          setOptions(list)
-          setOptionsFromDict(true)
-        }
+          .filter((item) => item.label !== '' && item.value !== '')
+        if (list.length > 0) setInspectionTypeOptions(list)
       } catch {
-        // 字典不可用时沿用默认两项（与源站 inspection-edit-modal.vue 一致）
+        // 字典不可用时沿用内置选项
       }
     })()
     return () => {
@@ -1040,604 +509,1114 @@ export default function InspectionOrderPage() {
     }
   }, [])
 
-  // 进入编辑模式时用详情重置表单（源站每次打开弹窗都会重新 load）
-  useEffect(() => {
-    if (mode === 'edit' && detail) applyDetail(detail)
-    if (mode !== 'edit') setPickerItemId(null)
-  }, [applyDetail, detail, mode])
+  const pages = Math.max(1, Math.ceil(total / pageSize))
 
-  const switchMode = useCallback(
-    (next: Mode) => {
-      setMode(next)
-      setNotice(null)
-      if (next === 'audit') setAuditRemark('')
-      try {
-        router.setParams({ mode: next })
-      } catch {
-        // 静态部署下地址栏可能无法更新，本地模式已切换
-      }
-    },
-    [router]
-  )
-
-  const goBackToList = useCallback(() => {
-    router.push('/oam/work-orders?type=INSPECTION_ORDER' as any)
-  }, [router])
-
-  const openAttachment = useCallback(async (url: string) => {
-    const target = resolveAttachmentUrl(url)
-    if (!target) {
-      setNotice({ text: '附件地址为空，无法打开。', tone: 'warning' })
-      return
-    }
-    // 源站是 <a target="_blank">：Web 端保持新标签页打开，避免离开当前页面
-    if (Platform.OS === 'web') {
-      window.open(target, '_blank', 'noopener,noreferrer')
-      return
-    }
-    try {
-      await openURL(target)
-    } catch {
-      setNotice({
-        text: '附件打开失败，请确认链接在浏览器中可访问。',
-        tone: 'error',
-      })
-    }
+  const updateFilter = useCallback((key: keyof Filters, value: string) => {
+    setFilters((prev) => ({ ...prev, [key]: value }))
   }, [])
 
-  const updateCheckResult = useCallback((itemId: string, value: string) => {
-    setEditItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? {
-              ...item,
-              checkResultCode: value,
-              // 与源站一致：非异常时清空异常原因
-              checkResultRemark: value === 'exception' ? item.checkResultRemark : '',
-            }
-          : item
-      )
-    )
-  }, [])
-
-  const updateCheckResultRemark = useCallback((itemId: string, text: string) => {
-    setEditItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, checkResultRemark: text } : item
-      )
-    )
-  }, [])
-
-  const submit = useCallback(async () => {
-    if (!detail?.id) return
-    const exception = editItems.find(
-      (item) =>
-        item.checkResultCode === 'exception' && !item.checkResultRemark.trim()
-    )
-    if (exception) {
-      setNotice({
-        text: `「${exception.checkItem}」检查结果为异常，请填写异常原因`,
-        tone: 'warning',
-      })
-      return
-    }
-    setSaving(true)
+  const handleQuery = () => {
     setNotice(null)
-    try {
-      await updateInspectionOrder({
-        contactOwner: form.contactOwner,
-        contactPhone: form.contactPhone,
-        id: detail.id,
-        itemList: editItems.map((item) => ({
-          // 附件保持服务端返回值，避免提交本地文件名
-          attachmentUrlList: item.attachmentUrlList,
-          checkResultId:
-            optionId(optionsRef.current, item.checkResultCode) ??
-            item.fallbackCheckResultId,
-          checkResultRemark:
-            item.checkResultCode === 'exception' ? item.checkResultRemark : '',
-          id: item.id,
-        })),
-        remark: form.remark,
-      })
-      const refreshed = await loadDetail()
-      switchMode('view')
-      setNotice({
-        text: refreshed ? '保存成功' : '保存成功，但刷新详情失败，请重新加载。',
-        tone: refreshed ? 'success' : 'warning',
-      })
-    } catch (err) {
-      setNotice({ text: `保存失败：${errorText(err)}`, tone: 'error' })
-    } finally {
-      setSaving(false)
-    }
-  }, [detail, editItems, form, loadDetail, switchMode])
+    void load(activeType, 1, pageSize, filters)
+  }
 
-  const submitAudit = useCallback(
-    async (audit: 'NOT_PASS' | 'PASS') => {
-      if (!detail?.id) return
-      if (audit === 'NOT_PASS' && !auditRemark.trim()) {
-        setNotice({ text: '请填写审核备注', tone: 'warning' })
-        return
-      }
-      setAuditing(true)
-      setNotice(null)
+  const handleReset = () => {
+    setFilters(EMPTY_FILTERS)
+    setNotice(null)
+    void load(activeType, 1, pageSize, EMPTY_FILTERS)
+  }
+
+  const refresh = () => {
+    setNotice({ text: '刷新成功', tone: 'success' })
+    void load(activeType, page, pageSize, filters)
+  }
+
+  const reloadCurrent = () => load(activeType, page, pageSize, filters)
+
+  const toggleDensity = () =>
+    setTableSize((prev) => (prev === 'small' ? 'middle' : 'small'))
+
+  const openColumnSetting = () => {
+    setDraftKeys([...visibleKeys])
+    setColumnOpen(true)
+  }
+
+  const applyColumnSetting = () => {
+    if (draftKeys.length === 0) {
+      setNotice({ text: '请至少保留一列表格数据', tone: 'error' })
+      return
+    }
+    setVisibleKeys(
+      OPTIONAL_COLUMNS.map((column) => column.key).filter((key) =>
+        draftKeys.includes(key)
+      )
+    )
+    setColumnOpen(false)
+    setNotice({ text: '列设置已更新', tone: 'success' })
+  }
+
+  /** 源站 `exportCsv`：按 OPTIONAL_COLUMNS 导出当前页数据 */
+  const exportCsv = () => {
+    if (rows.length === 0) {
+      setNotice({ text: '暂无可导出的数据', tone: 'error' })
+      return
+    }
+    const header = OPTIONAL_COLUMNS.map((column) => column.label)
+    const body = rows.map((row) => [
+      row.workOrderName ?? '',
+      row.siteName ?? '',
+      TYPE_LABELS[row.workOrderType ?? ''] ?? row.workOrderType ?? '',
+      row.inspectionType ?? '',
+      row.actualProcessingStartTime ?? '',
+      row.actualProcessingEndTime ?? '',
+      row.responsiblePerson ?? '',
+      row.operationMan ?? '',
+      STATE_LABELS[row.workOrderState ?? ''] ?? row.workOrderState ?? '',
+      AUDIT_LABELS[row.workOrderAudit ?? ''] ?? row.workOrderAudit ?? '',
+      row.createdDate ?? '',
+      row.createPerson ?? '',
+    ])
+    const ok = downloadCsv(
+      `${TYPE_LABELS[activeType] || '工单'}-${new Date().toISOString().slice(0, 10)}.csv`,
+      [header, ...body]
+    )
+    setNotice(
+      ok
+        ? { text: `已导出 ${rows.length} 条数据`, tone: 'success' }
+        : { text: '当前平台不支持导出，请在 Web 端使用', tone: 'error' }
+    )
+  }
+
+  /* ---------------------------------------------------------------- 完成 */
+
+  const handleComplete = async () => {
+    if (!completeTarget) return
+    setCompleteBusy(true)
+    try {
+      await completeWorkOrder(completeTarget.id)
+      setCompleteTarget(null)
+      setNotice({ text: '工单已完成', tone: 'success' })
+      await reloadCurrent()
+    } catch (err) {
+      setNotice({ text: `完成失败：${errorText(err)}`, tone: 'error' })
+      setCompleteTarget(null)
+    } finally {
+      setCompleteBusy(false)
+    }
+  }
+
+  /* ---------------------------------------------------------------- 取消 */
+
+  const handleCancel = async () => {
+    if (!cancelTarget) return
+    setCancelBusy(true)
+    try {
+      await cancelWorkOrder(cancelTarget.id)
+      setCancelTarget(null)
+      setNotice({ text: '工单已取消', tone: 'success' })
+      await reloadCurrent()
+    } catch (err) {
+      setNotice({ text: `取消失败：${errorText(err)}`, tone: 'error' })
+      setCancelTarget(null)
+    } finally {
+      setCancelBusy(false)
+    }
+  }
+
+  /* ---------------------------------------------------------------- 转派 */
+
+  const fallbackPersonOptions = (): SelectOption[] => {
+    const names = new Set<string>()
+    for (const row of rows) {
+      if (row.responsiblePerson) names.add(row.responsiblePerson)
+      if (row.operationMan) names.add(row.operationMan)
+    }
+    return [...names].map((name) => ({ label: name, value: name }))
+  }
+
+  const ensureOption = (options: SelectOption[], name?: null | string) => {
+    if (name && !options.some((option) => option.label === name)) {
+      options.push({ label: name, value: name })
+    }
+  }
+
+  const openTransfer = async (row: WorkOrderRow) => {
+    setTransferError(null)
+    setTransferRow(row)
+    setTransferForm({ operationManUuid: '', responsiblePersonUuid: '' })
+
+    // 人员接口只取一次；之后复用首次结果，避免每次打开都退化到列表姓名
+    let responsible: SelectOption[] = [...personOptions.responsible]
+    let operationMan: SelectOption[] = [...personOptions.operationMan]
+    if (!personsLoaded.current) {
       try {
-        await auditInspectionOrder({
-          audit,
-          auditRemark: auditRemark.trim(),
-          id: detail.id,
-        })
-        setAuditRemark('')
-        const refreshed = await loadDetail()
-        setNotice({
-          text: refreshed ? '审核完成' : '审核完成，但刷新详情失败，请重新加载。',
-          tone: refreshed ? 'success' : 'warning',
-        })
-      } catch (err) {
-        setNotice({ text: `审核失败：${errorText(err)}`, tone: 'error' })
-      } finally {
-        setAuditing(false)
+        const [responsibleList, operationManList] = await Promise.all([
+          getResponsiblePersonList(),
+          getOperationManList(),
+        ])
+        responsible = (responsibleList ?? []).map((person) => ({
+          label: personLabel(person),
+          value: person.uuid,
+        }))
+        operationMan = (operationManList ?? []).map((person) => ({
+          label: personLabel(person),
+          value: person.uuid,
+        }))
+      } catch {
+        // 人员接口不可用时退化为使用列表中的已有人员
       }
+      personsLoaded.current = true
+    }
+    if (responsible.length === 0) responsible = fallbackPersonOptions()
+    if (operationMan.length === 0) operationMan = fallbackPersonOptions()
+    ensureOption(responsible, row.responsiblePerson)
+    ensureOption(operationMan, row.operationMan)
+    setPersonOptions({ operationMan, responsible })
+    setTransferForm({
+      operationManUuid:
+        operationMan.find((option) => option.label === row.operationMan)
+          ?.value ?? '',
+      responsiblePersonUuid:
+        responsible.find((option) => option.label === row.responsiblePerson)
+          ?.value ?? '',
+    })
+  }
+
+  const submitTransfer = async () => {
+    if (!transferRow) return
+    if (!transferForm.responsiblePersonUuid) {
+      setTransferError('请选择工作负责人')
+      return
+    }
+    if (transferRow.operationMan && !transferForm.operationManUuid) {
+      setTransferError('请选择接单人')
+      return
+    }
+    setTransferBusy(true)
+    setTransferError(null)
+    try {
+      await appointWorkOrder({
+        id: String(transferRow.id),
+        operationManUuid: transferForm.operationManUuid || undefined,
+        userUuid: transferForm.responsiblePersonUuid,
+      })
+      setTransferRow(null)
+      setNotice({ text: '转派成功', tone: 'success' })
+      await reloadCurrent()
+    } catch (err) {
+      setTransferError(errorText(err))
+    } finally {
+      setTransferBusy(false)
+    }
+  }
+
+  /* ---------------------------------------------------------------- 延期 */
+
+  const openExtend = (row: WorkOrderRow) => {
+    setExtendError(null)
+    setExtendRow(row)
+    setExtendForm({ end: '', remark: '', start: '' })
+  }
+
+  const submitExtend = async () => {
+    if (!extendRow) return
+    const start = extendForm.start.trim()
+    const end = extendForm.end.trim()
+    if (!start || !end) {
+      setExtendError('请选择延期时间')
+      return
+    }
+    if (start >= end) {
+      setExtendError('开始时间不能等于或晚于结束时间')
+      return
+    }
+    if (!extendForm.remark.trim()) {
+      setExtendError('请输入延期原因')
+      return
+    }
+    setExtendBusy(true)
+    setExtendError(null)
+    try {
+      await extendWorkOrder({
+        extensionEndTime: `${end} 00:00:00`,
+        extensionRemark: extendForm.remark.trim(),
+        extensionStartTime: `${start} 00:00:00`,
+        id: String(extendRow.id),
+      })
+      setExtendRow(null)
+      setNotice({ text: '延期成功', tone: 'success' })
+      await reloadCurrent()
+    } catch (err) {
+      setExtendError(errorText(err))
+    } finally {
+      setExtendBusy(false)
+    }
+  }
+
+  /* ---------------------------------------------------------------- 审核 */
+
+  const openAudit = (row: WorkOrderRow) => {
+    setAuditError(null)
+    setAuditRemark('')
+    setAuditRow(row)
+  }
+
+  const submitAudit = async (audit: 'NOT_PASS' | 'PASS') => {
+    if (!auditRow) return
+    if (audit === 'NOT_PASS' && !auditRemark.trim()) {
+      setAuditError('请填写审核备注')
+      return
+    }
+    setAuditBusy(true)
+    setAuditError(null)
+    try {
+      await auditWorkOrder({
+        audit,
+        auditRemark: auditRemark.trim(),
+        id: auditRow.id,
+        type: 'INSPECTION_ORDER',
+      })
+      setAuditRow(null)
+      setNotice({ text: '审核完成', tone: 'success' })
+      await reloadCurrent()
+    } catch (err) {
+      setAuditError(errorText(err))
+    } finally {
+      setAuditBusy(false)
+    }
+  }
+
+  /* ---------------------------------------------------------------- 导出 */
+
+  const openExport = async (row: WorkOrderRow) => {
+    setExportRow(row)
+    setExportDetail(null)
+    setExportError(null)
+    setExportLoading(true)
+    try {
+      const detail = await getInspectionOrderDetail(String(row.id))
+      setExportDetail(detail)
+    } catch (err) {
+      setExportError(`加载巡检单失败：${errorText(err)}`)
+    } finally {
+      setExportLoading(false)
+    }
+  }
+
+  const confirmExport = () => {
+    const row = exportDetail ?? exportRow
+    if (!row) return
+    if (Platform.OS !== 'web') {
+      setExportError('当前平台不支持导出，请在 Web 端使用')
+      return
+    }
+    setExportBusy(true)
+    const lines: string[][] = [
+      ['工单名称', row.workOrderName ?? ''],
+      ['电站', row.siteName ?? ''],
+      ['巡检类型', row.inspectionType ?? ''],
+      ['工作负责人', row.responsiblePerson ?? ''],
+      ['业主名', row.contactOwner ?? ''],
+      ['业主电话', row.contactPhone ?? ''],
+      ['派单时间', row.appointTime || row.createdDate || ''],
+      ['完成时间', row.actualProcessingEndTime || ''],
+      ['摘要', row.remarkPrompt || row.description || ''],
+      ['备注', row.remark ?? ''],
+      [],
+      ['序号', '巡检项目', '检查范围', '备注', '检查结果', '附件'],
+      ...(exportDetail?.itemList ?? []).map((item, index) => [
+        String(index + 1),
+        item.checkType ?? '',
+        item.checkItem ?? '',
+        item.remark ?? '',
+        item.checkResult ?? '',
+        (item.showUrlList ?? []).join(' '),
+      ]),
+    ]
+    const ok = downloadCsv(`${safeFilename(row.workOrderName)}.csv`, lines)
+    setExportBusy(false)
+    if (ok) {
+      setExportRow(null)
+      setExportDetail(null)
+      setNotice({ text: '导出成功', tone: 'success' })
+    } else {
+      setExportError('当前平台不支持导出，请在 Web 端使用')
+    }
+  }
+
+  /* ---------------------------------------------------------------- 列 */
+
+  const optionalColumns = isInspection
+    ? OPTIONAL_COLUMNS
+    : OPTIONAL_COLUMNS.filter((column) => column.key !== 'inspectionType')
+
+  const operationWidth = activeType === 'STRING_UPHOLD_ORDER' ? 240 : 280
+
+  const allColumns: DataTableColumn<WorkOrderRow>[] = [
+    {
+      key: 'workOrderName',
+      title: '名称',
+      width: 220,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.workOrderName)}
+        </Text>
+      ),
     },
-    [auditRemark, detail, loadDetail]
+    {
+      key: 'siteName',
+      title: '电站',
+      width: 200,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.siteName)}
+        </Text>
+      ),
+    },
+    {
+      key: 'workOrderType',
+      title: '工单类型',
+      width: 120,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {TYPE_LABELS[row.workOrderType ?? ''] ?? display(row.workOrderType)}
+        </Text>
+      ),
+    },
+    ...(isInspection
+      ? [
+          {
+            key: 'inspectionType',
+            title: '巡检类型',
+            width: 110,
+            render: (row: WorkOrderRow) => (
+              <Text fontSize={14} color="$color" numberOfLines={1}>
+                {display(row.inspectionType)}
+              </Text>
+            ),
+          } satisfies DataTableColumn<WorkOrderRow>,
+        ]
+      : []),
+    {
+      key: 'actualProcessingStartTime',
+      title: '开始时间',
+      width: 120,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.actualProcessingStartTime)}
+        </Text>
+      ),
+    },
+    {
+      key: 'actualProcessingEndTime',
+      title: '完成时间',
+      width: 120,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.actualProcessingEndTime)}
+        </Text>
+      ),
+    },
+    {
+      key: 'responsiblePerson',
+      title: '工作负责人',
+      width: 120,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.responsiblePerson)}
+        </Text>
+      ),
+    },
+    {
+      key: 'operationMan',
+      title: '接单人',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.operationMan)}
+        </Text>
+      ),
+    },
+    {
+      key: 'workOrderState',
+      title: '工单状态',
+      width: 110,
+      render: (row) => <StateTag row={row} />,
+    },
+    {
+      key: 'workOrderAudit',
+      title: '审核状态',
+      width: 100,
+      render: (row) => <AuditTag row={row} />,
+    },
+    {
+      key: 'createdDate',
+      title: '创建时间',
+      width: 120,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.createdDate)}
+        </Text>
+      ),
+    },
+    {
+      key: 'createPerson',
+      title: '创建人',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.createPerson)}
+        </Text>
+      ),
+    },
+    {
+      fixed: 'right',
+      key: '__operation',
+      title: '操作',
+      width: operationWidth,
+      render: (row) => {
+        const state = row.workOrderState ?? ''
+        const rowType = (row.workOrderType ?? activeType) as WorkOrderType
+        const completed = state === 'Complete'
+        const actions: ReactNode[] = []
+
+        actions.push(
+          <AppButton
+            key="view"
+            size="xs"
+            variant="link"
+            onPress={() => {
+              if (rowType === 'INSPECTION_ORDER') {
+                router.push(
+                  {
+                    pathname: '/oam/work-orders/inspection-detail',
+                    params: { id: String(row.id), mode: 'view' },
+                  } as any
+                )
+                return
+              }
+              router.push(
+                {
+                  pathname: '/oam/work-orders/detail',
+                  params: {
+                    id: String(row.id),
+                    mode: 'view',
+                    type: 'STRING_UPHOLD_ORDER',
+                  },
+                } as any
+              )
+            }}
+          >
+            查看
+          </AppButton>
+        )
+
+        if (!completed) {
+          actions.push(
+            <AppButton
+              key="edit"
+              size="xs"
+              variant="link"
+              onPress={() => {
+                if (rowType === 'INSPECTION_ORDER') {
+                  router.push(
+                    {
+                      pathname: '/oam/work-orders/inspection-detail',
+                      params: { id: String(row.id), mode: 'edit' },
+                    } as any
+                  )
+                  return
+                }
+                router.push(
+                  {
+                    pathname: '/oam/work-orders/edit',
+                    params: {
+                      id: String(row.id),
+                      mode: 'edit',
+                      type: 'STRING_UPHOLD_ORDER',
+                    },
+                  } as any
+                )
+              }}
+            >
+              编辑
+            </AppButton>
+          )
+        }
+
+        // 源站：完成仅对组串维护单（且处理中）开放
+        if (state === 'Processing' && !isInspection) {
+          actions.push(
+            <AppButton
+              key="complete"
+              size="xs"
+              variant="link"
+              onPress={() => setCompleteTarget(row)}
+            >
+              完成
+            </AppButton>
+          )
+        }
+
+        if (!completed) {
+          actions.push(
+            <AppButton
+              key="transfer"
+              size="xs"
+              variant="link"
+              onPress={() => void openTransfer(row)}
+            >
+              转派
+            </AppButton>
+          )
+          actions.push(
+            <AppButton
+              key="extend"
+              size="xs"
+              variant="link"
+              onPress={() => openExtend(row)}
+            >
+              延期
+            </AppButton>
+          )
+        }
+
+        // 源站：取消 / 导出 / 审核 仅巡检单（组串维护单不提供）
+        if (isInspection && !completed) {
+          actions.push(
+            <AppButton
+              key="cancel"
+              size="xs"
+              variant="link"
+              danger
+              onPress={() => setCancelTarget(row)}
+            >
+              取消
+            </AppButton>
+          )
+        }
+        if (isInspection) {
+          actions.push(
+            <AppButton
+              key="export"
+              size="xs"
+              variant="link"
+              onPress={() => void openExport(row)}
+            >
+              导出
+            </AppButton>
+          )
+          if (row.workOrderAudit === 'PENDING_AUDIT') {
+            actions.push(
+              <AppButton
+                key="audit"
+                size="xs"
+                variant="link"
+                onPress={() => openAudit(row)}
+              >
+                审核
+              </AppButton>
+            )
+          }
+        }
+
+        return (
+          <XStack gap={8} items="center" justify="flex-end" flexWrap="wrap">
+            {actions}
+          </XStack>
+        )
+      },
+    },
+  ]
+
+  const columns = allColumns.filter(
+    (column) =>
+      column.key === '__operation' || visibleKeys.includes(column.key)
   )
 
-  const stateCode = detail?.workOrderState ?? ''
-  const canEdit = !detail || stateCode !== 'Complete'
-  const canAudit = isPendingAudit(detail?.workOrderAudit)
-  /** 源站列表按状态隐藏入口；直接带 mode 进入时降级为只读并给出说明 */
-  const effectiveMode: Mode =
-    mode === 'edit' && !canEdit
-      ? 'view'
-      : mode === 'audit' && !canAudit
-        ? 'view'
-        : mode
-
-  const rows = useMemo<Row[]>(() => {
-    if (effectiveMode === 'edit') {
-      return editItems.map((item) => ({
-        attachmentUrlList: item.attachmentUrlList,
-        checkItem: item.checkItem,
-        checkResultCode: item.checkResultCode,
-        checkResultRaw: optionLabel(options, item.checkResultCode),
-        checkResultRemark: item.checkResultRemark,
-        checkType: item.checkType,
-        id: item.id,
-        remark: item.remark,
-        showUrlList: item.showUrlList,
-      }))
-    }
-    return (detail?.itemList ?? []).map((item) => ({
-      attachmentUrlList: item.attachmentUrlList ?? [],
-      checkItem: item.checkItem ?? '',
-      checkResultCode: resolveCheckResultCode(item),
-      checkResultRaw: item.checkResult ?? null,
-      checkResultRemark: item.checkResultRemark ?? '',
-      checkType: item.checkType ?? '',
-      id: String(item.id),
-      remark: item.remark ?? '',
-      showUrlList: item.showUrlList ?? [],
-    }))
-  }, [detail, editItems, effectiveMode, options])
-
-  const pickerRow = rows.find((row) => row.id === pickerItemId) ?? null
-  const modeMeta = MODE_META[effectiveMode]
+  const pageTitle =
+    activeType === 'INSPECTION_ORDER' ? '巡检工单' : '组串维护工单'
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb
-        pageTitle="巡检单"
-        items={[{ label: '工单列表' }, { label: modeMeta.title }]}
-       hideTitle />
-
-      <YStack gap={8}>
-        <XStack
-          gap={12}
-          items="flex-start"
-          justify="space-between"
-          flexWrap="wrap"
-          width="100%"
-        >
-          <YStack flex={1} minW={240} gap={4}>
-            <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-              {modeMeta.title}
-            </Text>
-            <Text fontSize={13} color="$gray10">
-              {display(detail?.workOrderName, '巡检单')} ·{' '}
-              {display(detail?.siteName)}
-              {detail ? ` · 工单状态：${orderStateText(detail)}` : ''}
-            </Text>
-          </YStack>
-
-          {detail ? (
-            <XStack gap={6} flexWrap="wrap">
-              {MODE_TABS.map((tab) => (
-                <ModePill
-                  key={tab.value}
-                  active={effectiveMode === tab.value}
-                  label={tab.label}
-                  disabled={
-                    tab.value === 'edit'
-                      ? !canEdit
-                      : tab.value === 'audit'
-                        ? !canAudit
-                        : false
-                  }
-                  onPress={() => switchMode(tab.value)}
-                />
-              ))}
-            </XStack>
-          ) : null}
-        </XStack>
-
-        {detail && !canEdit ? (
-          <Text fontSize={12} color="$gray10">
-            工单已完成，源站列表不提供「编辑」入口，编辑与保存已禁用。
-          </Text>
-        ) : null}
-        {detail && !canAudit ? (
-          <Text fontSize={12} color="$gray10">
-            {`审核状态为「${auditText(detail.workOrderAudit)}」，源站仅在「待审核」时提供「审核」入口，审核操作已禁用。`}
-          </Text>
-        ) : null}
-      </YStack>
-
-      {!id ? (
-        <YStack
-          bg="$backgroundStrong"
-          borderWidth={1}
-          borderColor="$borderColor"
-          rounded={12}
-          p={28}
-          items="center"
-          gap={10}
-        >
-          <Text fontSize={14} color="$gray11" text="center">
-            缺少巡检单 id
-          </Text>
-          <Text fontSize={12} color="$gray10" text="center">
-            请从工单列表进入，或在地址中带上 ?id=巡检单id&amp;mode=view。
-          </Text>
-          <AppButton size="sm" onPress={goBackToList}>
-            返回工单列表
-          </AppButton>
-        </YStack>
-      ) : error ? (
-        <YStack
-          bg="$backgroundStrong"
-          borderWidth={1}
-          borderColor="$red7"
-          rounded={12}
-          p={18}
-          gap={12}
-        >
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-          <XStack gap={8}>
-            <AppButton size="sm" onPress={() => void loadDetail()}>
-              重试
+    <PageShell title={pageTitle}>
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="default" onPress={handleReset}>
+              重置
             </AppButton>
-            <AppButton size="sm" variant="outline" onPress={goBackToList}>
-              返回工单列表
+            <AppButton variant="primary" onPress={handleQuery}>
+              查询
             </AppButton>
-          </XStack>
-        </YStack>
-      ) : loading && !detail ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
-      ) : detail ? (
-        <>
-          <Panel title="基础信息">
-            <MetaGrid>
-              <MetaField label="电站名称：" value={display(detail.siteName)} />
-              <MetaField
-                label="工作负责人："
-                value={display(detail.responsiblePerson)}
-              />
-              {effectiveMode === 'edit'
-                ? [
-                    <MetaField key="owner-edit" label="业主名：">
-                      <AppInput
-                        value={form.contactOwner}
-                        onChangeText={(text) =>
-                          setForm((prev) => ({ ...prev, contactOwner: text }))
-                        }
-                        placeholder="请输入业主名"
-                      />
-                    </MetaField>,
-                    <MetaField key="phone-edit" label="业主电话：">
-                      <AppInput
-                        value={form.contactPhone}
-                        onChangeText={(text) =>
-                          setForm((prev) => ({ ...prev, contactPhone: text }))
-                        }
-                        placeholder="请输入业主电话"
-                      />
-                    </MetaField>,
-                  ]
-                : [
-                    <MetaField
-                      key="owner-view"
-                      label="业主名："
-                      value={display(detail.contactOwner)}
-                    />,
-                    <MetaField
-                      key="phone-view"
-                      label="业主电话："
-                      value={display(detail.contactPhone)}
-                    />,
-                  ]}
-              <MetaField
-                label="屋顶结构："
-                value={display(detail.roofStructure)}
-              />
-              <MetaField
-                label="派单时间："
-                value={display(detail.appointTime || detail.createdDate)}
-              />
-              <MetaField
-                label="完成时间："
-                value={display(detail.actualProcessingEndTime)}
-              />
-              <MetaField
-                label="巡检类型："
-                value={display(detail.inspectionType)}
-              />
-              <MetaField label="工单状态：" value={orderStateText(detail)} />
-              {effectiveMode === 'edit'
-                ? null
-                : [
-                    <MetaField
-                      key="order-type"
-                      label="工单类型："
-                      value={orderTypeText(detail)}
-                    />,
-                    <MetaField
-                      key="operation-man"
-                      label="接单人："
-                      value={display(detail.operationMan)}
-                    />,
-                    <MetaField
-                      key="extension"
-                      label="延期时间："
-                      value={extensionText(detail)}
-                    />,
-                  ]}
-            </MetaGrid>
-
-            {effectiveMode !== 'edit' && detail.extensionRemark ? (
-              <YStack mt={14}>
-                <MetaField
-                  label="延期原因："
-                  value={display(detail.extensionRemark)}
-                />
-              </YStack>
-            ) : null}
-
-            <YStack mt={14}>
-              <MetaField label="摘要：" value={summaryText(detail)} />
-            </YStack>
-          </Panel>
-
-          <Panel
-            note={
-              effectiveMode === 'edit'
-                ? '检查结果取自字典 order_inspection_item_check_result'
-                : undefined
-            }
-            title="巡检项目列表"
-          >
-            <ItemsTable
-              mode={effectiveMode}
-              options={options}
-              rows={rows}
-              onOpenUrl={(url) => void openAttachment(url)}
-              onPickResult={(itemId) => setPickerItemId(itemId)}
-              onChangeRemark={updateCheckResultRemark}
+          </>
+        }
+      >
+        <FilterGrid>
+          <FilterRow label="名称">
+            <AppInput
+              value={filters.workOrderName}
+              onChangeText={(value) => updateFilter('workOrderName', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
             />
-            {effectiveMode === 'edit' ? (
-              <YStack mt={10} gap={4}>
-                <Text fontSize={12} color="$gray10">
-                  附件新增上传暂未接入：源站编辑弹窗的上传控件仅做本地预览（before-upload
-                  返回 false），保存时回传的是服务端已有附件地址。
-                </Text>
-                {optionsFromDict ? null : (
-                  <Text fontSize={12} color="$gray10">
-                    检查结果字典未取到，暂按源站默认项（正常 / 异常）展示。
-                  </Text>
-                )}
-              </YStack>
-            ) : null}
-          </Panel>
-
-          <Panel title="备注">
-            {effectiveMode === 'edit' ? (
-              <YStack gap={6}>
-                <AppTextArea
-                  value={form.remark}
-                  onChangeText={(text) =>
-                    setForm((prev) => ({ ...prev, remark: text.slice(0, 255) }))
-                  }
-                  placeholder="请输入"
-                  numberOfLines={4}
-                />
-                <XStack justify="flex-end">
-                  <Text fontSize={12} color="$gray10">
-                    {`${form.remark.length}/255`}
-                  </Text>
-                </XStack>
-              </YStack>
-            ) : (
-              <YStack gap={6}>
-                <YStack
-                  minH={96}
-                  borderWidth={1}
-                  borderColor="$borderColor"
-                  rounded={8}
-                  bg="$background"
-                  px={14}
-                  py={10}
-                >
-                  <Text
-                    fontSize={14}
-                    color={detail.remark ? '$color' : '$gray10'}
-                  >
-                    {detail.remark || '暂无备注'}
-                  </Text>
-                </YStack>
-                <XStack justify="flex-end">
-                  <Text fontSize={12} color="$gray10">
-                    {`${(detail.remark ?? '').length}/255`}
-                  </Text>
-                </XStack>
-              </YStack>
-            )}
-          </Panel>
-
-          {effectiveMode === 'audit' ? (
-            <Panel title="审核工单">
-              <YStack gap={14}>
-                <MetaGrid columns={compact ? 1 : 2}>
-                  <MetaField
-                    label="名称"
-                    value={display(detail.workOrderName)}
-                  />
-                  <MetaField label="电站" value={display(detail.siteName)} />
-                  <MetaField
-                    label="工作负责人："
-                    value={display(detail.responsiblePerson)}
-                  />
-                  <MetaField
-                    label="当前状态"
-                    value={orderStateText(detail)}
-                  />
-                </MetaGrid>
-                <MetaField label="工单说明" value={summaryText(detail)} />
-
-                <YStack gap={6}>
-                  <XStack gap={4} items="center" flexWrap="wrap">
-                    <Text fontSize={14} color="$gray10">
-                      审核备注
-                    </Text>
-                    {auditRemark.length === 0 ? (
-                      <Text fontSize={14} color="$gray10">
-                        （不通过时必填）
-                      </Text>
-                    ) : null}
-                  </XStack>
-                  <AppTextArea
-                    value={auditRemark}
-                    onChangeText={(text) => setAuditRemark(text.slice(0, 200))}
-                    placeholder="请输入审核备注"
-                    numberOfLines={3}
-                  />
-                  <XStack justify="flex-end">
-                    <Text fontSize={12} color="$gray10">
-                      {`${auditRemark.length}/200`}
-                    </Text>
-                  </XStack>
-                </YStack>
-              </YStack>
-            </Panel>
+          </FilterRow>
+          <FilterRow label="电站">
+            <AppInput
+              value={filters.siteName}
+              onChangeText={(value) => updateFilter('siteName', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          {isInspection ? (
+            <FilterRow label="巡检类型">
+              <AppSelect
+                options={inspectionTypeOptions}
+                value={filters.inspectionType}
+                placeholder="请选择"
+                allowClear
+                onChange={(value) => updateFilter('inspectionType', value)}
+              />
+            </FilterRow>
           ) : null}
+          <FilterRow label="工单状态">
+            <AppSelect
+              options={STATE_OPTIONS}
+              value={filters.workOrderState}
+              placeholder="请选择"
+              allowClear
+              onChange={(value) => updateFilter('workOrderState', value)}
+            />
+          </FilterRow>
+          <FilterRow label="审核状态">
+            <AppSelect
+              options={AUDIT_OPTIONS}
+              value={filters.workOrderAudit}
+              placeholder="请选择"
+              allowClear
+              onChange={(value) => updateFilter('workOrderAudit', value)}
+            />
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
 
-          <YStack
-            bg="$backgroundStrong"
-            borderWidth={1}
-            borderColor="$borderColor"
-            rounded={12}
-            px={18}
-            py={14}
-            gap={12}
-            width="100%"
+      <TableCard
+        toolbar={
+          <TableToolbar
+            size={tableSize}
+            onExport={exportCsv}
+            onRefresh={refresh}
+            onToggleDensity={toggleDensity}
+            onColumnSetting={openColumnSetting}
           >
-            {notice ? <NoticeBar notice={notice} /> : null}
-
-            <XStack gap={10} flexWrap="wrap" justify="flex-end" items="center">
-              {saving || auditing ? (
-                <Text fontSize={12} color="$gray10" mr="auto">
-                  {saving ? '提交中…' : '审核处理中…'}
-                </Text>
-              ) : null}
-              {effectiveMode === 'edit' ? (
-                <>
-                  <AppButton
-                    disabled={saving}
-                    variant="outline"
-                    onPress={() => switchMode('view')}
-                  >
-                    取 消
-                  </AppButton>
-                  <AppButton
-                    disabled={saving || !detail.id}
-                    onPress={() => void submit()}
-                  >
-                    提 交
-                  </AppButton>
-                </>
-              ) : effectiveMode === 'audit' ? (
-                <>
-                  <AppButton
-                    disabled={auditing}
-                    variant="outline"
-                    onPress={() => switchMode('view')}
-                  >
-                    取 消
-                  </AppButton>
-                  <DangerButton
-                    disabled={auditing}
-                    onPress={() => void submitAudit('NOT_PASS')}
-                  >
-                    驳 回
-                  </DangerButton>
-                  <AppButton
-                    disabled={auditing}
-                    onPress={() => void submitAudit('PASS')}
-                  >
-                    审核通过
-                  </AppButton>
-                </>
-              ) : (
-                <>
-                  <AppButton variant="outline" onPress={goBackToList}>
-                    返回列表
-                  </AppButton>
-                  {canEdit ? (
-                    <AppButton
-                      variant="outline"
-                      onPress={() => switchMode('edit')}
-                    >
-                      编辑
-                    </AppButton>
-                  ) : null}
-                  {canAudit ? (
-                    <AppButton onPress={() => switchMode('audit')}>审核</AppButton>
-                  ) : null}
-                </>
-              )}
-            </XStack>
+            {isInspection ? (
+              <AppButton
+                variant="primary"
+                onPress={() =>
+                  router.push(
+                    {
+                      pathname: '/oam/work-orders/edit',
+                      params: { mode: 'create', type: 'INSPECTION_ORDER' },
+                    } as any
+                  )
+                }
+              >
+                新建巡检单
+              </AppButton>
+            ) : null}
+          </TableToolbar>
+        }
+      >
+        {notice ? (
+          <Text
+            fontSize={12}
+            color={notice.tone === 'error' ? '$red10' : '$green10'}
+            mb={8}
+          >
+            {notice.text}
+          </Text>
+        ) : null}
+        {error ? (
+          <YStack mb={12}>
+            <Alert variant="error" title="加载失败" message={error} />
           </YStack>
-        </>
-      ) : null}
+        ) : null}
 
-      <Text fontSize={12} color="$gray10">
-        暂未实现：巡检单导出（源站依赖浏览器打印生成 PDF/CSV）与附件新增上传；
-        页面仅通过详情接口展示、保存已有数据，不做本地假数据兜底。
-      </Text>
+        <DataTable
+          columns={columns}
+          rows={rows}
+          size={tableSize}
+          loading={loading}
+          emptyText="暂无数据"
+          rowKey={(row) => String(row.id)}
+        />
 
-      <ResultPickerModal
-        open={Boolean(pickerRow)}
-        options={options}
-        title="请选择检查结果"
-        value={pickerRow?.checkResultCode ?? null}
-        onClose={() => setPickerItemId(null)}
-        onSelect={(value) => {
-          if (pickerItemId) updateCheckResult(pickerItemId, value)
+        <TablePager
+          page={page}
+          pageSize={pageSize}
+          pages={pages}
+          total={total}
+          loading={loading}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onPageChange={(next) => void load(activeType, next, pageSize, filters)}
+          onPageSizeChange={(size) => void load(activeType, 1, size, filters)}
+        />
+      </TableCard>
+
+      {/* 列设置 */}
+      <AppModal
+        open={columnOpen}
+        onClose={() => setColumnOpen(false)}
+        title="列设置"
+        width={420}
+        footer={
+          <XStack justify="space-between" items="center" width="100%">
+            <AppButton
+              variant="link"
+              onPress={() =>
+                setDraftKeys(optionalColumns.map((column) => column.key))
+              }
+            >
+              恢复默认
+            </AppButton>
+            <XStack gap={8}>
+              <AppButton variant="default" onPress={() => setColumnOpen(false)}>
+                取消
+              </AppButton>
+              <AppButton variant="primary" onPress={applyColumnSetting}>
+                确定
+              </AppButton>
+            </XStack>
+          </XStack>
+        }
+      >
+        <YStack gap={12}>
+          <Text fontSize={14} color="$gray10">
+            勾选需要在表格中展示的列，操作列为固定列。
+          </Text>
+          {optionalColumns.map((item) => (
+            <Checkbox
+              key={item.key}
+              label={item.label}
+              checked={draftKeys.includes(item.key)}
+              onChange={() =>
+                setDraftKeys((prev) => toggleKey(prev, item.key))
+              }
+            />
+          ))}
+        </YStack>
+      </AppModal>
+
+      {/* 完成确认 */}
+      <ConfirmModal
+        open={completeTarget !== null}
+        title="提示"
+        message={`请确认是否完成工单「${completeTarget?.workOrderName ?? ''}」？完成后工单状态将变为已完成。`}
+        confirmText="确定"
+        cancelText="取消"
+        onConfirm={() => void handleComplete()}
+        onCancel={() => {
+          if (!completeBusy) setCompleteTarget(null)
         }}
       />
-    </YStack>
+
+      {/* 取消确认 */}
+      <ConfirmModal
+        open={cancelTarget !== null}
+        title="提示"
+        message={`请确认是否取消！${cancelTarget ? `\n${cancelTarget.workOrderName}（${cancelTarget.siteName || '-'}）` : ''}`}
+        confirmText="确认"
+        cancelText="取消"
+        danger
+        onConfirm={() => void handleCancel()}
+        onCancel={() => {
+          if (!cancelBusy) setCancelTarget(null)
+        }}
+      />
+
+      {/* 转派工单 */}
+      <AppModal
+        open={transferRow !== null}
+        onClose={() => {
+          if (!transferBusy) setTransferRow(null)
+        }}
+        title="转派工单"
+        width={620}
+        footer={
+          <>
+            <AppButton
+              variant="default"
+              onPress={() => setTransferRow(null)}
+              disabled={transferBusy}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              variant="primary"
+              loading={transferBusy}
+              onPress={() => void submitTransfer()}
+            >
+              确定
+            </AppButton>
+          </>
+        }
+      >
+        {transferRow ? (
+          <Descriptions
+            bordered
+            size="sm"
+            columns={2}
+            items={[
+              {
+                label: '工单名称',
+                span: 2,
+                value: display(transferRow.workOrderName),
+              },
+              { label: '电站', value: display(transferRow.siteName) },
+              {
+                label: '当前负责人',
+                value: display(transferRow.responsiblePerson),
+              },
+            ]}
+          />
+        ) : null}
+        <FormItem label="工作负责人" required>
+          <AppSelect
+            options={personOptions.responsible}
+            value={transferForm.responsiblePersonUuid}
+            placeholder="请选择工作负责人"
+            allowClear
+            onChange={(value) =>
+              setTransferForm((prev) => ({
+                ...prev,
+                responsiblePersonUuid: value,
+              }))
+            }
+          />
+        </FormItem>
+        <FormItem label="接单人">
+          <AppSelect
+            options={personOptions.operationMan}
+            value={transferForm.operationManUuid}
+            placeholder="请选择接单人"
+            allowClear
+            onChange={(value) =>
+              setTransferForm((prev) => ({ ...prev, operationManUuid: value }))
+            }
+          />
+        </FormItem>
+        {transferError ? (
+          <Text fontSize={12} color="$red10">
+            {transferError}
+          </Text>
+        ) : null}
+      </AppModal>
+
+      {/* 延期 */}
+      <AppModal
+        open={extendRow !== null}
+        onClose={() => {
+          if (!extendBusy) setExtendRow(null)
+        }}
+        title="延期"
+        width={620}
+        footer={
+          <>
+            <AppButton
+              variant="default"
+              onPress={() => setExtendRow(null)}
+              disabled={extendBusy}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              variant="primary"
+              loading={extendBusy}
+              onPress={() => void submitExtend()}
+            >
+              确定
+            </AppButton>
+          </>
+        }
+      >
+        <FormItem label="延期时间" required>
+          <XStack gap={8} items="center" width="100%">
+            <YStack flex={1} minW={0}>
+              <DateField
+                value={extendForm.start}
+                onChange={(value) =>
+                  setExtendForm((prev) => ({ ...prev, start: value }))
+                }
+                mode="date"
+                placeholder="开始日期"
+              />
+            </YStack>
+            <Text fontSize={14} color="$gray10">
+              至
+            </Text>
+            <YStack flex={1} minW={0}>
+              <DateField
+                value={extendForm.end}
+                onChange={(value) =>
+                  setExtendForm((prev) => ({ ...prev, end: value }))
+                }
+                mode="date"
+                placeholder="结束日期"
+              />
+            </YStack>
+          </XStack>
+        </FormItem>
+        <FormItem label="延期原因" required>
+          <AppTextArea
+            value={extendForm.remark}
+            onChangeText={(text) =>
+              setExtendForm((prev) => ({ ...prev, remark: text.slice(0, 200) }))
+            }
+            placeholder="请输入延期原因"
+            numberOfLines={3}
+          />
+        </FormItem>
+        {extendError ? (
+          <Text fontSize={12} color="$red10">
+            {extendError}
+          </Text>
+        ) : null}
+      </AppModal>
+
+      {/* 审核 */}
+      <AppModal
+        open={auditRow !== null}
+        onClose={() => {
+          if (!auditBusy) setAuditRow(null)
+        }}
+        title="审核工单"
+        width={640}
+        footer={
+          <>
+            <AppButton
+              variant="danger"
+              loading={auditBusy}
+              onPress={() => void submitAudit('NOT_PASS')}
+            >
+              驳回
+            </AppButton>
+            <AppButton
+              variant="primary"
+              loading={auditBusy}
+              onPress={() => void submitAudit('PASS')}
+            >
+              审核通过
+            </AppButton>
+          </>
+        }
+      >
+        {auditRow ? (
+          <Descriptions
+            bordered
+            size="sm"
+            columns={2}
+            items={[
+              { label: '名称', value: display(auditRow.workOrderName) },
+              { label: '电站', value: display(auditRow.siteName) },
+              {
+                label: '工作负责人',
+                value: display(auditRow.responsiblePerson),
+              },
+              { label: '当前状态', value: stateText(auditRow) },
+              {
+                label: '工单说明',
+                span: 2,
+                value: display(auditRow.description),
+              },
+            ]}
+          />
+        ) : null}
+        <FormItem label="审核备注" hint="不通过时必填">
+          <AppTextArea
+            value={auditRemark}
+            onChangeText={(text) => setAuditRemark(text.slice(0, 200))}
+            placeholder="请输入审核备注"
+            numberOfLines={3}
+          />
+        </FormItem>
+        {auditError ? (
+          <Text fontSize={12} color="$red10">
+            {auditError}
+          </Text>
+        ) : null}
+      </AppModal>
+
+      {/* 导出 */}
+      <AppModal
+        open={exportRow !== null}
+        onClose={() => {
+          if (!exportBusy) {
+            setExportRow(null)
+            setExportDetail(null)
+          }
+        }}
+        title="导出"
+        width={560}
+        footer={
+          <>
+            <AppButton
+              variant="default"
+              onPress={() => {
+                setExportRow(null)
+                setExportDetail(null)
+              }}
+              disabled={exportBusy}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              variant="primary"
+              loading={exportBusy}
+              disabled={exportLoading}
+              onPress={confirmExport}
+            >
+              确认导出
+            </AppButton>
+          </>
+        }
+      >
+        <Text fontSize={14} color="$color">
+          确认导出该巡检单吗？
+        </Text>
+        <Descriptions
+          bordered
+          size="sm"
+          columns={1}
+          items={[
+            {
+              label: '工单名称',
+              value: display(exportDetail?.workOrderName ?? exportRow?.workOrderName),
+            },
+            {
+              label: '电站',
+              value: display(exportDetail?.siteName ?? exportRow?.siteName),
+            },
+            {
+              label: '巡检类型',
+              value: display(
+                exportDetail?.inspectionType ?? exportRow?.inspectionType
+              ),
+            },
+          ]}
+        />
+        {exportLoading ? (
+          <Text fontSize={12} color="$gray10">
+            加载中…
+          </Text>
+        ) : null}
+        {exportError ? (
+          <Text fontSize={12} color="$red10">
+            {exportError}
+          </Text>
+        ) : null}
+      </AppModal>
+    </PageShell>
   )
 }

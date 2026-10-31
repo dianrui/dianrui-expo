@@ -1,18 +1,20 @@
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-} from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { PageShell } from '@/components/PageShell'
+import { TablePager } from '@/components/TablePager'
+import { CardBox, FilterCard, FilterGrid, FilterRow } from '@/components/kit/TableShell'
+import { EmptyState } from '@/components/kit/EmptyState'
+import { FormItem } from '@/components/kit/FormItem'
+import { AppModal } from '@/components/kit/Modal'
+import { Tag } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
-import { NavIcon } from '@/components/icons'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { ApiError } from '@/lib/api/client'
 import {
   appointAlarmDispatch,
@@ -27,10 +29,22 @@ import {
   type WorkOrderPerson,
 } from '@/lib/api/work-order-dispatch'
 
+/**
+ * 一键派单 / 单独派单
+ *
+ * 对应源站 src/views/oam/devops/work-order/alarm/dispatch.vue：
+ *  - 顶部筛选卡：搜索（电站名称或设备 SN）· 告警状态 · 是否已派单 → 重置 / 查询；
+ *  - 列表卡：按电站分组的告警卡片（站点名 + 一键派单 / 一键消除 / 展开）
+ *    → 展开后的告警表（设备名称 / 故障类型 / 告警类型 / 告警SN / 告警时间 /
+ *    级别 / 操作）→ 分页；
+ *  - 派单弹窗：工作负责人*、接单人*，取消 / 确定；
+ *  - 消除确认弹窗：源站 Modal.confirm 的标题、内容、危险确认按钮。
+ *
+ * 接口、入参、错误兜底与跳转逻辑保持原实现，只替换视图层控件。
+ */
+
 const PAGE_SIZE = 10
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
-/** 源站 .alarm-table 的 grid 列宽（min-width: 1080px） */
-const TABLE_WIDTH = 995
 
 const STATUS_OPTIONS: { label: string; value: AlarmDispatchStatus }[] = [
   { label: '当前告警', value: 'NOT_RECOVERED' },
@@ -41,16 +55,6 @@ const ORDERED_OPTIONS = [
   { label: '未派单', value: 'false' },
   { label: '已派单', value: 'true' },
 ]
-
-const TABLE_COLUMNS = [
-  { key: 'devName', title: '设备名称', width: 160 },
-  { key: 'category', title: '故障类型', width: 120 },
-  { key: 'alarmCause', title: '告警类型', width: 130 },
-  { key: 'devSn', title: '告警SN', width: 175 },
-  { key: 'raiseTime', title: '告警时间', width: 140 },
-  { key: 'level', title: '级别', width: 80 },
-  { key: 'actions', title: '操作', width: 190 },
-] as const
 
 type Filters = {
   keyword: string
@@ -98,103 +102,24 @@ function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
-/** 源站 levelClass：按 alarmLevelDesc 的文案映射标签配色 */
-function levelStyle(level: null | string | undefined) {
-  if (level === '紧急') {
-    return { bg: '#fff1f0', border: '#ffa39e', color: '#cf1322' }
-  }
-  if (level === '重要') {
-    return { bg: '#fff7e6', border: '#ffd591', color: '#d46b08' }
-  }
-  if (level === '忽略') {
-    return { bg: '#f5f5f5', border: '#d9d9d9', color: '#595959' }
-  }
-  return { bg: '#fffbe6', border: '#ffe58f', color: '#d89614' }
+/** 源站 levelClass：等级文案 → kit Tag 变体（紧急红 / 重要橙 / 忽略灰 / 其余黄） */
+function levelVariant(level: null | string | undefined) {
+  if (level === '紧急') return 'error' as const
+  if (level === '重要') return 'warning' as const
+  if (level === '忽略') return 'default' as const
+  return 'warning' as const
 }
 
 function LevelTag({ level }: { level: null | string | undefined }) {
-  const style = levelStyle(level)
   return (
-    <XStack
-      minW={40}
-      px={8}
-      py={2}
-      rounded={12}
-      borderWidth={1}
-      borderColor={style.border as any}
-      bg={style.bg as any}
-      items="center"
-      justify="center"
-    >
-      <Text fontSize={11} color={style.color as any} numberOfLines={1}>
-        {display(level)}
-      </Text>
-    </XStack>
+    <Tag variant={levelVariant(level)} size="md">
+      {display(level)}
+    </Tag>
   )
 }
 
-function LinkAction({
-  color,
-  disabled,
-  label,
-  onPress,
-}: {
-  color: string
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      hitSlop={6}
-      onPress={onPress}
-      style={{ opacity: disabled ? 0.45 : 1 }}
-    >
-      <Text fontSize={12} color={color as any}>
-        {label}
-      </Text>
-    </Pressable>
-  )
-}
-
-function OutlinePill({
-  color,
-  disabled,
-  label,
-  onPress,
-}: {
-  color: string
-  disabled?: boolean
-  label: string
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={{ opacity: disabled ? 0.45 : 1 }}
-    >
-      <XStack
-        height={30}
-        px={12}
-        rounded={16}
-        borderWidth={1}
-        borderColor={color as any}
-        items="center"
-        justify="center"
-      >
-        <Text fontSize={14} color={color as any}>
-          {label}
-        </Text>
-      </XStack>
-    </Pressable>
-  )
-}
-
-function AlarmTable({
+/** 电站卡片内的告警表（源站 `.alarm-table` 的 7 列）。 */
+function SiteAlarmTable({
   busy,
   onClear,
   onDispatch,
@@ -205,301 +130,113 @@ function AlarmTable({
   onDispatch: (item: AlarmDispatchItem) => void
   site: AlarmDispatchSite
 }) {
-  const items = Array.isArray(site.itemList) ? site.itemList : []
-  const lastIndex = TABLE_COLUMNS.length - 1
+  const rows = Array.isArray(site.itemList) ? site.itemList : []
 
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
-      <YStack
-        minW={TABLE_WIDTH}
-        mb={12}
-        ml={18}
-        mr={18}
-        rounded={8}
-        overflow="hidden"
-      >
-        <XStack bg="#dfeeff" minH={40} items="center">
-          {TABLE_COLUMNS.map((column, index) => (
-            <XStack
-              key={column.key}
-              width={column.width}
-              minH={40}
-              px={12}
-              items="center"
-              borderRightWidth={index === lastIndex ? 0 : 1}
-              borderColor="rgb(255 255 255 / 80%)"
+  const columns = useMemo<DataTableColumn<AlarmDispatchItem>[]>(
+    () => [
+      {
+        key: 'devName',
+        title: '设备名称',
+        width: 160,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={1}>
+            {display(row.devName)}
+          </Text>
+        ),
+      },
+      {
+        key: 'category',
+        title: '故障类型',
+        width: 120,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={1}>
+            {display(row.category)}
+          </Text>
+        ),
+      },
+      {
+        key: 'alarmCause',
+        title: '告警类型',
+        width: 130,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={1}>
+            {display(row.alarmCause || row.name)}
+          </Text>
+        ),
+      },
+      {
+        key: 'devSn',
+        title: '告警SN',
+        width: 175,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={1}>
+            {display(row.devSn)}
+          </Text>
+        ),
+      },
+      {
+        key: 'raiseTime',
+        title: '告警时间',
+        width: 140,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={1}>
+            {display(row.raiseTime)}
+          </Text>
+        ),
+      },
+      {
+        key: 'level',
+        title: '级别',
+        width: 80,
+        align: 'center',
+        render: (row) => <LevelTag level={row.alarmLevelDesc} />,
+      },
+      {
+        key: '__operation',
+        title: '操作',
+        width: 190,
+        fixed: 'right',
+        align: 'center',
+        render: (row) => (
+          <XStack gap={12} items="center" justify="center">
+            <AppButton
+              size="xs"
+              variant="link"
+              disabled={busy}
+              onPress={() => onDispatch(row)}
             >
-              <Text fontSize={12} fontWeight="600" color="#1f2937" numberOfLines={1}>
-                {column.title}
-              </Text>
-            </XStack>
-          ))}
-        </XStack>
-
-        {items.length === 0 ? (
-          <XStack
-            minH={44}
-            items="center"
-            justify="center"
-            borderBottomWidth={1}
-            borderColor="$borderColor"
-          >
-            <Text fontSize={12} color="$gray10">
-              暂无告警
-            </Text>
+              单独派单
+            </AppButton>
+            <AppButton
+              size="xs"
+              variant="link"
+              danger
+              disabled={busy}
+              onPress={() => onClear(row)}
+            >
+              消除单条
+            </AppButton>
           </XStack>
-        ) : (
-          items.map((item, rowIndex) => (
-            <XStack
-              key={`${site.siteUuid}-${String(item.id ?? rowIndex)}`}
-              minH={44}
-              items="center"
-              borderBottomWidth={1}
-              borderColor="$borderColor"
-            >
-              <XStack
-                width={160}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <Text fontSize={12} color="$color" numberOfLines={1}>
-                  {display(item.devName)}
-                </Text>
-              </XStack>
-              <XStack
-                width={120}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <Text fontSize={12} color="$color" numberOfLines={1}>
-                  {display(item.category)}
-                </Text>
-              </XStack>
-              <XStack
-                width={130}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <Text fontSize={12} color="$color" numberOfLines={1}>
-                  {display(item.alarmCause || item.name)}
-                </Text>
-              </XStack>
-              <XStack
-                width={175}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <Text fontSize={12} color="$color" numberOfLines={1}>
-                  {display(item.devSn)}
-                </Text>
-              </XStack>
-              <XStack
-                width={140}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <Text fontSize={12} color="$color" numberOfLines={1}>
-                  {display(item.raiseTime)}
-                </Text>
-              </XStack>
-              <XStack
-                width={80}
-                px={12}
-                items="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-              >
-                <LevelTag level={item.alarmLevelDesc} />
-              </XStack>
-              <XStack width={190} px={12} items="center" justify="center" gap={12}>
-                <LinkAction
-                  color="#1677ff"
-                  disabled={busy}
-                  label="单独派单"
-                  onPress={() => onDispatch(item)}
-                />
-                <LinkAction
-                  color="#ff4d4f"
-                  disabled={busy}
-                  label="消除单条"
-                  onPress={() => onClear(item)}
-                />
-              </XStack>
-            </XStack>
-          ))
-        )}
-      </YStack>
-    </ScrollView>
+        ),
+      },
+    ],
+    [busy, onClear, onDispatch]
   )
-}
-
-function PersonPicker({
-  disabled,
-  error,
-  label,
-  loading,
-  onQueryChange,
-  onSelect,
-  onToggle,
-  open,
-  people,
-  query,
-  value,
-}: {
-  disabled?: boolean
-  error?: string
-  label: string
-  loading: boolean
-  onQueryChange: (text: string) => void
-  onSelect: (uuid: string) => void
-  onToggle: () => void
-  open: boolean
-  people: WorkOrderPerson[]
-  query: string
-  value: string
-}) {
-  const selected = people.find((person) => person.uuid === value)
-  const keyword = query.trim().toLowerCase()
-  const filtered = keyword
-    ? people.filter((person) =>
-        String(person.fullName ?? '')
-          .toLowerCase()
-          .includes(keyword)
-      )
-    : people
 
   return (
-    <YStack gap={6}>
-      <XStack items="center" gap={2}>
-        <Text fontSize={12} color="$red10">
-          *
-        </Text>
-        <Text fontSize={12} color="$gray10">
-          {label}
-        </Text>
-      </XStack>
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={disabled || loading}
-        onPress={onToggle}
-      >
-        <XStack
-          height={40}
-          px={12}
-          rounded={6}
-          borderWidth={1}
-          borderColor={(error ? '$red7' : '$borderColor') as any}
-          bg="$background"
-          items="center"
-          justify="space-between"
-          gap={8}
-          opacity={disabled ? 0.55 : 1}
-        >
-          <Text
-            flex={1}
-            minW={0}
-            fontSize={13}
-            numberOfLines={1}
-            color={selected ? '$color' : '$placeholderColor'}
-          >
-            {loading ? '加载中…' : selected ? selected.fullName : '请选择'}
-          </Text>
-          <Text fontSize={12} color="$gray10">
-            {open ? '▴' : '▾'}
-          </Text>
-        </XStack>
-      </Pressable>
-
-      {!loading && open ? (
-        <YStack
-          rounded={6}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          overflow="hidden"
-        >
-          <YStack p={8} borderBottomWidth={1} borderColor="$borderColor">
-            <AppInput
-              value={query}
-              onChangeText={onQueryChange}
-              placeholder="搜索姓名"
-            />
-          </YStack>
-          <ScrollView
-            nestedScrollEnabled
-            showsVerticalScrollIndicator
-            style={{ maxHeight: 180 }}
-          >
-            <YStack>
-              {filtered.length === 0 ? (
-                <Text px={12} py={10} fontSize={12} color="$gray10">
-                  {people.length === 0 ? '暂无可选人员' : '无匹配人员'}
-                </Text>
-              ) : (
-                filtered.map((person) => {
-                  const active = person.uuid === value
-                  return (
-                    <Pressable
-                      key={person.uuid}
-                      accessibilityRole="button"
-                      onPress={() => onSelect(person.uuid)}
-                    >
-                      <XStack
-                        px={12}
-                        py={9}
-                        items="center"
-                        gap={8}
-                        bg={(active ? '$blue2' : 'transparent') as any}
-                        hoverStyle={{ bg: '$backgroundHover' }}
-                      >
-                        <Text
-                          flex={1}
-                          minW={0}
-                          fontSize={13}
-                          numberOfLines={1}
-                          color={(active ? '#1677ff' : '$color') as any}
-                        >
-                          {display(person.fullName)}
-                        </Text>
-                        {active ? (
-                          <Text fontSize={12} color={'#1677ff' as any}>
-                            ✓
-                          </Text>
-                        ) : null}
-                      </XStack>
-                    </Pressable>
-                  )
-                })
-              )}
-            </YStack>
-          </ScrollView>
-        </YStack>
-      ) : null}
-
-      {error ? (
-        <Text fontSize={12} color="$red10">
-          {error}
-        </Text>
-      ) : null}
-    </YStack>
+    <DataTable
+      columns={columns}
+      rows={rows}
+      rowKey={(row, index) => `${site.siteUuid}-${String(row.id ?? index)}`}
+      size="small"
+      emptyText="暂无告警"
+    />
   )
 }
 
 export default function AlarmDispatchPage() {
   const router = useRouter()
-  const { width } = useWindowDimensions()
-  const narrow = width < 900
+  const { brandColor } = useTemplateConfig()
 
   const [keyword, setKeyword] = useState('')
   const [status, setStatus] = useState<AlarmDispatchStatus>('NOT_RECOVERED')
@@ -619,11 +356,6 @@ export default function AlarmDispatchPage() {
   const [submitting, setSubmitting] = useState(false)
   const [dispatchError, setDispatchError] = useState<null | string>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [openPicker, setOpenPicker] = useState<null | PickerKey>(null)
-  const [personQuery, setPersonQuery] = useState<Record<PickerKey, string>>({
-    operationMan: '',
-    responsiblePerson: '',
-  })
 
   const personLoadSeq = useRef(0)
 
@@ -667,8 +399,7 @@ export default function AlarmDispatchPage() {
     setPersonError(null)
     setFieldErrors({})
     setDispatchError(null)
-    setOpenPicker(null)
-    setPersonQuery({ operationMan: '', responsiblePerson: '' })
+    setNotice(null)
     setDispatchOpen(true)
     void loadPeople(site)
   }
@@ -676,15 +407,12 @@ export default function AlarmDispatchPage() {
   const closeDispatch = () => {
     if (submitting) return
     personLoadSeq.current += 1
+    // 关闭时若人员请求仍在途，seq 已失效，这里复位 loading，避免站点按钮永久禁用。
+    setPersonLoading(false)
     setDispatchOpen(false)
-    setOpenPicker(null)
     setPersonError(null)
     setDispatchError(null)
     setFieldErrors({})
-  }
-
-  const togglePicker = (key: PickerKey) => {
-    setOpenPicker((prev) => (prev === key ? null : key))
   }
 
   const selectPerson = (key: PickerKey, uuid: string) => {
@@ -695,7 +423,6 @@ export default function AlarmDispatchPage() {
       setOperationManId(uuid)
       setFieldErrors((prev) => ({ ...prev, operationMan: undefined }))
     }
-    setOpenPicker(null)
   }
 
   const submitDispatch = async () => {
@@ -811,135 +538,101 @@ export default function AlarmDispatchPage() {
           )}」？`
         : ''
 
-  return (
-    <YStack gap={16} width="100%">
-      <PageBreadcrumb pageTitle="一键派单" />
+  const busy = loading || submitting || personLoading
+  const dispatchTitle = dispatchItem?.devName ? '单独派单' : '一键派单'
 
+  const responsibleSelectOptions = useMemo(
+    () =>
+      responsibleOptions.map((person) => ({
+        label: display(person.fullName),
+        value: person.uuid,
+      })),
+    [responsibleOptions]
+  )
+
+  const operationManSelectOptions = useMemo(
+    () =>
+      operationManOptions.map((person) => ({
+        label: display(person.fullName),
+        value: person.uuid,
+      })),
+    [operationManOptions]
+  )
+
+  const personPlaceholder = personLoading ? '加载中…' : '请选择'
+
+  return (
+    <PageShell title="一键派单">
       {notice ? (
-        <XStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$green7"
-          bg="$green2"
-          px={14}
-          py={10}
-          justify="space-between"
-          items="center"
-          gap={10}
-        >
-          <Text fontSize={13} color="$green10" flex={1}>
-            {notice}
-          </Text>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setNotice(null)}>
-            <Text fontSize={18} color="$green10">
-              ×
-            </Text>
-          </Pressable>
-        </XStack>
+        <Alert
+          variant="success"
+          title={notice}
+          message={
+            notice === '派单成功'
+              ? '正在跳转告警消缺工单列表…'
+              : '告警列表已刷新。'
+          }
+        />
       ) : null}
 
-      <YStack
-        rounded={12}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        px={narrow ? 14 : 24}
-        py={narrow ? 14 : 20}
-      >
-        <XStack
-          gap={12}
-          flexWrap="wrap"
-          items="flex-end"
-          justify="space-between"
-        >
-          <XStack
-            gap={8}
-            flexWrap="wrap"
-            items="center"
-            flex={1}
-            minW={0}
-          >
-            <Text fontSize={14} color="$color">
-              搜索：
-            </Text>
-            <YStack width={narrow ? '100%' : 300} maxW="100%">
-              <AppInput
-                value={keyword}
-                onChangeText={setKeyword}
-                placeholder="请输入电站名称或设备SN"
-              />
-            </YStack>
-
-            <Text fontSize={14} color="$color" ml={narrow ? 0 : 8}>
-              告警状态：
-            </Text>
-            <YStack width={narrow ? '100%' : 180}>
-              <AppSelect
-                options={STATUS_OPTIONS}
-                value={status}
-                onChange={(value) => setStatus(value as AlarmDispatchStatus)}
-              />
-            </YStack>
-
-            <Text fontSize={14} color="$color" ml={narrow ? 0 : 8}>
-              是否已派单：
-            </Text>
-            <YStack width={narrow ? '100%' : 180}>
-              <AppSelect
-                options={ORDERED_OPTIONS}
-                value={ordered}
-                onChange={(value) => setOrdered(value as 'false' | 'true')}
-              />
-            </YStack>
-          </XStack>
-
-          <XStack
-            gap={8}
-            width={narrow ? '100%' : undefined}
-            justify={narrow ? 'flex-end' : undefined}
-          >
-            <AppButton size="sm" variant="outline" onPress={handleReset}>
-              重 置
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="default" onPress={handleReset}>
+              重置
             </AppButton>
-            <AppButton size="sm" onPress={handleQuery}>
-              查 询
+            <AppButton variant="primary" onPress={handleQuery}>
+              查询
             </AppButton>
-          </XStack>
-        </XStack>
-      </YStack>
-
-      <YStack
-        rounded={12}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        overflow="hidden"
+          </>
+        }
       >
+        <FilterGrid>
+          <FilterRow label="搜索">
+            <AppInput
+              value={keyword}
+              onChangeText={setKeyword}
+              placeholder="请输入电站名称或设备SN"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="告警状态">
+            <AppSelect
+              options={STATUS_OPTIONS}
+              value={status}
+              onChange={(value) => setStatus(value as AlarmDispatchStatus)}
+              placeholder="请选择"
+            />
+          </FilterRow>
+          <FilterRow label="是否已派单">
+            <AppSelect
+              options={ORDERED_OPTIONS}
+              value={ordered}
+              onChange={(value) => setOrdered(value as 'false' | 'true')}
+              placeholder="请选择"
+            />
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
+
+      <CardBox overflow="hidden">
         {loading && sites.length === 0 ? (
           <YStack py={64} items="center">
-            <Text fontSize={13} color="$gray10">
-              加载中…
-            </Text>
+            <Spinner size="large" color="$gray9" />
           </YStack>
         ) : error ? (
-          <YStack px={16} py={20} gap={10} items="center">
-            <Text fontSize={13} color="$red10" text="center">
-              获取告警派单数据失败：{error}
-            </Text>
+          <YStack px={16} py={20} gap={12} items="flex-start">
+            <Alert variant="error" title="获取告警派单数据失败" message={error} />
             <AppButton
-              size="sm"
-              variant="outline"
+              variant="default"
               onPress={() => void load({ ...filters, page, pageSize })}
             >
               重试
             </AppButton>
           </YStack>
         ) : sites.length === 0 ? (
-          <YStack py={72} items="center">
-            <Text fontSize={14} color="$gray10">
-              暂无数据
-            </Text>
-          </YStack>
+          <EmptyState text="暂无数据" />
         ) : (
           <YStack gap={16} p={16} opacity={loading ? 0.6 : 1}>
             {sites.map((site) => {
@@ -963,8 +656,10 @@ export default function AlarmDispatchPage() {
                     flexWrap="wrap"
                   >
                     <XStack items="center" gap={10} minW={0} flex={1}>
-                      <YStack width={4} height={18} bg="#1677ff" />
+                      <YStack width={4} height={18} bg={brandColor as never} />
                       <Text
+                        flex={1}
+                        minW={0}
                         fontSize={16}
                         fontWeight="600"
                         color="$color"
@@ -974,49 +669,57 @@ export default function AlarmDispatchPage() {
                       </Text>
                     </XStack>
 
-                    <XStack gap={10} items="center">
-                      <OutlinePill
-                        color="#1677ff"
-                        disabled={loading || submitting || personLoading}
-                        label="一键派单"
-                        onPress={() => void openDispatch(site)}
-                      />
-                      <OutlinePill
-                        color="#ff4d4f"
-                        disabled={loading || submitting || personLoading}
-                        label="一键消除"
-                        onPress={() => openConfirmSite(site)}
-                      />
-                      <Pressable
-                        accessibilityLabel={siteExpanded ? '收起工单' : '展开工单'}
-                        accessibilityRole="button"
-                        hitSlop={6}
-                        onPress={() => toggleSite(site.siteUuid)}
+                    <XStack gap={10} items="center" flexWrap="wrap" justify="flex-end">
+                      <AppButton
+                        size="xs"
+                        variant="default"
+                        disabled={busy}
+                        onPress={() => openDispatch(site)}
                       >
-                        <YStack
-                          width={24}
-                          height={30}
-                          items="center"
-                          justify="center"
-                          style={{
-                            transform: [
-                              { rotate: siteExpanded ? '180deg' : '0deg' },
-                            ],
-                          }}
+                        一键派单
+                      </AppButton>
+                      <AppButton
+                        size="xs"
+                        variant="default"
+                        danger
+                        disabled={busy}
+                        onPress={() => openConfirmSite(site)}
+                      >
+                        一键消除
+                      </AppButton>
+                      <YStack
+                        width={24}
+                        height={30}
+                        items="center"
+                        justify="center"
+                        rounded={4}
+                        cursor="pointer"
+                        aria-label={siteExpanded ? '收起工单' : '展开工单'}
+                        onPress={() => toggleSite(site.siteUuid)}
+                        hoverStyle={{ bg: '$backgroundHover' }}
+                        pressStyle={{ opacity: 0.6 }}
+                      >
+                        <Text
+                          fontSize={14}
+                          lineHeight={16}
+                          color="$gray10"
+                          rotate={siteExpanded ? '180deg' : '0deg'}
                         >
-                          <NavIcon name="chevron" color="#8c8c8c" size={16} />
-                        </YStack>
-                      </Pressable>
+                          ▾
+                        </Text>
+                      </YStack>
                     </XStack>
                   </XStack>
 
                   {siteExpanded ? (
-                    <AlarmTable
-                      busy={loading || submitting || personLoading}
-                      site={site}
-                      onClear={openConfirmAlarm}
-                      onDispatch={(item) => void openDispatch(site, item)}
-                    />
+                    <YStack px={18} pb={12}>
+                      <SiteAlarmTable
+                        busy={busy}
+                        site={site}
+                        onClear={openConfirmAlarm}
+                        onDispatch={(item) => openDispatch(site, item)}
+                      />
+                    </YStack>
                   ) : null}
                 </YStack>
               )
@@ -1024,274 +727,130 @@ export default function AlarmDispatchPage() {
           </YStack>
         )}
 
-        <XStack
-          justify="flex-end"
-          items="center"
-          gap={10}
-          flexWrap="wrap"
-          px={16}
-          pb={16}
-        >
-          <Text fontSize={12} color="$gray10">
-            每页
-          </Text>
-          <XStack gap={4}>
-            {PAGE_SIZE_OPTIONS.map((size) => {
-              const active = size === pageSize
-              return (
-                <Pressable
-                  key={size}
-                  accessibilityRole="button"
-                  onPress={() => handlePageSize(size)}
-                >
-                  <YStack
-                    px={8}
-                    py={4}
-                    rounded={4}
-                    borderWidth={1}
-                    borderColor={active ? '#1677ff' : '$borderColor'}
-                    bg={active ? 'rgba(22, 119, 255, 0.08)' : 'transparent'}
-                  >
-                    <Text
-                      fontSize={12}
-                      color={active ? '#1677ff' : '$gray10'}
-                    >
-                      {size}
-                    </Text>
-                  </YStack>
-                </Pressable>
-              )
-            })}
-          </XStack>
-          <Text fontSize={12} color="$gray10">
-            条/页 · 第 {page} / {pages} 页
-          </Text>
-          <AppButton
-            size="sm"
-            variant="outline"
-            disabled={loading || page <= 1}
-            onPress={() => handlePage(page - 1)}
-          >
-            上一页
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="outline"
-            disabled={loading || page >= pages}
-            onPress={() => handlePage(page + 1)}
-          >
-            下一页
-          </AppButton>
+        <XStack px={16} pb={16} width="100%">
+          <TablePager
+            page={page}
+            pageSize={pageSize}
+            pages={pages}
+            total={total}
+            loading={loading}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
+            onPageChange={handlePage}
+            onPageSizeChange={handlePageSize}
+          />
         </XStack>
-      </YStack>
+      </CardBox>
 
       {/* 派单弹窗：源站 Form 只有 工作负责人 / 接单人 两个必填项 */}
-      <Modal
-        animationType="fade"
-        transparent
-        visible={dispatchOpen}
-        onRequestClose={closeDispatch}
+      <AppModal
+        open={dispatchOpen}
+        onClose={closeDispatch}
+        title={dispatchTitle}
+        width={600}
+        footer={
+          <>
+            <AppButton
+              variant="default"
+              disabled={submitting}
+              onPress={closeDispatch}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              loading={submitting}
+              disabled={submitting || personLoading}
+              onPress={() => void submitDispatch()}
+            >
+              {submitting ? '提交中…' : '确定'}
+            </AppButton>
+          </>
+        }
       >
-        <YStack
-          flex={1}
-          bg={'rgba(0, 0, 0, 0.45)' as any}
-          items="center"
-          justify="center"
-          p={16}
-        >
-          <YStack
-            width="100%"
-            maxW={600}
-            maxH={'90%' as any}
-            rounded={10}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            overflow="hidden"
-          >
-            <XStack
-              px={20}
-              py={14}
-              justify="space-between"
-              items="center"
-              borderBottomWidth={1}
-              borderColor="$borderColor"
-            >
-              <Text fontSize={16} fontWeight="700" color="$color">
-                {dispatchItem?.devName ? '单独派单' : '一键派单'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={closeDispatch}
-              >
-                <Text fontSize={20} color="$gray10">
-                  ×
-                </Text>
-              </Pressable>
-            </XStack>
-
-            <ScrollView style={{ flexShrink: 1 }}>
-              <YStack p={20} gap={16}>
-                <PersonPicker
-                  disabled={submitting}
-                  error={fieldErrors.responsiblePerson}
-                  label="工作负责人"
-                  loading={personLoading}
-                  onQueryChange={(text) =>
-                    setPersonQuery((prev) => ({
-                      ...prev,
-                      responsiblePerson: text,
-                    }))
-                  }
-                  onSelect={(uuid) => selectPerson('responsiblePerson', uuid)}
-                  onToggle={() => togglePicker('responsiblePerson')}
-                  open={openPicker === 'responsiblePerson'}
-                  people={responsibleOptions}
-                  query={personQuery.responsiblePerson}
-                  value={responsibleId}
-                />
-
-                <PersonPicker
-                  disabled={submitting}
-                  error={fieldErrors.operationMan}
-                  label="接单人"
-                  loading={personLoading}
-                  onQueryChange={(text) =>
-                    setPersonQuery((prev) => ({ ...prev, operationMan: text }))
-                  }
-                  onSelect={(uuid) => selectPerson('operationMan', uuid)}
-                  onToggle={() => togglePicker('operationMan')}
-                  open={openPicker === 'operationMan'}
-                  people={operationManOptions}
-                  query={personQuery.operationMan}
-                  value={operationManId}
-                />
-
-                {personError ? (
-                  <XStack gap={8} items="center" flexWrap="wrap">
-                    <Text fontSize={12} color="$red10">
-                      {personError}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        if (dispatchSite) void loadPeople(dispatchSite)
-                      }}
-                    >
-                      <Text fontSize={12} color="#1677ff">
-                        重试
-                      </Text>
-                    </Pressable>
-                  </XStack>
-                ) : null}
-
-                {dispatchError ? (
-                  <Text fontSize={12} color="$red10">
-                    {dispatchError}
-                  </Text>
-                ) : null}
-              </YStack>
-            </ScrollView>
-
-            <XStack
-              px={20}
-              py={12}
-              justify="flex-end"
-              gap={8}
-              borderTopWidth={1}
-              borderColor="$borderColor"
-            >
+        <YStack width="100%" gap={16}>
+          {personError ? (
+            <YStack width="100%" gap={8} items="flex-start">
+              <Alert
+                variant="error"
+                title="人员列表加载失败"
+                message={personError}
+              />
               <AppButton
                 size="sm"
-                variant="outline"
-                disabled={submitting}
-                onPress={closeDispatch}
+                variant="link"
+                onPress={() => {
+                  if (dispatchSite) void loadPeople(dispatchSite)
+                }}
               >
-                取消
+                重试
               </AppButton>
-              <AppButton
-                size="sm"
-                disabled={submitting || personLoading}
-                onPress={() => void submitDispatch()}
-              >
-                {submitting ? '提交中…' : '确定'}
-              </AppButton>
-            </XStack>
-          </YStack>
-        </YStack>
-      </Modal>
-
-      {/* 消除确认弹窗：源站 Modal.confirm 文案与危险按钮 */}
-      <Modal
-        animationType="fade"
-        transparent
-        visible={confirm !== null}
-        onRequestClose={closeConfirm}
-      >
-        <YStack
-          flex={1}
-          bg={'rgba(0, 0, 0, 0.45)' as any}
-          items="center"
-          justify="center"
-          p={16}
-        >
-          {confirm ? (
-            <YStack
-              width="100%"
-              maxW={420}
-              rounded={10}
-              borderWidth={1}
-              borderColor="$borderColor"
-              bg="$backgroundStrong"
-              overflow="hidden"
-            >
-              <YStack px={20} pt={20} pb={8} gap={10}>
-                <Text fontSize={16} fontWeight="600" color="$color">
-                  {confirmTitle}
-                </Text>
-                <Text fontSize={14} color="$color">
-                  {confirmContent}
-                </Text>
-                {confirmError ? (
-                  <Text fontSize={12} color="$red10">
-                    {confirmError}
-                  </Text>
-                ) : null}
-              </YStack>
-              <XStack px={20} pb={18} pt={8} justify="flex-end" gap={8}>
-                <AppButton
-                  size="sm"
-                  variant="outline"
-                  disabled={clearing}
-                  onPress={closeConfirm}
-                >
-                  取消
-                </AppButton>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={clearing}
-                  onPress={() => void submitConfirm()}
-                  style={{ opacity: clearing ? 0.6 : 1 }}
-                >
-                  <XStack
-                    px={16}
-                    py={12}
-                    rounded={8}
-                    bg="#ff4d4f"
-                    items="center"
-                    justify="center"
-                  >
-                    <Text fontSize={14} fontWeight="500" color="#fff">
-                      {clearing ? '消除中…' : '确认'}
-                    </Text>
-                  </XStack>
-                </Pressable>
-              </XStack>
             </YStack>
           ) : null}
+
+          <FormItem
+            label="工作负责人"
+            required
+            error={fieldErrors.responsiblePerson}
+          >
+            <AppSelect
+              value={responsibleId}
+              options={responsibleSelectOptions}
+              onChange={(value) => selectPerson('responsiblePerson', value)}
+              placeholder={personPlaceholder}
+              disabled={submitting || personLoading}
+            />
+          </FormItem>
+
+          <FormItem label="接单人" required error={fieldErrors.operationMan}>
+            <AppSelect
+              value={operationManId}
+              options={operationManSelectOptions}
+              onChange={(value) => selectPerson('operationMan', value)}
+              placeholder={personPlaceholder}
+              disabled={submitting || personLoading}
+            />
+          </FormItem>
+
+          {dispatchError ? (
+            <Alert variant="error" title="派单失败" message={dispatchError} />
+          ) : null}
         </YStack>
-      </Modal>
-    </YStack>
+      </AppModal>
+
+      {/* 消除确认弹窗：源站 Modal.confirm 文案与危险按钮 */}
+      <AppModal
+        open={confirm !== null}
+        onClose={closeConfirm}
+        title={confirmTitle}
+        width={416}
+        footer={
+          <>
+            <AppButton
+              variant="default"
+              disabled={clearing}
+              onPress={closeConfirm}
+            >
+              取消
+            </AppButton>
+            <AppButton
+              danger
+              loading={clearing}
+              disabled={clearing}
+              onPress={() => void submitConfirm()}
+            >
+              {clearing ? '消除中…' : '确认'}
+            </AppButton>
+          </>
+        }
+      >
+        <YStack width="100%" gap={12}>
+          <Text fontSize={14} lineHeight={22} color="$color">
+            {confirmContent}
+          </Text>
+          {confirmError ? (
+            <Alert variant="error" title="消除失败" message={confirmError} />
+          ) : null}
+        </YStack>
+      </AppModal>
+    </PageShell>
   )
 }

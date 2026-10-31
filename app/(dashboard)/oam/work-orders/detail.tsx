@@ -1,9 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, useWindowDimensions } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { PageShell } from '@/components/PageShell'
+import {
+  Descriptions,
+  type DescriptionItem,
+} from '@/components/kit/Descriptions'
+import { CardBox } from '@/components/kit/TableShell'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError } from '@/lib/api/client'
 import {
@@ -14,84 +19,55 @@ import {
 } from '@/lib/api/work-order-detail'
 
 /**
- * OAM 工单详情
+ * OAM 工单详情 / 审核
  *
- * 对应源站 `src/views/oam/devops/work-order/detail.vue`：
- *  查看工单 / 审核工单 → 一张卡片内的 2 列 Descriptions（12 项）
- *  → 底部操作栏（审核通过 / 驳回，仅审核态）+ 返回。
- * 详情接口按 `type` 选择，审核接口同样按类型分发。
+ * 对照 aofeine-yz `src/views/oam/devops/work-order/detail.vue`：
+ * `Page(查看工单 | 审核工单)` → 单张卡片（参考页只有一张 `bg-card`）
+ * → `Descriptions bordered :column="2" size="small"` 的 12 项
+ * → 卡片底部操作条：审核态 `审核通过(primary)` / `驳回(danger)`，最后 `返回(default)`。
  *
- * 源站用路由名区分「查看 / 审核」，Expo 端用 `mode` 查询参数表达：
+ * 详情与审核接口都按工单类型分发（`@/lib/api/work-order-detail`），
+ * 查看 / 审核由 `mode` 查询参数表达（源站用路由名区分）：
  *  - `?id=..&type=..&mode=view`  查看工单
  *  - `?id=..&type=..&mode=audit` 审核工单
- * 未带 `mode` 时，组串维护单按源站 `stringAudit` 路由默认进入审核态，
- * 其余类型默认查看态。
+ * 未带 `mode` 时，组串维护单按源站 `stringAudit` 路由默认进入审核态，其余类型默认查看态。
+ *
+ * 类型 / 状态标签：kit `Descriptions` 把 value 统一包在 `<Text>` 内，
+ * 直接放 kit `Tag`（`XStack`）会在 native 上触发 “View inside Text”，
+ * 因此用同色 token 的 `Text` 内联标签还原 AntD `a-tag` 外观。
  */
 
-const TYPE_META: Record<
-  string,
-  { bg: string; border: string; color: string; label: string }
-> = {
-  ALARM_LOSS_ORDER: {
-    bg: '$orange2',
-    border: '$orange7',
-    color: '$orange10',
-    label: '告警消缺单',
-  },
-  INSPECTION_ORDER: {
-    bg: '$blue2',
-    border: '$blue7',
-    color: '$blue10',
-    label: '巡检工单',
-  },
-  STRING_UPHOLD_ORDER: {
-    bg: '$teal2',
-    border: '$teal7',
-    color: '$teal10',
-    label: '组串维护工单',
-  },
+type ChipTone = 'blue' | 'gray' | 'green' | 'orange' | 'teal'
+
+const CHIP_TONE: Record<ChipTone, { bg: string; border: string; color: string }> =
+  {
+    blue: { bg: '$blue2', border: '$blue7', color: '$blue10' },
+    gray: { bg: '$gray3', border: '$gray5', color: '$gray11' },
+    green: { bg: '$green5', border: '$green9', color: '$green10' },
+    orange: { bg: '$orange2', border: '$orange7', color: '$orange10' },
+    teal: { bg: '$teal2', border: '$teal7', color: '$teal10' },
+  }
+
+/** 源站 typeColor：告警 orange / 巡检 blue / 组串 cyan */
+const TYPE_META: Record<string, { label: string; tone: ChipTone }> = {
+  ALARM_LOSS_ORDER: { label: '告警消缺单', tone: 'orange' },
+  INSPECTION_ORDER: { label: '巡检工单', tone: 'blue' },
+  STRING_UPHOLD_ORDER: { label: '组串维护工单', tone: 'teal' },
 }
 
-const STATE_META: Record<
-  string,
-  { bg: string; border: string; color: string; label: string }
-> = {
-  Complete: {
-    bg: '$green5',
-    border: '$green9',
-    color: '$green10',
-    label: '已完成',
-  },
-  PendingAudit: {
-    bg: '$orange2',
-    border: '$orange7',
-    color: '$orange10',
-    label: '待审核',
-  },
-  Processing: {
-    bg: '$blue2',
-    border: '$blue7',
-    color: '$blue10',
-    label: '处理中',
-  },
-  Unstarted: {
-    bg: '$gray3',
-    border: '$gray5',
-    color: '$gray11',
-    label: '未开始',
-  },
+/** 源站 stateColor：完成 green / 待审核 orange / 处理中 blue / 未开始 default */
+const STATE_META: Record<string, { label: string; tone: ChipTone }> = {
+  Complete: { label: '已完成', tone: 'green' },
+  PendingAudit: { label: '待审核', tone: 'orange' },
+  Processing: { label: '处理中', tone: 'blue' },
+  Unstarted: { label: '未开始', tone: 'gray' },
 }
 
+/** 源站 devops.enum.audit */
 const AUDIT_LABELS: Record<string, string> = {
   NOT_PASS: '未通过',
   PASS: '已通过',
   PENDING_AUDIT: '待审核',
-}
-
-const FALLBACK_TAG = {
-  bg: '$gray3',
-  border: '$gray5',
-  color: '$gray11',
 }
 
 function display(value: unknown, fallback = '-') {
@@ -112,34 +88,26 @@ function firstParam(value: string | string[] | undefined) {
   return value ?? ''
 }
 
-function typeTagMeta(row: WorkOrderDetail): {
-  bg: string
-  border: string
-  color: string
-  label: string
-} {
+function typeLabel(row: WorkOrderDetail) {
   const code = String(row.workOrderType ?? '')
-  const meta = TYPE_META[code]
-  if (meta) return meta
-  return {
-    ...FALLBACK_TAG,
-    label: row.workOrderTypeDesc ?? (code || '-'),
-  }
+  return (
+    TYPE_META[code]?.label ?? row.workOrderTypeDesc ?? (code || '-')
+  )
 }
 
-function stateTagMeta(row: WorkOrderDetail): {
-  bg: string
-  border: string
-  color: string
-  label: string
-} {
+function typeTone(row: WorkOrderDetail): ChipTone {
+  return TYPE_META[String(row.workOrderType ?? '')]?.tone ?? 'gray'
+}
+
+function stateLabel(row: WorkOrderDetail) {
   const code = String(row.workOrderState ?? '')
-  const meta = STATE_META[code]
-  if (meta) return meta
-  return {
-    ...FALLBACK_TAG,
-    label: row.workOrderStateDesc ?? (code || '-'),
-  }
+  return (
+    STATE_META[code]?.label ?? row.workOrderStateDesc ?? (code || '-')
+  )
+}
+
+function stateTone(row: WorkOrderDetail): ChipTone {
+  return STATE_META[String(row.workOrderState ?? '')]?.tone ?? 'gray'
 }
 
 function auditText(row: WorkOrderDetail) {
@@ -161,260 +129,51 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : '加载工单失败，请稍后重试'
 }
 
-function Tag({
-  bg,
-  border,
-  color,
-  label,
-}: {
-  bg: string
-  border: string
-  color: string
-  label: string
-}) {
+/** AntD `a-tag` 外观：12px 文本 + 4 圆角 + 8/2 内边距（token 取色） */
+function StatusChip({ label, tone }: { label: string; tone: ChipTone }) {
+  const meta = CHIP_TONE[tone]
   return (
-    <YStack
-      self="flex-start"
+    <Text
+      fontSize={12}
+      lineHeight={18}
       px={8}
       py={2}
       rounded={4}
       borderWidth={1}
-      bg={bg as any}
-      borderColor={border as any}
+      bg={meta.bg as never}
+      borderColor={meta.border as never}
+      color={meta.color as never}
     >
-      <Text fontSize={12} lineHeight={18} color={color as any}>
-        {label}
-      </Text>
-    </YStack>
+      {label}
+    </Text>
   )
 }
 
-type DescriptionItem = {
-  key: string
-  label: string
-  value: ReactNode
-  /** 源站 DescriptionsItem :span="2" */
-  span?: 2
-}
-
+/** 参考页 DescriptionsItem 顺序与 `:span="2"`（创建时间 / 工单说明） */
 function buildDescriptionItems(row: WorkOrderDetail): DescriptionItem[] {
-  const typeMeta = typeTagMeta(row)
-  const stateMeta = stateTagMeta(row)
   return [
+    { label: '工单名称', value: display(row.workOrderName) },
     {
-      key: 'workOrderName',
-      label: '工单名称',
-      value: display(row.workOrderName),
-    },
-    {
-      key: 'workOrderType',
       label: '工单类型',
-      value: <Tag {...typeMeta} />,
+      value: <StatusChip label={typeLabel(row)} tone={typeTone(row)} />,
     },
+    { label: '电站名称', value: display(row.siteName) },
     {
-      key: 'siteName',
-      label: '电站名称',
-      value: display(row.siteName),
-    },
-    {
-      key: 'workOrderState',
       label: '工单状态',
-      value: <Tag {...stateMeta} />,
+      value: <StatusChip label={stateLabel(row)} tone={stateTone(row)} />,
     },
-    {
-      key: 'responsiblePerson',
-      label: '负责人',
-      value: display(row.responsiblePerson),
-    },
-    {
-      key: 'operationMan',
-      label: '操作人',
-      value: display(row.operationMan),
-    },
-    {
-      key: 'actualProcessingStartTime',
-      label: '处理开始时间',
-      value: display(row.actualProcessingStartTime),
-    },
-    {
-      key: 'actualProcessingEndTime',
-      label: '处理结束时间',
-      value: display(row.actualProcessingEndTime),
-    },
-    {
-      key: 'createdDate',
-      label: '创建时间',
-      value: display(row.createdDate),
-      span: 2,
-    },
-    {
-      key: 'createPerson',
-      label: '创建人',
-      value: display(row.createPerson),
-    },
-    {
-      key: 'workOrderAudit',
-      label: '审核状态',
-      value: auditText(row),
-    },
-    {
-      key: 'description',
-      label: '工单说明',
-      value: display(row.description),
-      span: 2,
-    },
+    { label: '负责人', value: display(row.responsiblePerson) },
+    { label: '操作人', value: display(row.operationMan) },
+    { label: '处理开始时间', value: display(row.actualProcessingStartTime) },
+    { label: '处理结束时间', value: display(row.actualProcessingEndTime) },
+    { label: '创建时间', value: display(row.createdDate), span: 2 },
+    { label: '创建人', value: display(row.createPerson) },
+    { label: '审核状态', value: auditText(row) },
+    { label: '工单说明', value: display(row.description), span: 2 },
   ]
 }
 
-/** 按 2 列切行，`:span="2"` 独占一行（与 Ant Descriptions 的 column=2 一致） */
-function groupDescriptionRows(items: DescriptionItem[]) {
-  const rows: DescriptionItem[][] = []
-  let pending: DescriptionItem[] = []
-  const flush = () => {
-    if (pending.length > 0) {
-      rows.push(pending)
-      pending = []
-    }
-  }
-  for (const item of items) {
-    if (item.span === 2) {
-      flush()
-      rows.push([item])
-      continue
-    }
-    pending.push(item)
-    if (pending.length === 2) flush()
-  }
-  flush()
-  return rows
-}
-
-function renderDescriptionValue(value: ReactNode) {
-  if (typeof value === 'string') {
-    return (
-      <Text fontSize={13} lineHeight={20} color="$color">
-        {value}
-      </Text>
-    )
-  }
-  return <>{value}</>
-}
-
-function Descriptions({
-  items,
-  stacked,
-}: {
-  items: DescriptionItem[]
-  stacked: boolean
-}) {
-  const rows = stacked ? items.map((item) => [item]) : groupDescriptionRows(items)
-  return (
-    <YStack
-      width="100%"
-      borderWidth={1}
-      borderColor="$borderColor"
-      rounded={6}
-      overflow="hidden"
-    >
-      {rows.map((row, rowIndex) => (
-        <YStack
-          key={row.map((item) => item.key).join('|')}
-          borderTopWidth={rowIndex === 0 ? 0 : 1}
-          borderColor="$borderColor"
-        >
-          {stacked ? (
-            <>
-              <YStack bg="$gray2" px={12} py={8}>
-                <Text fontSize={12} color="$gray10">
-                  {row[0]?.label}
-                </Text>
-              </YStack>
-              <YStack
-                px={12}
-                py={10}
-                borderTopWidth={1}
-                borderColor="$borderColor"
-              >
-                {renderDescriptionValue(row[0]?.value)}
-              </YStack>
-            </>
-          ) : (
-            <XStack>
-              {row.map((item, index) => (
-                <XStack
-                  key={item.key}
-                  flex={1}
-                  minW={0}
-                  borderLeftWidth={index === 0 ? 0 : 1}
-                  borderColor="$borderColor"
-                >
-                  <YStack
-                    width={132}
-                    bg="$gray2"
-                    px={12}
-                    py={10}
-                    justify="center"
-                  >
-                    <Text fontSize={12} color="$gray10">
-                      {item.label}
-                    </Text>
-                  </YStack>
-                  <YStack
-                    flex={1}
-                    minW={0}
-                    px={12}
-                    py={10}
-                    justify="center"
-                    borderLeftWidth={1}
-                    borderColor="$borderColor"
-                  >
-                    {renderDescriptionValue(item.value)}
-                  </YStack>
-                </XStack>
-              ))}
-            </XStack>
-          )}
-        </YStack>
-      ))}
-    </YStack>
-  )
-}
-
-/** 源站「驳回」是 danger 按钮；AppButton 只有 primary / outline，这里用红色描边还原 */
-function DangerButton({
-  children,
-  disabled,
-  onPress,
-}: {
-  children: ReactNode
-  disabled?: boolean
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={disabled ? undefined : onPress}
-    >
-      <XStack
-        px={16}
-        py={12}
-        rounded={8}
-        borderWidth={1}
-        borderColor="$red7"
-        bg="$red2"
-        items="center"
-        justify="center"
-        opacity={disabled ? 0.5 : 1}
-      >
-        <Text fontSize={14} fontWeight="500" color="$red10">
-          {children}
-        </Text>
-      </XStack>
-    </Pressable>
-  )
-}
-
+/** 源站「驳回」= AntD danger 按钮 → `AppButton variant="danger"` */
 export default function WorkOrderDetailPage() {
   const router = useRouter()
   const params = useLocalSearchParams<{
@@ -422,8 +181,6 @@ export default function WorkOrderDetailPage() {
     mode?: string
     type?: string
   }>()
-  const { width } = useWindowDimensions()
-  const stacked = width < 620
 
   const id = firstParam(params.id)
   const rawType = firstParam(params.type)
@@ -433,12 +190,15 @@ export default function WorkOrderDetailPage() {
     ? rawType
     : 'INSPECTION_ORDER'
   /** 源站 stringAudit 路由用 detail.vue；未显式指定 mode 时组串维护单默认审核态 */
-  const auditMode = modeParam ? modeParam === 'audit' : orderType === 'STRING_UPHOLD_ORDER'
+  const auditMode = modeParam
+    ? modeParam === 'audit'
+    : orderType === 'STRING_UPHOLD_ORDER'
   const pageTitle = auditMode ? '审核工单' : '查看工单'
 
   const [detail, setDetail] = useState<null | WorkOrderDetail>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
+  const [errorTitle, setErrorTitle] = useState('加载失败')
   const [notice, setNotice] = useState<null | string>(null)
   const [auditing, setAuditing] = useState(false)
   const requestSeq = useRef(0)
@@ -447,12 +207,14 @@ export default function WorkOrderDetailPage() {
     async (quiet = false) => {
       if (!id) {
         setDetail(null)
+        setErrorTitle('缺少工单 ID')
         setError('缺少工单 ID（请从工单列表进入）')
         setLoading(false)
         return
       }
       if (!typeIsKnown) {
         setDetail(null)
+        setErrorTitle('未知的工单类型')
         setError(`未知的工单类型：${rawType}`)
         setLoading(false)
         return
@@ -474,6 +236,7 @@ export default function WorkOrderDetailPage() {
       } catch (err) {
         if (seq !== requestSeq.current) return
         setDetail(null)
+        setErrorTitle('加载失败')
         setError(errorText(err))
       } finally {
         if (seq === requestSeq.current && !quiet) setLoading(false)
@@ -502,7 +265,8 @@ export default function WorkOrderDetailPage() {
         setNotice('审核完成')
         await load(true)
       } catch (err) {
-        setError(`审核失败：${errorText(err)}`)
+        setErrorTitle('审核失败')
+        setError(errorText(err))
       } finally {
         setAuditing(false)
       }
@@ -511,49 +275,26 @@ export default function WorkOrderDetailPage() {
   )
 
   return (
-    <YStack gap={16} width="100%">
-      <PageBreadcrumb pageTitle={pageTitle} />
-
+    <PageShell title={pageTitle}>
       {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$green7"
-          bg="$green2"
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
-        </YStack>
+        <Alert variant="success" title="操作成功" message={notice} />
       ) : null}
 
       {error ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$red7"
-          bg="$red2"
-          px={14}
-          py={10}
-          gap={10}
-        >
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-          <XStack gap={8} flexWrap="wrap">
+        <YStack width="100%" gap={12}>
+          <Alert variant="error" title={errorTitle} message={error} />
+          <XStack gap={8} flexWrap="wrap" justify="flex-end">
             {id && typeIsKnown ? (
               <AppButton
+                variant="default"
                 size="sm"
-                variant="outline"
                 disabled={loading}
                 onPress={() => void load()}
               >
                 重试
               </AppButton>
             ) : null}
-            <AppButton size="sm" variant="outline" onPress={goBack}>
+            <AppButton variant="default" size="sm" onPress={goBack}>
               返回
             </AppButton>
           </XStack>
@@ -561,19 +302,11 @@ export default function WorkOrderDetailPage() {
       ) : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <CardBox p={28} items="center">
+          <Spinner size="large" color="$gray9" />
+        </CardBox>
       ) : !detail ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={10}
-        >
+        <CardBox p={28} items="center" gap={10}>
           <Text fontSize={14} color="$gray11" text="center">
             {error ? '工单详情暂不可用' : '工单不存在'}
           </Text>
@@ -582,52 +315,52 @@ export default function WorkOrderDetailPage() {
               ? '请稍后重试，或返回工单列表重新进入。'
               : '请确认链接中的 id 与 type 是否正确，或返回工单列表重新进入。'}
           </Text>
-          <XStack gap={8} flexWrap="wrap" justify="center">
-            <AppButton size="sm" variant="outline" onPress={goBack}>
-              返回
-            </AppButton>
-          </XStack>
-        </YStack>
+          <AppButton variant="default" size="sm" onPress={goBack}>
+            返回
+          </AppButton>
+        </CardBox>
       ) : (
-        <YStack
-          width="100%"
-          bg="$backgroundStrong"
-          rounded={6}
-          p={16}
-          gap={16}
-        >
+        <CardBox p={24} gap={20}>
+          {/* 参考页：a-descriptions bordered :column="2" size="small" */}
           <Descriptions
             items={buildDescriptionItems(detail)}
-            stacked={stacked}
+            columns={2}
+            bordered
+            size="sm"
           />
 
-          <XStack gap={8} flexWrap="wrap">
+          {/* 参考页卡片底部操作条：审核通过 / 驳回（仅审核态）+ 返回 */}
+          <XStack width="100%" gap={8} flexWrap="wrap" justify="flex-end">
             {auditMode ? (
               <>
                 <AppButton
+                  variant="primary"
+                  loading={auditing}
                   disabled={auditing}
                   onPress={() => void handleAudit('PASS')}
                 >
-                  {auditing ? '提交中…' : '审核通过'}
+                  审核通过
                 </AppButton>
-                <DangerButton
+                <AppButton
+                  variant="danger"
+                  loading={auditing}
                   disabled={auditing}
                   onPress={() => void handleAudit('NOT_PASS')}
                 >
                   驳回
-                </DangerButton>
+                </AppButton>
               </>
             ) : null}
             <AppButton
-              variant="outline"
+              variant="default"
               disabled={auditing}
               onPress={goBack}
             >
               返回
             </AppButton>
           </XStack>
-        </YStack>
+        </CardBox>
       )}
-    </YStack>
+    </PageShell>
   )
 }

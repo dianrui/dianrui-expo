@@ -1,84 +1,132 @@
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { TablePager } from '@/components/TablePager'
+import { PageShell } from '@/components/PageShell'
+import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { TableToolbar } from '@/components/kit/TableToolbar'
+import { AppModal } from '@/components/kit/Modal'
+import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect, type SelectOption } from '@/components/form/Select'
+import { Checkbox } from '@/components/form/Checkbox'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
-import { ApiError } from '@/lib/api/client'
-import {
-  getWorkOrderPage,
-  type WorkOrderRow,
-  type WorkOrderType,
-} from '@/lib/api/work-orders'
+import { ApiError, requestBody } from '@/lib/api/client'
+import { type WorkOrderRow, type WorkOrderType } from '@/lib/api/work-orders'
 
-const PAGE_SIZE = 10
+/**
+ * 告警消缺工单列表 —— 对照 aofeine-yz
+ * `oam/devops/work-order/alarm/list.vue`：
+ *
+ *   页头 → 筛选卡（名称 / 电站 / 工作负责人 / 接单人 / 工单状态 / 审核状态）
+ *   → 表格卡（工具栏：一键派单 + 刷新 / 密度 / 列设置）
+ *   → 表格（名称 / 电站 / 工单类型 / 开始时间 / 完成时间 / 工作负责人 /
+ *     接单人 / 工单状态 / 审核状态 / 创建时间 / 创建人 / 操作）
+ *   → 分页（10 / 20 / 50）
+ *   → 行操作（查看 / 审核）与审核备注弹窗。
+ *
+ * 顶部「工单类型」由路由参数决定：`/oam/work-orders?type=ALARM_LOSS_ORDER`
+ * 渲染本页；巡检 / 组串维护类型重定向到 `inspection` 列表页（源站按路由
+ * 区分两张列表页）。
+ *
+ * 列表接口：与 `@/lib/api/work-orders.getWorkOrderPage` 同一地址 / envelope，
+ * 因 lib 参数白名单缺「工作负责人 / 接单人」而用 `requestBody` 直接调用；
+ * 分页、错误处理与空态保持原实现。
+ */
 
-const TYPE_OPTIONS: { label: string; value: WorkOrderType }[] = [
-  { label: '告警消缺', value: 'ALARM_LOSS_ORDER' },
-  { label: '巡检', value: 'INSPECTION_ORDER' },
-  { label: '组串维护', value: 'STRING_UPHOLD_ORDER' },
+const PAGE_SIZE_OPTIONS = [10, 20, 50]
+const DEFAULT_PAGE_SIZE = 10
+
+/** 源站 `stateLabel` / `stateStatus`（告警列表用「处理中」） */
+const STATE_LABELS: Record<string, string> = {
+  Complete: '已完成',
+  Processing: '处理中',
+  Unstarted: '未开始',
+}
+
+const STATE_TAGS: Record<string, TagVariant> = {
+  Complete: 'success',
+  Processing: 'processing',
+  Unstarted: 'default',
+}
+
+/** 源站 `auditLabel` / `auditStatus`（告警单为 REJECT 不通过） */
+const AUDIT_LABELS: Record<string, string> = {
+  PASS: '通过',
+  PENDING_AUDIT: '待审核',
+  REJECT: '不通过',
+}
+
+const AUDIT_TAGS: Record<string, TagVariant> = {
+  PASS: 'success',
+  PENDING_AUDIT: 'warning',
+  REJECT: 'error',
+}
+
+const STATE_OPTIONS: SelectOption[] = Object.entries(STATE_LABELS).map(
+  ([value, label]) => ({ label, value })
+)
+const AUDIT_OPTIONS: SelectOption[] = Object.entries(AUDIT_LABELS).map(
+  ([value, label]) => ({ label, value })
+)
+
+/** 列设置（源站 `ALL_COLUMN_KEYS` / `baseColumns`） */
+const OPTIONAL_COLUMNS = [
+  { key: 'workOrderName', label: '名称' },
+  { key: 'siteName', label: '电站' },
+  { key: 'workOrderType', label: '工单类型' },
+  { key: 'actualProcessingStartTime', label: '开始时间' },
+  { key: 'actualProcessingEndTime', label: '完成时间' },
+  { key: 'responsiblePerson', label: '工作负责人' },
+  { key: 'operationMan', label: '接单人' },
+  { key: 'workOrderState', label: '工单状态' },
+  { key: 'workOrderAudit', label: '审核状态' },
+  { key: 'createdDate', label: '创建时间' },
+  { key: 'createPerson', label: '创建人' },
 ]
 
-const TYPE_LABELS: Record<WorkOrderType, string> = {
-  ALARM_LOSS_ORDER: '告警消缺单',
-  INSPECTION_ORDER: '巡检单',
-  STRING_UPHOLD_ORDER: '组串维护单',
+/* -------------------------------------------------------------------------- */
+/* 列表接口                                                                    */
+/* -------------------------------------------------------------------------- */
+
+const WORK_ORDER_URL = '/api/aofei-work-order/v2/workOrder/getWorkOrder'
+
+type AlarmPageParams = {
+  current: number
+  operationMan?: string
+  pageSize: number
+  responsiblePerson?: string
+  siteName?: string
+  workOrderAudit?: string
+  workOrderName?: string
+  workOrderState?: string
+  workOrderType: WorkOrderType
 }
 
-const STATE_META: Record<
-  string,
-  { bg: string; color: string; label: string }
-> = {
-  Complete: { bg: '$green5', color: '$green10', label: '已完成' },
-  Processing: { bg: '$blue2', color: '$blue10', label: '进行中' },
-  Unstarted: { bg: '$gray3', color: '$gray11', label: '未开始' },
+/**
+ * 告警消缺工单分页
+ *
+ * 与 `@/lib/api/work-orders.getWorkOrderPage` 同一接口 / 同一 envelope 处理，
+ * 但源站 `alarm/list.vue` 额外按「工作负责人 / 接单人」过滤，而 lib 的参数
+ * 白名单尚未包含这两个字段，因此这里用 `requestBody` 直接调用（保留 `total`）。
+ */
+function getAlarmOrderPage(params: AlarmPageParams) {
+  return requestBody<WorkOrderRow[] | null>(WORK_ORDER_URL, { params })
 }
 
-const AUDIT_META: Record<string, { bg: string; color: string; label: string }> = {
-  NOT_PASS: { bg: '$red5', color: '$red10', label: '未通过' },
-  PASS: { bg: '$green5', color: '$green10', label: '已通过' },
-  PENDING_AUDIT: { bg: '$yellow5', color: '$yellow10', label: '待审核' },
-}
-
-/** 后端枚举只接受这三个值（PendingAudit 会返回“参数有误”） */
-const STATE_OPTIONS = [
-  { label: '全部', value: '' },
-  { label: '未开始', value: 'Unstarted' },
-  { label: '进行中', value: 'Processing' },
-  { label: '已完成', value: 'Complete' },
-]
-
-const AUDIT_OPTIONS = [
-  { label: '全部', value: '' },
-  { label: '待审核', value: 'PENDING_AUDIT' },
-  { label: '已通过', value: 'PASS' },
-  { label: '未通过', value: 'NOT_PASS' },
-]
-
-type Filters = {
-  workOrderAudit: string
-  workOrderName: string
-  siteName: string
-  workOrderState: string
-}
-
-const EMPTY_FILTERS: Filters = {
-  workOrderAudit: '',
-  workOrderName: '',
-  siteName: '',
-  workOrderState: '',
-}
+/* -------------------------------------------------------------------------- */
+/* helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function display(value: unknown, fallback = '-') {
   if (value === null || value === undefined || value === '') return fallback
   return String(value)
 }
 
-/** 只取日期部分（源站列表同样截取前 10 位） */
+/** 只取日期部分（源站 `formatDate`） */
 function datePart(value?: null | string) {
   const text = display(value, '')
   if (!text) return '-'
@@ -98,130 +146,110 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : '加载工单失败，请稍后重试'
 }
 
-function StateTag({ row }: { row: WorkOrderRow }) {
-  const code = row.workOrderState ?? ''
-  const meta = STATE_META[code]
-  const label = meta?.label ?? row.workOrderStateDesc ?? (code || '-')
-  return (
-    <YStack
-      px={8}
-      py={2}
-      rounded={999}
-      bg={(meta?.bg ?? '$gray3') as any}
-      self="flex-start"
-    >
-      <Text fontSize={11} color={(meta?.color ?? '$gray11') as any}>
-        {label}
-      </Text>
-    </YStack>
-  )
+function toggleKey(list: string[], key: string) {
+  return list.includes(key)
+    ? list.filter((item) => item !== key)
+    : [...list, key]
 }
 
-function AuditTag({ row }: { row: WorkOrderRow }) {
-  const code = row.workOrderAudit ?? ''
-  const meta = AUDIT_META[code]
-  const label = meta?.label ?? row.workOrderAuditDesc ?? (code || '-')
-  return (
-    <YStack
-      px={8}
-      py={2}
-      rounded={999}
-      bg={(meta?.bg ?? '$gray3') as any}
-      self="flex-start"
-    >
-      <Text fontSize={11} color={(meta?.color ?? '$gray11') as any}>
-        {label}
-      </Text>
-    </YStack>
-  )
+/* -------------------------------------------------------------------------- */
+/* 路由入口：巡检 / 组串类型转交独立列表页                                      */
+/* -------------------------------------------------------------------------- */
+
+export default function WorkOrderListRoute() {
+  const params = useLocalSearchParams<{ type?: string }>()
+  const type = Array.isArray(params.type) ? params.type[0] : params.type
+
+  if (type === 'INSPECTION_ORDER' || type === 'STRING_UPHOLD_ORDER') {
+    return (
+      <Redirect
+        href={
+          {
+            pathname: '/oam/work-orders/inspection',
+            params: { type },
+          } as any
+        }
+      />
+    )
+  }
+
+  return <AlarmWorkOrderList />
 }
 
-function FilterPills({
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  label: string
-  onChange: (value: string) => void
-  options: { label: string; value: string }[]
-  value: string
-}) {
-  return (
-    <YStack gap={6}>
-      <Text fontSize={12} color="$gray10">
-        {label}
-      </Text>
-      <XStack gap={6} flexWrap="wrap">
-        {options.map((option) => {
-          const active = option.value === value
-          return (
-            <Pressable
-              key={option.value || 'all'}
-              accessibilityRole="button"
-              onPress={() => onChange(option.value)}
-            >
-              <YStack
-                px={12}
-                py={6}
-                rounded={999}
-                borderWidth={1}
-                borderColor={active ? '$blue7' : '$borderColor'}
-                bg={active ? '$blue2' : '$background'}
-              >
-                <Text
-                  fontSize={12}
-                  fontWeight={active ? '600' : '400'}
-                  color={active ? '$blue10' : '$gray11'}
-                >
-                  {option.label}
-                </Text>
-              </YStack>
-            </Pressable>
-          )
-        })}
-      </XStack>
-    </YStack>
-  )
+/* -------------------------------------------------------------------------- */
+/* 列表                                                                       */
+/* -------------------------------------------------------------------------- */
+
+type Filters = {
+  operationMan: string
+  responsiblePerson: string
+  siteName: string
+  workOrderAudit: string
+  workOrderName: string
+  workOrderState: string
 }
 
-export default function WorkOrderListPage() {
+const EMPTY_FILTERS: Filters = {
+  operationMan: '',
+  responsiblePerson: '',
+  siteName: '',
+  workOrderAudit: '',
+  workOrderName: '',
+  workOrderState: '',
+}
+
+const ALARM_TYPE: WorkOrderType = 'ALARM_LOSS_ORDER'
+
+function AlarmWorkOrderList() {
   const router = useRouter()
-  const { type } = useLocalSearchParams<{ type?: string }>()
-  const initialType: WorkOrderType =
-    type === 'INSPECTION_ORDER' || type === 'STRING_UPHOLD_ORDER'
-      ? type
-      : 'ALARM_LOSS_ORDER'
-  const [activeType, setActiveType] = useState<WorkOrderType>(initialType)
+
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const [rows, setRows] = useState<WorkOrderRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
+  const [notice, setNotice] = useState<null | string>(null)
+  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
+  const [visibleKeys, setVisibleKeys] = useState<string[]>(
+    OPTIONAL_COLUMNS.map((column) => column.key)
+  )
+
+  // 列设置
+  const [columnOpen, setColumnOpen] = useState(false)
+  const [draftKeys, setDraftKeys] = useState<string[]>([])
+
+  // 审核备注
+  const [remarkOpen, setRemarkOpen] = useState(false)
+  const [remarkText, setRemarkText] = useState('')
+
   const requestSeq = useRef(0)
 
   const load = useCallback(
-    async (type: WorkOrderType, nextPage: number, nextFilters: Filters) => {
+    async (nextPage: number, nextSize: number, nextFilters: Filters) => {
       const seq = requestSeq.current + 1
       requestSeq.current = seq
       setLoading(true)
       setError(null)
       try {
-        const body = await getWorkOrderPage({
+        const body = await getAlarmOrderPage({
           current: nextPage,
-          pageSize: PAGE_SIZE,
+          operationMan: nextFilters.operationMan.trim() || undefined,
+          pageSize: nextSize,
+          responsiblePerson: nextFilters.responsiblePerson.trim() || undefined,
           siteName: nextFilters.siteName.trim() || undefined,
           workOrderAudit: nextFilters.workOrderAudit || undefined,
           workOrderName: nextFilters.workOrderName.trim() || undefined,
           workOrderState: nextFilters.workOrderState || undefined,
-          workOrderType: type,
+          workOrderType: ALARM_TYPE,
         })
-        // 快速切换类型 / 翻页时丢弃过期响应
+        // 快速翻页时丢弃过期响应
         if (seq !== requestSeq.current) return
         setRows(Array.isArray(body.data) ? body.data : [])
         setTotal(typeof body.total === 'number' ? body.total : 0)
         setPage(nextPage)
+        setPageSize(nextSize)
       } catch (err) {
         if (seq !== requestSeq.current) return
         setRows([])
@@ -236,53 +264,65 @@ export default function WorkOrderListPage() {
   )
 
   useEffect(() => {
-    void load('ALARM_LOSS_ORDER', 1, EMPTY_FILTERS)
+    void load(1, DEFAULT_PAGE_SIZE, EMPTY_FILTERS)
   }, [load])
+
+  const pages = Math.max(1, Math.ceil(total / pageSize))
 
   const updateFilter = useCallback((key: keyof Filters, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value }))
   }, [])
 
-  const handleTypeChange = useCallback(
-    (next: WorkOrderType) => {
-      if (next === activeType) return
-      setActiveType(next)
-      // 与源站切换路由时一致：切换类型后清空筛选条件并从第一页重新查询
-      setFilters(EMPTY_FILTERS)
-      void load(next, 1, EMPTY_FILTERS)
-    },
-    [activeType, load]
-  )
+  const handleQuery = () => {
+    setNotice(null)
+    void load(1, pageSize, filters)
+  }
 
-  const handleQuery = useCallback(() => {
-    void load(activeType, 1, filters)
-  }, [activeType, filters, load])
-
-  const handleReset = useCallback(() => {
+  const handleReset = () => {
     setFilters(EMPTY_FILTERS)
-    void load(activeType, 1, EMPTY_FILTERS)
-  }, [activeType, load])
+    setNotice(null)
+    void load(1, pageSize, EMPTY_FILTERS)
+  }
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const typeLabel = TYPE_LABELS[activeType]
+  const refresh = () => {
+    setNotice('刷新成功')
+    void load(page, pageSize, filters)
+  }
 
-  const columns: DataTableColumn<WorkOrderRow>[] = [
-    {
-      key: 'number',
-      title: '工单编号',
-      width: 150,
-      render: (row) => (
-        <Text fontSize={12} color="$gray11" numberOfLines={1}>
-          {display(row.workOrderNumber ?? row.number ?? row.id)}
-        </Text>
-      ),
-    },
+  const toggleDensity = () =>
+    setTableSize((prev) => (prev === 'small' ? 'middle' : 'small'))
+
+  const openColumnSetting = () => {
+    setDraftKeys([...visibleKeys])
+    setColumnOpen(true)
+  }
+
+  const applyColumnSetting = () => {
+    if (draftKeys.length === 0) {
+      setNotice('请至少保留一列表格数据')
+      return
+    }
+    setVisibleKeys(
+      OPTIONAL_COLUMNS.map((column) => column.key).filter((key) =>
+        draftKeys.includes(key)
+      )
+    )
+    setColumnOpen(false)
+    setNotice('列设置已更新')
+  }
+
+  const showAuditRemark = (row: WorkOrderRow) => {
+    setRemarkText(display(row.auditRemark, '暂无审核备注'))
+    setRemarkOpen(true)
+  }
+
+  const allColumns: DataTableColumn<WorkOrderRow>[] = [
     {
       key: 'workOrderName',
       title: '名称',
       width: 220,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={2}>
+        <Text fontSize={14} color="$color" numberOfLines={1}>
           {display(row.workOrderName)}
         </Text>
       ),
@@ -290,9 +330,9 @@ export default function WorkOrderListPage() {
     {
       key: 'siteName',
       title: '电站',
-      width: 180,
+      width: 200,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={2}>
+        <Text fontSize={14} color="$color" numberOfLines={1}>
           {display(row.siteName)}
         </Text>
       ),
@@ -300,37 +340,39 @@ export default function WorkOrderListPage() {
     {
       key: 'workOrderType',
       title: '工单类型',
-      width: 110,
-      render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={1}>
-          {display(
-            row.workOrderTypeDesc ??
-              TYPE_LABELS[row.workOrderType as WorkOrderType] ??
-              row.workOrderType
-          )}
+      width: 100,
+      render: () => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          告警消缺单
         </Text>
       ),
     },
-    ...(activeType === 'INSPECTION_ORDER'
-      ? [
-          {
-            key: 'inspectionType',
-            title: '巡检类型',
-            width: 110,
-            render: (row: WorkOrderRow) => (
-              <Text fontSize={12} color="$color" numberOfLines={2}>
-                {display(row.inspectionTypeDesc ?? row.inspectionType)}
-              </Text>
-            ),
-          } satisfies DataTableColumn<WorkOrderRow>,
-        ]
-      : []),
+    {
+      key: 'actualProcessingStartTime',
+      title: '开始时间',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.actualProcessingStartTime)}
+        </Text>
+      ),
+    },
+    {
+      key: 'actualProcessingEndTime',
+      title: '完成时间',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.actualProcessingEndTime)}
+        </Text>
+      ),
+    },
     {
       key: 'responsiblePerson',
       title: '工作负责人',
-      width: 110,
+      width: 100,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={1}>
+        <Text fontSize={14} color="$color" numberOfLines={1}>
           {display(row.responsiblePerson)}
         </Text>
       ),
@@ -340,7 +382,7 @@ export default function WorkOrderListPage() {
       title: '接单人',
       width: 100,
       render: (row) => (
-        <Text fontSize={12} color="$color" numberOfLines={1}>
+        <Text fontSize={14} color="$color" numberOfLines={1}>
           {display(row.operationMan)}
         </Text>
       ),
@@ -349,213 +391,293 @@ export default function WorkOrderListPage() {
       key: 'workOrderState',
       title: '工单状态',
       width: 100,
-      render: (row) => <StateTag row={row} />,
+      render: (row) => {
+        const code = row.workOrderState ?? ''
+        return (
+          <Tag variant={STATE_TAGS[code] ?? 'default'}>
+            {STATE_LABELS[code] ?? row.workOrderStateDesc ?? (code || '-')}
+          </Tag>
+        )
+      },
     },
     {
       key: 'workOrderAudit',
       title: '审核状态',
       width: 100,
-      render: (row) => <AuditTag row={row} />,
-    },
-    {
-      key: 'actualProcessingStartTime',
-      title: '开始时间',
-      width: 110,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {datePart(row.actualProcessingStartTime)}
-        </Text>
-      ),
-    },
-    {
-      key: 'actualProcessingEndTime',
-      title: '完成时间',
-      width: 110,
-      render: (row) => (
-        <Text fontSize={12} color="$color">
-          {datePart(row.actualProcessingEndTime)}
-        </Text>
-      ),
-    },
-    {
-      key: 'operation',
-      title: '操作',
-      width: 80,
       render: (row) => {
-        const rowType = (row.workOrderType ?? activeType) as WorkOrderType
-        const pathname =
-          rowType === 'ALARM_LOSS_ORDER'
-            ? '/oam/work-orders/alarm-detail'
-            : rowType === 'INSPECTION_ORDER'
-              ? '/oam/work-orders/inspection'
-              : '/oam/work-orders/detail'
+        const code = row.workOrderAudit ?? ''
+        const remark = display(row.auditRemark, '')
         return (
-          <Pressable
-            onPress={() =>
-              router.push({ pathname, params: { id: row.id, type: rowType } } as any)
-            }
-          >
-            <Text fontSize={12} color="$blue10">
-              查看
-            </Text>
-          </Pressable>
+          <XStack gap={6} items="center">
+            <Tag variant={AUDIT_TAGS[code] ?? 'default'}>
+              {AUDIT_LABELS[code] ?? row.workOrderAuditDesc ?? (code || '-')}
+            </Tag>
+            {remark && code !== 'PENDING_AUDIT' ? (
+              <XStack
+                items="center"
+                justify="center"
+                cursor="pointer"
+                aria-label="点击查看审核备注"
+                onPress={() => showAuditRemark(row)}
+                hoverStyle={{ opacity: 0.7 }}
+                pressStyle={{ opacity: 0.5 }}
+              >
+                <Text fontSize={13} color="$blue10">
+                  ⓘ
+                </Text>
+              </XStack>
+            ) : null}
+          </XStack>
         )
       },
     },
+    {
+      key: 'createdDate',
+      title: '创建时间',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$gray11" numberOfLines={1}>
+          {datePart(row.createdDate)}
+        </Text>
+      ),
+    },
+    {
+      key: 'createPerson',
+      title: '创建人',
+      width: 100,
+      render: (row) => (
+        <Text fontSize={14} color="$color" numberOfLines={1}>
+          {display(row.createPerson)}
+        </Text>
+      ),
+    },
+    {
+      fixed: 'right',
+      key: '__operation',
+      title: '操作',
+      width: 270,
+      render: (row) => (
+        <XStack gap={12} items="center" justify="flex-end" flexWrap="wrap">
+          <AppButton
+            size="xs"
+            variant="link"
+            onPress={() =>
+              router.push(
+                {
+                  pathname: '/oam/work-orders/alarm-detail',
+                  params: { id: String(row.id), mode: 'view' },
+                } as any
+              )
+            }
+          >
+            查看
+          </AppButton>
+          {row.workOrderAudit === 'PENDING_AUDIT' ? (
+            <AppButton
+              size="xs"
+              variant="link"
+              onPress={() =>
+                router.push(
+                  {
+                    pathname: '/oam/work-orders/alarm-detail',
+                    params: { id: String(row.id), mode: 'audit' },
+                  } as any
+                )
+              }
+            >
+              审核
+            </AppButton>
+          ) : null}
+        </XStack>
+      ),
+    },
   ]
 
+  const columns = allColumns.filter(
+    (column) => column.key === '__operation' || visibleKeys.includes(column.key)
+  )
+
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="工单列表"  hideTitle />
-
-      <YStack gap={4}>
-        <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-          工单列表
-        </Text>
-        <Text fontSize={13} color="$gray10">
-          当前类型：{typeLabel} · 共 {total} 条
-        </Text>
-        <Text fontSize={12} color="$gray10">
-          列表接口支持名称、电站、工单状态、审核状态筛选；时间范围筛选接口暂未提供。
-        </Text>
-      </YStack>
-
-      <XStack gap={8} flexWrap="wrap">
-        {TYPE_OPTIONS.map((option) => (
-          <AppButton
-            key={option.value}
-            size="sm"
-            variant={option.value === activeType ? 'primary' : 'outline'}
-            onPress={() => handleTypeChange(option.value)}
-          >
-            {option.label}
-          </AppButton>
-        ))}
-      </XStack>
-
-      <YStack
-        rounded={14}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        p={14}
-        gap={12}
-      >
-        <XStack gap={10} flexWrap="wrap" items="flex-end">
-          <YStack flex={1} minW={200} gap={6}>
-            <Text fontSize={12} color="$gray10">
-              名称
-            </Text>
-            <AppInput
-              value={filters.workOrderName}
-              onChangeText={(text) => updateFilter('workOrderName', text)}
-              placeholder="工单名称"
-            />
-          </YStack>
-          <YStack flex={1} minW={200} gap={6}>
-            <Text fontSize={12} color="$gray10">
-              电站
-            </Text>
-            <AppInput
-              value={filters.siteName}
-              onChangeText={(text) => updateFilter('siteName', text)}
-              placeholder="电站名称"
-            />
-          </YStack>
-          <XStack gap={8}>
-            <AppButton size="sm" onPress={handleQuery}>
-              查询
-            </AppButton>
-            <AppButton size="sm" variant="outline" onPress={handleReset}>
+    <PageShell title="告警消缺工单">
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="default" onPress={handleReset}>
               重置
             </AppButton>
-          </XStack>
-        </XStack>
-
-        <FilterPills
-          label="工单状态"
-          value={filters.workOrderState}
-          onChange={(value) => updateFilter('workOrderState', value)}
-          options={STATE_OPTIONS}
-        />
-
-        <FilterPills
-          label="审核状态"
-          value={filters.workOrderAudit}
-          onChange={(value) => updateFilter('workOrderAudit', value)}
-          options={AUDIT_OPTIONS}
-        />
-      </YStack>
-
-      {error ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$red7"
-          bg="$red2"
-          px={14}
-          py={10}
-          gap={8}
-        >
-          <Text fontSize={13} color="$red10">
-            加载工单失败：{error}
-          </Text>
-          <XStack>
-            <AppButton
-              size="sm"
-              variant="outline"
-              onPress={() => void load(activeType, 1, filters)}
-            >
-              重试
+            <AppButton variant="primary" onPress={handleQuery}>
+              查询
             </AppButton>
-          </XStack>
-        </YStack>
-      ) : null}
+          </>
+        }
+      >
+        <FilterGrid>
+          <FilterRow label="名称">
+            <AppInput
+              value={filters.workOrderName}
+              onChangeText={(value) => updateFilter('workOrderName', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="电站">
+            <AppInput
+              value={filters.siteName}
+              onChangeText={(value) => updateFilter('siteName', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="工作负责人">
+            <AppInput
+              value={filters.responsiblePerson}
+              onChangeText={(value) => updateFilter('responsiblePerson', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="接单人">
+            <AppInput
+              value={filters.operationMan}
+              onChangeText={(value) => updateFilter('operationMan', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="工单状态">
+            <AppSelect
+              options={STATE_OPTIONS}
+              value={filters.workOrderState}
+              placeholder="请选择"
+              allowClear
+              onChange={(value) => updateFilter('workOrderState', value)}
+            />
+          </FilterRow>
+          <FilterRow label="审核状态">
+            <AppSelect
+              options={AUDIT_OPTIONS}
+              value={filters.workOrderAudit}
+              placeholder="请选择"
+              allowClear
+              onChange={(value) => updateFilter('workOrderAudit', value)}
+            />
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
 
-      {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
-      ) : error ? null : rows.length === 0 ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={6}
-        >
-          <Text fontSize={14} color="$gray11" text="center">
-            暂无{typeLabel}
+      <TableCard
+        toolbar={
+          <TableToolbar
+            size={tableSize}
+            onRefresh={refresh}
+            onToggleDensity={toggleDensity}
+            onColumnSetting={openColumnSetting}
+          >
+            <AppButton
+              variant="primary"
+              onPress={() =>
+                router.push('/oam/work-orders/dispatch' as any)
+              }
+            >
+              一键派单
+            </AppButton>
+          </TableToolbar>
+        }
+      >
+        {notice ? (
+          <Text fontSize={12} color="$green10" mb={8}>
+            {notice}
           </Text>
-          <Text fontSize={12} color="$gray10" text="center">
-            当前筛选条件下没有记录，可调整名称、电站或状态后重新查询。
-          </Text>
-        </YStack>
-      ) : (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          overflow="hidden"
-        >
-          <DataTable columns={columns} rows={rows} />
-        </YStack>
-      )}
+        ) : null}
+        {error ? (
+          <YStack mb={12}>
+            <Alert variant="error" title="加载失败" message={error} />
+          </YStack>
+        ) : null}
 
-      {error ? null : (
-        <TablePager
+        <DataTable
+          columns={columns}
+          rows={rows}
+          size={tableSize}
           loading={loading}
-          onNext={() => void load(activeType, page + 1, filters)}
-          onPrev={() => void load(activeType, page - 1, filters)}
+          emptyText="暂无数据"
+          rowKey={(row) => String(row.id)}
+        />
+
+        <TablePager
           page={page}
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
           pages={pages}
           total={total}
+          loading={loading}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onPageChange={(next) => void load(next, pageSize, filters)}
+          onPageSizeChange={(size) => void load(1, size, filters)}
         />
-      )}
-    </YStack>
+      </TableCard>
+
+      {/* 列设置 */}
+      <AppModal
+        open={columnOpen}
+        onClose={() => setColumnOpen(false)}
+        title="列设置"
+        width={420}
+        footer={
+          <XStack justify="space-between" items="center" width="100%">
+            <AppButton
+              variant="link"
+              onPress={() =>
+                setDraftKeys(OPTIONAL_COLUMNS.map((column) => column.key))
+              }
+            >
+              恢复默认
+            </AppButton>
+            <XStack gap={8}>
+              <AppButton variant="default" onPress={() => setColumnOpen(false)}>
+                取消
+              </AppButton>
+              <AppButton variant="primary" onPress={applyColumnSetting}>
+                确定
+              </AppButton>
+            </XStack>
+          </XStack>
+        }
+      >
+        <YStack gap={12}>
+          <Text fontSize={14} color="$gray10">
+            勾选需要在表格中展示的列，操作列为固定列。
+          </Text>
+          {OPTIONAL_COLUMNS.map((item) => (
+            <Checkbox
+              key={item.key}
+              label={item.label}
+              checked={draftKeys.includes(item.key)}
+              onChange={() => setDraftKeys((prev) => toggleKey(prev, item.key))}
+            />
+          ))}
+        </YStack>
+      </AppModal>
+
+      {/* 审核备注 */}
+      <AppModal
+        open={remarkOpen}
+        onClose={() => setRemarkOpen(false)}
+        title="审核备注"
+        width={480}
+        footer={
+          <AppButton variant="primary" onPress={() => setRemarkOpen(false)}>
+            确定
+          </AppButton>
+        }
+      >
+        <Text fontSize={14} lineHeight={22} color="$color">
+          {remarkText}
+        </Text>
+      </AppModal>
+    </PageShell>
   )
 }

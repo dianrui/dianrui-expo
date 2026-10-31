@@ -1,20 +1,20 @@
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image } from 'expo-image'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-} from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
-import { Radio } from '@/components/form/Radio'
+import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { PageShell } from '@/components/PageShell'
+import { CardBox } from '@/components/kit/TableShell'
+import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
+import { FormItem } from '@/components/kit/FormItem'
+import { AppModal } from '@/components/kit/Modal'
+import { Tag } from '@/components/kit/Tag'
+import { RadioGroupField } from '@/components/form/Radio'
 import { AppTextArea } from '@/components/form/TextArea'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { ApiError, getApiOrigin } from '@/lib/api/client'
 import {
   auditWorkOrder,
@@ -29,30 +29,14 @@ import {
  *
  * 对应源站 src/views/oam/devops/work-order/alarm/detail.vue：
  *  - `mode=view`（默认）：基础信息 → 审核信息（只读）→ 告警逆变器列表 →
- *    下一步建议；
+ *    下一步建议 → 底部 审核 / 返回；
  *  - `mode=audit`：基础信息 → 告警逆变器列表 → 下一步建议 → 审核信息（表单）
- *    → 底部提交栏。
+ *    → 底部 提交 / 返回。
+ *
+ * 源站每个区块是带蓝色竖条的 `section-card`，这里用 `CardBox` + 同一个标题行
+ * 复刻；基础信息换成 kit `Descriptions`（3 列、完成时间 span 2 与源站一致），
+ * 告警列表换成 `DataTable`，状态一律用 kit `Tag`。
  */
-
-/** 源站 Table 的 `scroll={{ x: 1020 }}` */
-const TABLE_MIN_WIDTH = 1020
-
-const COLUMN_WIDTH = {
-  alarmLevel: 164,
-  alarmName: 164,
-  checkResult: 160,
-  devName: 270,
-  index: 60,
-} as const
-
-const FIXED_COLUMNS_WIDTH =
-  COLUMN_WIDTH.index +
-  COLUMN_WIDTH.devName +
-  COLUMN_WIDTH.alarmName +
-  COLUMN_WIDTH.alarmLevel +
-  COLUMN_WIDTH.checkResult
-
-const ATTACHMENT_MIN_WIDTH = 200
 
 const WORK_ORDER_LIST_PATH = '/oam/work-orders?type=ALARM_LOSS_ORDER'
 
@@ -90,47 +74,24 @@ function auditStateText(audit?: null | string) {
   return '待审核'
 }
 
+function auditTagVariant(audit?: null | string) {
+  if (audit === 'PASS') return 'success' as const
+  if (audit === 'REJECT') return 'error' as const
+  return 'warning' as const
+}
+
 function itemKey(item: AlarmOrderItem, index: number) {
   const id = item.id
   if (id === null || id === undefined || id === '') return `row-${index}`
   return String(id)
 }
 
-type AlarmGroup = {
-  devName: string
-  key: string
-  rows: { index: number; item: AlarmOrderItem }[]
-}
-
-/** 与源站 `_rowSpan` 一致：仅合并连续且 devName 相同的行。 */
-function groupAlarmItems(items: AlarmOrderItem[]): AlarmGroup[] {
-  const groups: AlarmGroup[] = []
-  for (let index = 0; index < items.length; index += 1) {
-    const item = items[index]
-    if (!item) continue
-    const devName = display(item.devName, '')
-    const last = groups[groups.length - 1]
-    const row = { index: index + 1, item }
-    if (last && last.devName === devName) {
-      last.rows.push(row)
-      continue
-    }
-    groups.push({ devName, key: `${devName || 'device'}-${index}`, rows: [row] })
-  }
-  return groups
-}
-
+/** 源站 `.section-card`：白卡 + 蓝色竖条标题 + 16px 内边距。 */
 function Section({ children, title }: { children: ReactNode; title: string }) {
+  const { brandColor } = useTemplateConfig()
+
   return (
-    <YStack
-      width="100%"
-      bg="$backgroundStrong"
-      borderWidth={1}
-      borderColor="$borderColor"
-      rounded={12}
-      p={16}
-      gap={16}
-    >
+    <CardBox p={16} gap={16} width="100%">
       <XStack
         items="center"
         gap={8}
@@ -138,80 +99,25 @@ function Section({ children, title }: { children: ReactNode; title: string }) {
         borderBottomWidth={1}
         borderColor="$borderColor"
       >
-        <YStack width={3} height={16} rounded={2} bg="$blue9" />
+        <YStack width={3} height={16} rounded={2} bg={brandColor as never} />
         <Text fontSize={16} fontWeight="600" lineHeight={24} color="$color">
           {title}
         </Text>
       </XStack>
       {children}
-    </YStack>
+    </CardBox>
   )
 }
 
-function InfoItem({
-  label,
-  value,
-  width,
-}: {
-  label: string
-  value: string
-  width: string
-}) {
-  return (
-    <XStack width={width as any} minH={32} items="center">
-      <Text shrink={0} fontSize={14} lineHeight={22} color="$gray10">
-        {label}
-      </Text>
-      <Text
-        flex={1}
-        minW={0}
-        fontSize={14}
-        lineHeight={22}
-        color="$color"
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </XStack>
-  )
-}
-
-function LevelTag({
-  label,
-  level,
-}: {
-  label?: null | string
-  level?: null | string
-}) {
-  const urgent = level === 'URGENT'
-  return (
-    <XStack
-      minW={40}
-      height={24}
-      px={8}
-      rounded={12}
-      borderWidth={1}
-      items="center"
-      justify="center"
-      bg={urgent ? 'rgba(255, 0, 0, 0.10)' : 'rgba(250, 140, 22, 0.10)'}
-      borderColor={
-        urgent ? 'rgba(255, 0, 0, 0.227)' : 'rgba(250, 140, 22, 0.227)'
-      }
-    >
-      <Text fontSize={14} lineHeight={22} color={urgent ? '#ff0000' : '#fa8c16'}>
-        {display(label)}
-      </Text>
-    </XStack>
-  )
-}
-
-function Attachments({
+/** 源站 Table「附件」列：100×100 外框 + 82×82 缩略图。 */
+function AttachmentCell({
   onPreview,
   urls,
 }: {
   onPreview: (url: string) => void
   urls?: null | string[]
 }) {
+  const { brandColor } = useTemplateConfig()
   const list = (urls ?? [])
     .filter((url): url is string => typeof url === 'string' && url.trim() !== '')
     .map(resolveAttachmentUrl)
@@ -227,148 +133,33 @@ function Attachments({
   return (
     <XStack flexWrap="wrap" gap={8}>
       {list.map((url, index) => (
-        <Pressable
+        <XStack
           key={`${url}-${index}`}
-          accessibilityRole="imagebutton"
-          accessibilityLabel={`查看附件 ${index + 1}`}
-          onPress={() => onPreview(url)}
-        >
-          <YStack
-            width={100}
-            height={100}
-            p={8}
-            borderWidth={1}
-            borderColor="$gray5"
-            rounded={8}
-            bg="$backgroundStrong"
-          >
-            <Image
-              source={{ uri: url }}
-              style={{ width: 82, height: 82 }}
-              contentFit="cover"
-            />
-          </YStack>
-        </Pressable>
-      ))}
-    </XStack>
-  )
-}
-
-function HeaderCell({
-  align = 'left',
-  children,
-  width,
-}: {
-  align?: 'center' | 'left'
-  children: ReactNode
-  width: number
-}) {
-  return (
-    <XStack
-      width={width}
-      px={8}
-      py={12}
-      borderRightWidth={1}
-      borderColor="$borderColor"
-      items="center"
-      justify={align === 'center' ? 'center' : 'flex-start'}
-    >
-      <Text fontSize={14} lineHeight={22} fontWeight="600" color="$color">
-        {children}
-      </Text>
-    </XStack>
-  )
-}
-
-function BodyCell({
-  align = 'left',
-  children,
-  width,
-}: {
-  align?: 'center' | 'left'
-  children: ReactNode
-  width: number
-}) {
-  return (
-    <XStack
-      width={width}
-      px={8}
-      py={10}
-      borderRightWidth={1}
-      borderColor="$borderColor"
-      items="center"
-      justify={align === 'center' ? 'center' : 'flex-start'}
-    >
-      {children}
-    </XStack>
-  )
-}
-
-function AlarmMobileCards({
-  items,
-  onPreview,
-}: {
-  items: AlarmOrderItem[]
-  onPreview: (url: string) => void
-}) {
-  return (
-    <YStack gap={10}>
-      {items.map((item, index) => (
-        <YStack
-          key={itemKey(item, index)}
+          width={100}
+          height={100}
+          p={8}
           borderWidth={1}
           borderColor="$borderColor"
-          rounded={10}
-          p={12}
-          gap={8}
+          rounded={8}
+          items="center"
+          justify="center"
+          cursor="pointer"
+          onPress={() => onPreview(url)}
+          aria-label={`查看附件 ${index + 1}`}
+          hoverStyle={{ borderColor: brandColor as never }}
+          pressStyle={{ opacity: 0.7 }}
         >
-          <XStack gap={10} items="flex-start">
-            <Text width={104} shrink={0} fontSize={12} color="$gray10">
-              序号
-            </Text>
-            <Text flex={1} minW={0} fontSize={13} color="$color">
-              {index + 1}
-            </Text>
-          </XStack>
-          <XStack gap={10} items="flex-start">
-            <Text width={104} shrink={0} fontSize={12} color="$gray10">
-              逆变器名称
-            </Text>
-            <Text flex={1} minW={0} fontSize={13} color="$color">
-              {display(item.devName)}
-            </Text>
-          </XStack>
-          <XStack gap={10} items="flex-start">
-            <Text width={104} shrink={0} fontSize={12} color="$gray10">
-              告警类型
-            </Text>
-            <Text flex={1} minW={0} fontSize={13} color="$color">
-              {display(item.alarmName)}
-            </Text>
-          </XStack>
-          <XStack gap={10} items="center">
-            <Text width={104} shrink={0} fontSize={12} color="$gray10">
-              告警级别
-            </Text>
-            <LevelTag level={item.alarmLevel} label={item.alarmLevelDesc} />
-          </XStack>
-          <XStack gap={10} items="flex-start">
-            <Text width={104} shrink={0} fontSize={12} color="$gray10">
-              检查结果/修复
-            </Text>
-            <Text flex={1} minW={0} fontSize={13} color="$color">
-              {display(item.checkResult)}
-            </Text>
-          </XStack>
-          <YStack gap={6}>
-            <Text fontSize={12} color="$gray10">
-              附件
-            </Text>
-            <Attachments urls={item.showUrlList} onPreview={onPreview} />
-          </YStack>
-        </YStack>
+          <Image
+            src={url}
+            alt={`附件 ${index + 1}`}
+            width={82}
+            height={82}
+            objectFit="cover"
+            rounded={4}
+          />
+        </XStack>
       ))}
-    </YStack>
+    </XStack>
   )
 }
 
@@ -379,148 +170,84 @@ function AlarmTable({
   items: AlarmOrderItem[]
   onPreview: (url: string) => void
 }) {
-  const { width } = useWindowDimensions()
-  const wide = width >= 900
-  const [tableWidth, setTableWidth] = useState(TABLE_MIN_WIDTH)
-
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const next = Math.max(TABLE_MIN_WIDTH, Math.round(event.nativeEvent.layout.width))
-    setTableWidth((prev) => (prev === next ? prev : next))
-  }, [])
-
-  if (items.length === 0) {
-    return (
-      <Text fontSize={14} lineHeight={22} color="$gray10">
-        暂无数据
-      </Text>
-    )
-  }
-
-  if (!wide) {
-    return <AlarmMobileCards items={items} onPreview={onPreview} />
-  }
-
-  const groups = groupAlarmItems(items)
-  const attachmentWidth = tableWidth - FIXED_COLUMNS_WIDTH
+  const columns = useMemo<DataTableColumn<AlarmOrderItem>[]>(
+    () => [
+      {
+        key: 'index',
+        title: '序号',
+        width: 60,
+        align: 'center',
+        render: (_row, index) => (
+          <Text fontSize={14} lineHeight={22} color="$color">
+            {index + 1}
+          </Text>
+        ),
+      },
+      {
+        key: 'devName',
+        title: '逆变器名称',
+        width: 270,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={2}>
+            {display(row.devName)}
+          </Text>
+        ),
+      },
+      {
+        key: 'alarmName',
+        title: '告警类型',
+        width: 164,
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={2}>
+            {display(row.alarmName)}
+          </Text>
+        ),
+      },
+      {
+        key: 'alarmLevelDesc',
+        title: '告警级别',
+        width: 164,
+        align: 'center',
+        render: (row) => (
+          <Tag
+            variant={row.alarmLevel === 'URGENT' ? 'error' : 'warning'}
+            size="sm"
+          >
+            {display(row.alarmLevelDesc)}
+          </Tag>
+        ),
+      },
+      {
+        key: 'checkResult',
+        title: '检查结果/修复',
+        width: 160,
+        align: 'center',
+        render: (row) => (
+          <Text fontSize={14} lineHeight={22} color="$color" numberOfLines={2}>
+            {display(row.checkResult)}
+          </Text>
+        ),
+      },
+      {
+        key: 'showUrlList',
+        title: '附件',
+        width: 280,
+        render: (row) => (
+          <AttachmentCell urls={row.showUrlList} onPreview={onPreview} />
+        ),
+      },
+    ],
+    [onPreview]
+  )
 
   return (
-    <YStack width="100%" onLayout={handleLayout}>
-      <ScrollView horizontal showsHorizontalScrollIndicator>
-        <YStack
-          width={tableWidth}
-          borderWidth={1}
-          borderColor="$borderColor"
-          rounded={8}
-          overflow="hidden"
-        >
-          <XStack bg="$blue2" borderBottomWidth={1} borderColor="$borderColor">
-            <HeaderCell width={COLUMN_WIDTH.index} align="center">
-              序号
-            </HeaderCell>
-            <HeaderCell width={COLUMN_WIDTH.devName}>逆变器名称</HeaderCell>
-            <HeaderCell width={COLUMN_WIDTH.alarmName}>告警类型</HeaderCell>
-            <HeaderCell width={COLUMN_WIDTH.alarmLevel} align="center">
-              告警级别
-            </HeaderCell>
-            <HeaderCell width={COLUMN_WIDTH.checkResult} align="center">
-              检查结果/修复
-            </HeaderCell>
-            <XStack
-              width={attachmentWidth}
-              px={8}
-              py={12}
-              items="center"
-              justify="flex-start"
-            >
-              <Text fontSize={14} lineHeight={22} fontWeight="600" color="$color">
-                附件
-              </Text>
-            </XStack>
-          </XStack>
-
-          {groups.map((group, groupIndex) => (
-            <XStack
-              key={group.key}
-              width="100%"
-              position="relative"
-              borderBottomWidth={groupIndex === groups.length - 1 ? 0 : 1}
-              borderColor="$borderColor"
-            >
-              {/* 源站对 devName 做了 rowSpan 合并，这里用拉伸的左侧单元复刻。 */}
-              <YStack
-                position="absolute"
-                t={0}
-                b={0}
-                l={0}
-                width={COLUMN_WIDTH.devName}
-                px={8}
-                py={10}
-                justify="center"
-                borderRightWidth={1}
-                borderColor="$borderColor"
-                bg="$backgroundStrong"
-              >
-                <Text fontSize={14} lineHeight={22} color="$color">
-                  {display(group.devName)}
-                </Text>
-              </YStack>
-
-              <YStack ml={COLUMN_WIDTH.devName} flex={1} minW={0}>
-                {group.rows.map((row, rowIndex) => (
-                  <XStack
-                    key={itemKey(row.item, row.index)}
-                    items="stretch"
-                    borderBottomWidth={
-                      rowIndex === group.rows.length - 1 ? 0 : 1
-                    }
-                    borderColor="$borderColor"
-                  >
-                    <BodyCell width={COLUMN_WIDTH.index} align="center">
-                      <Text fontSize={14} lineHeight={22} color="$color">
-                        {row.index}
-                      </Text>
-                    </BodyCell>
-                    <BodyCell width={COLUMN_WIDTH.alarmName}>
-                      <Text fontSize={14} lineHeight={22} color="$color">
-                        {display(row.item.alarmName)}
-                      </Text>
-                    </BodyCell>
-                    <BodyCell width={COLUMN_WIDTH.alarmLevel} align="center">
-                      <LevelTag
-                        level={row.item.alarmLevel}
-                        label={row.item.alarmLevelDesc}
-                      />
-                    </BodyCell>
-                    <BodyCell width={COLUMN_WIDTH.checkResult} align="center">
-                      <Text
-                        fontSize={14}
-                        lineHeight={22}
-                        color="$color"
-                        text="center"
-                      >
-                        {display(row.item.checkResult)}
-                      </Text>
-                    </BodyCell>
-                    <YStack
-                      flex={1}
-                      minW={ATTACHMENT_MIN_WIDTH}
-                      px={8}
-                      py={10}
-                      justify="center"
-                    >
-                      <Attachments
-                        urls={row.item.showUrlList}
-                        onPreview={onPreview}
-                      />
-                    </YStack>
-                  </XStack>
-                ))}
-              </YStack>
-            </XStack>
-          ))}
-        </YStack>
-      </ScrollView>
-    </YStack>
+    <DataTable
+      columns={columns}
+      rows={items}
+      rowKey={itemKey}
+      size="small"
+      emptyText="暂无数据"
+    />
   )
 }
 
@@ -535,8 +262,6 @@ export default function AlarmWorkOrderDetailPage() {
     ? (params.mode[0] ?? '')
     : (params.mode ?? '')
   const isAudit = modeParam === 'audit'
-
-  const { width: windowWidth } = useWindowDimensions()
 
   const [detail, setDetail] = useState<AlarmOrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -597,17 +322,26 @@ export default function AlarmWorkOrderDetailPage() {
     }
   }, [reloadToken, routeId])
 
-  const infoColumns = windowWidth >= 900 ? 3 : windowWidth >= 600 ? 2 : 1
-  const infoWidth =
-    infoColumns === 3 ? '31.5%' : infoColumns === 2 ? '47.5%' : '100%'
-  const wideInfoWidth =
-    infoColumns === 3 ? '65%' : infoColumns === 2 ? '97%' : '100%'
-
   const items = detail?.itemList ?? []
   const remark = detail?.remark ?? ''
   const stateText = auditStateText(detail?.workOrderAudit)
   const pendingAudit = detail?.workOrderAudit === 'PENDING_AUDIT'
   const pageTitle = isAudit ? '审核工单' : '查看工单'
+
+  const basicItems = useMemo<DescriptionItem[]>(
+    () => [
+      { label: '电站名称', value: display(detail?.siteName) },
+      { label: '业主名', value: display(detail?.contactOwner) },
+      { label: '业主电话', value: display(detail?.contactPhone) },
+      { label: '派单时间', value: display(detail?.appointTime) },
+      {
+        label: '完成时间',
+        value: display(detail?.actualProcessingEndTime),
+        span: 2,
+      },
+    ],
+    [detail]
+  )
 
   const gotoAudit = useCallback(() => {
     const id = String(detail?.id ?? routeId)
@@ -624,8 +358,8 @@ export default function AlarmWorkOrderDetailPage() {
 
   const submitAudit = useCallback(async () => {
     if (!audit) {
+      // 与源站一致：未选审核状态时展示字段错误，不发起请求。
       setAuditError(true)
-      setSubmitError('请填写审核信息')
       return
     }
     if (!detail) return
@@ -662,145 +396,61 @@ export default function AlarmWorkOrderDetailPage() {
       : '缺少工单 ID'
 
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb
-        pageTitle={pageTitle}
-        items={[{ label: '工单列表' }, { label: '告警消缺单' }]}
-       hideTitle />
-
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {pageTitle}
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {headerSubtitle}
-          </Text>
-        </YStack>
-        <XStack gap={8} flexWrap="wrap">
-          {!isAudit && pendingAudit ? (
-            <AppButton size="sm" onPress={gotoAudit}>
-              审核
-            </AppButton>
-          ) : null}
-          <AppButton size="sm" variant="outline" onPress={() => router.back()}>
-            返回
-          </AppButton>
-        </XStack>
-      </XStack>
-
-      {error ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$red7"
-          bg="$red2"
-          px={14}
-          py={10}
-          gap={8}
-        >
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-          {routeId ? (
-            <XStack>
-              <AppButton
-                size="sm"
-                variant="outline"
-                onPress={() => setReloadToken((token) => token + 1)}
-              >
-                重试
-              </AppButton>
-            </XStack>
-          ) : null}
-        </YStack>
+    <PageShell title={pageTitle} description={headerSubtitle}>
+      {notice ? (
+        <Alert variant="success" title="提交成功" message="正在返回工单列表…" />
       ) : null}
 
-      {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$green7"
-          bg="$green2"
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
+      {error ? (
+        <YStack width="100%" gap={10} items="flex-start">
+          <Alert variant="error" title="工单加载失败" message={error} />
+          {routeId ? (
+            <AppButton
+              variant="default"
+              onPress={() => setReloadToken((token) => token + 1)}
+            >
+              重试
+            </AppButton>
+          ) : null}
         </YStack>
       ) : null}
 
       {loading ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
+        <CardBox p={28} items="center">
+          <Spinner size="large" color="$gray9" />
+        </CardBox>
       ) : !detail ? (
         !error ? (
-          <YStack
-            rounded={14}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            p={28}
-            items="center"
-            gap={8}
-          >
+          <CardBox p={28} items="center" gap={10}>
             <Text fontSize={14} color="$gray11">
               工单不存在
             </Text>
-            <Text fontSize={12} color="$gray10" text="center">
+            <Text fontSize={12} color="$gray10">
               请确认链接中的 id 是否正确，或返回工单列表重新进入。
             </Text>
-            <AppButton size="sm" variant="outline" onPress={() => router.back()}>
+            <AppButton variant="default" onPress={() => router.back()}>
               返回工单列表
             </AppButton>
-          </YStack>
+          </CardBox>
         ) : null
       ) : (
         <>
           <Section title="基础信息">
-            <XStack flexWrap="wrap" gap={16}>
-              <InfoItem
-                label="电站名称："
-                value={display(detail.siteName)}
-                width={infoWidth}
-              />
-              <InfoItem
-                label="业主名："
-                value={display(detail.contactOwner)}
-                width={infoWidth}
-              />
-              <InfoItem
-                label="业主电话："
-                value={display(detail.contactPhone)}
-                width={infoWidth}
-              />
-              <InfoItem
-                label="派单时间："
-                value={display(detail.appointTime)}
-                width={infoWidth}
-              />
-              <InfoItem
-                label="完成时间："
-                value={display(detail.actualProcessingEndTime)}
-                width={wideInfoWidth}
-              />
-            </XStack>
+            <Descriptions columns={3} items={basicItems} />
           </Section>
 
           {!isAudit ? (
             <Section title="审核信息">
               <YStack gap={6}>
-                <XStack minH={32} items="center">
+                <XStack minH={32} items="center" gap={8}>
                   <Text fontSize={14} lineHeight={22} color="$gray10">
                     审核状态：
                   </Text>
-                  <Text flex={1} minW={0} fontSize={14} lineHeight={22} color="$color">
+                  <Tag variant={auditTagVariant(detail.workOrderAudit)}>
                     {stateText}
-                  </Text>
+                  </Tag>
                 </XStack>
-                <XStack minH={32} items="center">
+                <XStack minH={32} items="flex-start" gap={8}>
                   <Text fontSize={14} lineHeight={22} color="$gray10">
                     审核备注：
                   </Text>
@@ -823,21 +473,22 @@ export default function AlarmWorkOrderDetailPage() {
           </Section>
 
           <Section title="下一步建议">
-            <YStack gap={6}>
+            <YStack gap={6} width="100%">
               <YStack
+                width="100%"
                 minH={120}
                 borderWidth={1}
                 borderColor="$borderColor"
-                rounded={8}
+                rounded={6}
                 bg="$background"
-                px={12}
-                py={10}
+                px={11}
+                py={8}
               >
                 <Text fontSize={14} lineHeight={22} color="$color">
                   {remark}
                 </Text>
               </YStack>
-              <Text fontSize={12} color="$gray10" self="flex-end">
+              <Text fontSize={12} lineHeight={18} color="$gray10" self="flex-end">
                 {`${remark.length} / 255`}
               </Text>
             </YStack>
@@ -845,61 +496,30 @@ export default function AlarmWorkOrderDetailPage() {
 
           {isAudit ? (
             <Section title="审核信息">
-              <YStack gap={24}>
-                <XStack
-                  gap={12}
-                  items="flex-start"
-                  flexDirection={windowWidth >= 700 ? 'row' : 'column'}
+              <YStack gap={24} width="100%">
+                <FormItem
+                  label="审核状态"
+                  required
+                  horizontal
+                  labelWidth={80}
+                  error={auditError ? '请输入审核状态' : undefined}
                 >
-                  <Text
-                    width={windowWidth >= 700 ? 80 : undefined}
-                    pt={windowWidth >= 700 ? 5 : 0}
-                    text={windowWidth >= 700 ? 'right' : 'left'}
-                    fontSize={14}
-                    lineHeight={22}
-                    color="$color"
-                  >
-                    <Text color="$red10">*</Text>审核状态：
-                  </Text>
-                  <YStack flex={1} minW={0} gap={6}>
-                    <XStack gap={24} items="center" minH={32}>
-                      <Radio
-                        label="通过"
-                        checked={audit === 'PASS'}
-                        disabled={submitting || submitted}
-                        onChange={() => handleAuditChange('PASS')}
-                      />
-                      <Radio
-                        label="不通过"
-                        checked={audit === 'REJECT'}
-                        disabled={submitting || submitted}
-                        onChange={() => handleAuditChange('REJECT')}
-                      />
-                    </XStack>
-                    {auditError ? (
-                      <Text fontSize={14} lineHeight={22} color="$red10">
-                        请输入审核状态
-                      </Text>
-                    ) : null}
-                  </YStack>
-                </XStack>
+                  <RadioGroupField
+                    value={audit ?? ''}
+                    onChange={(value) =>
+                      handleAuditChange(value as AlarmOrderAudit)
+                    }
+                    orientation="horizontal"
+                    disabled={submitting || submitted}
+                    options={[
+                      { label: '通过', value: 'PASS' },
+                      { label: '不通过', value: 'REJECT' },
+                    ]}
+                  />
+                </FormItem>
 
-                <XStack
-                  gap={12}
-                  items="flex-start"
-                  flexDirection={windowWidth >= 700 ? 'row' : 'column'}
-                >
-                  <Text
-                    width={windowWidth >= 700 ? 80 : undefined}
-                    pt={windowWidth >= 700 ? 5 : 0}
-                    text={windowWidth >= 700 ? 'right' : 'left'}
-                    fontSize={14}
-                    lineHeight={22}
-                    color="$color"
-                  >
-                    审核备注：
-                  </Text>
-                  <YStack flex={1} minW={0} gap={4} maxW={428}>
+                <FormItem label="审核备注" horizontal labelWidth={80}>
+                  <YStack width="100%" maxW={428} gap={4}>
                     <AppTextArea
                       value={auditRemark}
                       onChangeText={(text) => setAuditRemark(text.slice(0, 200))}
@@ -907,81 +527,84 @@ export default function AlarmWorkOrderDetailPage() {
                       numberOfLines={3}
                       disabled={submitting || submitted}
                     />
-                    <Text fontSize={12} color="$gray10" self="flex-end">
+                    <Text
+                      fontSize={12}
+                      lineHeight={18}
+                      color="$gray10"
+                      self="flex-end"
+                    >
                       {`${auditRemark.length} / 200`}
                     </Text>
                   </YStack>
-                </XStack>
+                </FormItem>
               </YStack>
             </Section>
           ) : null}
 
-          {isAudit ? (
-            <YStack gap={10}>
-              {submitError ? (
-                <YStack
-                  rounded={10}
-                  borderWidth={1}
-                  borderColor="$red7"
-                  bg="$red2"
-                  px={14}
-                  py={10}
-                >
-                  <Text fontSize={13} color="$red10">
-                    {submitError}
-                  </Text>
-                </YStack>
-              ) : null}
-              <XStack
-                justify="flex-end"
-                items="center"
-                py={15}
-                px={windowWidth >= 768 ? 40 : 16}
-                borderTopWidth={1}
-                borderColor="$borderColor"
-                bg="$backgroundStrong"
-              >
-                <AppButton
-                  size="md"
-                  disabled={submitting || submitted}
-                  onPress={() => void submitAudit()}
-                >
-                  {submitting ? '提交中…' : '提 交'}
-                </AppButton>
-              </XStack>
-            </YStack>
+          {submitError ? (
+            <Alert variant="error" title="提交失败" message={submitError} />
           ) : null}
+
+          <XStack
+            width="100%"
+            justify="flex-end"
+            items="center"
+            gap={10}
+            flexWrap="wrap"
+            pt={16}
+            borderTopWidth={1}
+            borderColor="$borderColor"
+          >
+            {isAudit ? (
+              <AppButton
+                disabled={submitting || submitted}
+                loading={submitting}
+                onPress={() => void submitAudit()}
+              >
+                {submitting ? '提交中…' : '提 交'}
+              </AppButton>
+            ) : pendingAudit ? (
+              <AppButton onPress={gotoAudit}>审核</AppButton>
+            ) : null}
+            <AppButton variant="default" onPress={() => router.back()}>
+              返回
+            </AppButton>
+          </XStack>
         </>
       )}
 
-      <Modal
-        transparent
-        visible={previewUrl !== null}
-        animationType="fade"
-        onRequestClose={() => setPreviewUrl(null)}
+      <AppModal
+        open={previewUrl !== null}
+        onClose={() => setPreviewUrl(null)}
+        title="附件预览"
+        width={720}
+        footer={
+          <AppButton variant="default" onPress={() => setPreviewUrl(null)}>
+            关闭
+          </AppButton>
+        }
       >
-        <Pressable style={{ flex: 1 }} onPress={() => setPreviewUrl(null)}>
-          <YStack
-            flex={1}
-            bg="rgba(0, 0, 0, 0.85)"
-            p={20}
-            gap={12}
-            items="center"
-            justify="center"
-          >
-            {previewUrl ? (
-              <Image
-                source={{ uri: previewUrl }}
-                style={{ width: '100%', height: '75%' }}
-                contentFit="contain"
-              />
-            ) : null}
-            <Text fontSize={13} color="#ffffff">
-              点击任意位置关闭
-            </Text>
-          </YStack>
-        </Pressable>
-      </Modal>
-    </YStack>
+        <YStack
+          width="100%"
+          items="center"
+          justify="center"
+          bg="$background"
+          rounded={8}
+          p={8}
+        >
+          {previewUrl ? (
+            <Image
+              src={previewUrl}
+              alt="附件预览"
+              width="100%"
+              height={360}
+              maxW={640}
+              objectFit="contain"
+              rounded={4}
+            />
+          ) : null}
+        </YStack>
+      </AppModal>
+    </PageShell>
   )
 }

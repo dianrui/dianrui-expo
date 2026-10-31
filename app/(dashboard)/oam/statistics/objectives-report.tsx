@@ -1,11 +1,24 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Platform, ScrollView, Share, useWindowDimensions } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Platform, Share } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { TablePager } from '@/components/TablePager'
+import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
+import { AppSelect } from '@/components/form/Select'
+import { DateField } from '@/components/kit/DateField'
+import { AppModal } from '@/components/kit/Modal'
+import {
+  FilterCard,
+  FilterGrid,
+  FilterRow,
+  PageShell,
+  TableCard,
+} from '@/components/kit/TableShell'
+import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ExportIcon } from '@/components/kit/ToolbarIcons'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
   getObjectivePersons,
@@ -14,13 +27,38 @@ import {
   type ObjectiveTargetRow,
 } from '@/lib/api/objectives'
 
+/**
+ * 运维目标报表 —— 对照 aofeine-yz `oam/statistical/objectives-report/index.vue`：
+ * Page(运维目标报表) → 筛选卡（运维经理 / 电站名称 / 年 + 重置·查询）
+ * → 表格卡（导出 + 刷新 / 密度 / 列设置，列 = 基础字段 + 12 个月月度组 + 年度组）
+ * → 右对齐分页。参考页没有指标卡行 / 图表，因此这里不引入。
+ */
+
 const PAGE_SIZE = 20
 const CURRENT_YEAR = String(new Date().getFullYear())
-const CURRENT_MONTH = new Date().getMonth() + 1
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const
+/** 主色实心按钮上的导出图标（与 kit 内 ON_BRAND 一致） */
+const ON_BRAND = '#ffffff'
 
-type ViewMode = 'annual' | 'month'
 type Notice = { text: string; tone: 'success' | 'warning' }
+type GroupKey = 'months' | 'annual'
+
+const COLUMN_GROUPS: Array<{ key: GroupKey; label: string }> = [
+  { key: 'months', label: '月度目标 / 完成 / 达成率（1-12 月）' },
+  { key: 'annual', label: '年度汇总（发电目标 / 满发小时 / 完成率）' },
+]
+
+const DEFAULT_GROUPS: Record<GroupKey, boolean> = { annual: true, months: true }
+
+type ReportColumn = {
+  key: string
+  title: string
+  width: number
+  align: 'center' | 'left' | 'right'
+  render: (row: ObjectiveTargetRow) => ReactNode
+  /** 导出 CSV 时写入单元格的原始值（表头已带单位） */
+  csv: (row: ObjectiveTargetRow) => number | string
+}
 
 function errorMessage(error: unknown) {
   if (error instanceof Error) {
@@ -33,6 +71,10 @@ function errorMessage(error: unknown) {
 function display(value: unknown, fallback = '-') {
   if (value === null || value === undefined || value === '') return fallback
   return String(value)
+}
+
+function text(value: unknown) {
+  return value === null || value === undefined ? '' : String(value)
 }
 
 function numeric(value: unknown) {
@@ -69,166 +111,166 @@ function progressColor(value: unknown) {
   return rate < 1 ? '$red10' : '$green10'
 }
 
-function CellText({
-  align,
-  children,
-  color = '$color',
-}: {
-  align?: 'left' | 'right'
-  children: ReactNode
-  color?: string
-}) {
+function Cell({ children, lines = 2 }: { children: ReactNode; lines?: number }) {
   return (
-    <Text
-      fontSize={12}
-      color={color as any}
-      numberOfLines={2}
-      text={align === 'right' ? 'right' : 'left'}
-    >
+    <Text fontSize={14} color="$color" numberOfLines={lines}>
       {children}
+    </Text>
+  )
+}
+
+function NumberCell({ value }: { value: number }) {
+  return (
+    <Text fontSize={14} color="$color">
+      {metric(value)}
     </Text>
   )
 }
 
 function ProgressCell({ value }: { value: unknown }) {
   return (
-    <CellText align="right" color={progressColor(value)}>
+    <Text fontSize={14} color={progressColor(value) as any}>
       {percent(value)}
-    </CellText>
+    </Text>
   )
 }
 
-function Kpi({ hint, label, value }: { hint?: string; label: string; value: string }) {
-  return (
-    <YStack
-      flex={1}
-      minW={150}
-      rounded={14}
-      borderWidth={1}
-      borderColor="$borderColor"
-      bg="$backgroundStrong"
-      p={16}
-      gap={5}
-    >
-      <Text fontSize={12} color="$gray10">
-        {label}
-      </Text>
-      <Text fontSize={22} fontWeight="700" color="$color" numberOfLines={1}>
-        {value}
-      </Text>
-      {hint ? (
-        <Text fontSize={11} color="$gray9" numberOfLines={1}>
-          {hint}
-        </Text>
-      ) : null}
-    </YStack>
-  )
-}
-
-function baseColumns(): DataTableColumn<ObjectiveTargetRow>[] {
+function baseColumns(): ReportColumn[] {
   return [
     {
       key: 'chargeperson',
       title: '运维经理',
-      width: 96,
-      render: (row) => <CellText>{display(row.chargeperson)}</CellText>,
+      width: 80,
+      align: 'center',
+      render: (row) => <Cell>{display(row.chargeperson)}</Cell>,
+      csv: (row) => text(row.chargeperson),
     },
     {
       key: 'siteName',
       title: '电站名称',
       width: 220,
-      render: (row) => <CellText>{display(row.siteName)}</CellText>,
+      align: 'left',
+      render: (row) => <Cell lines={1}>{display(row.siteName)}</Cell>,
+      csv: (row) => text(row.siteName),
     },
     {
       key: 'installcapacity',
       title: '装机容量(kWp)',
-      width: 130,
-      render: (row) => <CellText align="right">{metric(numeric(row.installcapacity))}</CellText>,
+      width: 90,
+      align: 'center',
+      render: (row) => <NumberCell value={round2(numeric(row.installcapacity))} />,
+      csv: (row) => round2(numeric(row.installcapacity)),
     },
     {
       key: 'investmentTotal',
       title: '投资总额(元)',
-      width: 130,
-      render: (row) => <CellText align="right">{metric(numeric(row.investmentTotal))}</CellText>,
+      width: 110,
+      align: 'center',
+      render: (row) => <NumberCell value={round2(numeric(row.investmentTotal))} />,
+      csv: (row) => round2(numeric(row.investmentTotal)),
     },
     {
       key: 'costPerWatt',
       title: '每瓦造价(元)',
-      width: 120,
-      render: (row) => <CellText align="right">{metric(numeric(row.costPerWatt))}</CellText>,
+      width: 88,
+      align: 'center',
+      render: (row) => <NumberCell value={round2(numeric(row.costPerWatt))} />,
+      csv: (row) => round2(numeric(row.costPerWatt)),
     },
     {
       key: 'numOfMonthsOnline',
       title: '并网月数',
       width: 90,
-      render: (row) => <CellText align="right">{display(row.numOfMonthsOnline)}</CellText>,
+      align: 'center',
+      render: (row) => <Cell lines={1}>{display(row.numOfMonthsOnline)}</Cell>,
+      csv: (row) => text(row.numOfMonthsOnline),
     },
   ]
 }
 
-function annualColumns(): DataTableColumn<ObjectiveTargetRow>[] {
+/** 12 个月 × 目标 / 完成 / 达成率 */
+function monthColumns(): ReportColumn[] {
+  const list: ReportColumn[] = []
+  for (const month of MONTHS) {
+    const targetKey = `energyKwhMonth${month}`
+    const actualKey = `energyKwhCurrentMonth${month}`
+    const progressKey = `progressMonth${month}`
+    const width = month >= 10 ? 100 : 90
+    const rateWidth = month >= 10 ? 108 : 100
+    list.push(
+      {
+        key: targetKey,
+        title: `${month}月目标(MWh)`,
+        width,
+        align: 'center',
+        render: (row) => <NumberCell value={mwh(row[targetKey])} />,
+        csv: (row) => mwh(row[targetKey]),
+      },
+      {
+        key: actualKey,
+        title: `${month}月完成(MWh)`,
+        width,
+        align: 'center',
+        render: (row) => <NumberCell value={mwh(row[actualKey])} />,
+        csv: (row) => mwh(row[actualKey]),
+      },
+      {
+        key: progressKey,
+        title: `${month}月达成率`,
+        width: rateWidth,
+        align: 'center',
+        render: (row) => <ProgressCell value={row[progressKey]} />,
+        csv: (row) => percent(row[progressKey]),
+      }
+    )
+  }
+  return list
+}
+
+/** 年度汇总：发电目标 / 累计完成 / 满发小时目标 / 累计满发 / 完成率 */
+function annualColumns(): ReportColumn[] {
   return [
     {
       key: 'energyKwh',
       title: '全年发电目标(MWh)',
-      width: 160,
-      render: (row) => <CellText align="right">{metric(mwh(row.energyKwh))}</CellText>,
+      width: 116,
+      align: 'center',
+      render: (row) => <NumberCell value={mwh(row.energyKwh)} />,
+      csv: (row) => mwh(row.energyKwh),
     },
     {
       key: 'energyKwhCurrentAsOfToday',
       title: '年发电累计完成(MWh)',
-      width: 180,
-      render: (row) => (
-        <CellText align="right">{metric(mwh(row.energyKwhCurrentAsOfToday))}</CellText>
-      ),
+      width: 112,
+      align: 'center',
+      render: (row) => <NumberCell value={mwh(row.energyKwhCurrentAsOfToday)} />,
+      csv: (row) => mwh(row.energyKwhCurrentAsOfToday),
     },
     {
       key: 'serviceHours',
       title: '全年满发小时目标(h)',
-      width: 170,
-      render: (row) => <CellText align="right">{metric(numeric(row.serviceHours))}</CellText>,
+      width: 116,
+      align: 'center',
+      render: (row) => <NumberCell value={round2(numeric(row.serviceHours))} />,
+      csv: (row) => round2(numeric(row.serviceHours)),
     },
     {
       key: 'energyKwhCurrentAsOfTodayServiceHours',
       title: '年满发累计完成(h)',
-      width: 170,
+      width: 112,
+      align: 'center',
       render: (row) => (
-        <CellText align="right">
-          {metric(numeric(row.energyKwhCurrentAsOfTodayServiceHours))}
-        </CellText>
+        <NumberCell value={round2(numeric(row.energyKwhCurrentAsOfTodayServiceHours))} />
       ),
+      csv: (row) => round2(numeric(row.energyKwhCurrentAsOfTodayServiceHours)),
     },
     {
       key: 'progressAsOfToday',
       title: '年累计完成率',
-      width: 120,
+      width: 116,
+      align: 'center',
       render: (row) => <ProgressCell value={row.progressAsOfToday} />,
-    },
-  ]
-}
-
-function monthColumns(month: number): DataTableColumn<ObjectiveTargetRow>[] {
-  const targetKey = `energyKwhMonth${month}`
-  const actualKey = `energyKwhCurrentMonth${month}`
-  const progressKey = `progressMonth${month}`
-  return [
-    {
-      key: targetKey,
-      title: `${month}月目标(MWh)`,
-      width: 140,
-      render: (row) => <CellText align="right">{metric(mwh(row[targetKey]))}</CellText>,
-    },
-    {
-      key: actualKey,
-      title: `${month}月完成(MWh)`,
-      width: 140,
-      render: (row) => <CellText align="right">{metric(mwh(row[actualKey]))}</CellText>,
-    },
-    {
-      key: progressKey,
-      title: `${month}月达成率`,
-      width: 120,
-      render: (row) => <ProgressCell value={row[progressKey]} />,
+      csv: (row) => percent(row.progressAsOfToday),
     },
   ]
 }
@@ -237,53 +279,10 @@ function csvCell(value: unknown) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`
 }
 
-function text(value: unknown) {
-  return value === null || value === undefined ? '' : String(value)
-}
-
-/** 导出全部列（与源页面一致：基础字段 + 12 个月 + 年度汇总） */
-function buildCsv(rows: ObjectiveTargetRow[]) {
-  const header = [
-    '运维经理',
-    '电站名称',
-    '装机容量(kWp)',
-    '投资总额(元)',
-    '每瓦造价(元)',
-    '并网月数',
-    '全年发电目标(MWh)',
-    '年发电累计完成(MWh)',
-    '全年满发小时目标(h)',
-    '年满发累计完成(h)',
-    '年累计完成率',
-  ]
-  for (const month of MONTHS) {
-    header.push(`${month}月目标(MWh)`, `${month}月完成(MWh)`, `${month}月达成率`)
-  }
-
-  const body = rows.map((row) => {
-    const cells: Array<number | string> = [
-      text(row.chargeperson),
-      text(row.siteName),
-      numeric(row.installcapacity),
-      numeric(row.investmentTotal),
-      numeric(row.costPerWatt),
-      text(row.numOfMonthsOnline),
-      mwh(row.energyKwh),
-      mwh(row.energyKwhCurrentAsOfToday),
-      numeric(row.serviceHours),
-      numeric(row.energyKwhCurrentAsOfTodayServiceHours),
-      percent(row.progressAsOfToday),
-    ]
-    for (const month of MONTHS) {
-      cells.push(
-        mwh(row[`energyKwhMonth${month}`]),
-        mwh(row[`energyKwhCurrentMonth${month}`]),
-        percent(row[`progressMonth${month}`])
-      )
-    }
-    return cells
-  })
-
+/** 导出当前可见列（与参考页一致：跟随列设置） */
+function buildCsv(columns: ReportColumn[], rows: ObjectiveTargetRow[]) {
+  const header = columns.map((column) => column.title)
+  const body = rows.map((row) => columns.map((column) => column.csv(row)))
   return [header, ...body].map((cells) => cells.map(csvCell).join(',')).join('\r\n')
 }
 
@@ -298,8 +297,6 @@ function downloadCsv(csv: string, year: string) {
 }
 
 export default function ObjectivesReportPage() {
-  const { width } = useWindowDimensions()
-  const wide = width >= 900
   const [persons, setPersons] = useState<ObjectiveResponsiblePerson[]>([])
   const [personError, setPersonError] = useState<null | string>(null)
   const [chargeperson, setChargeperson] = useState('')
@@ -308,11 +305,17 @@ export default function ObjectivesReportPage() {
   const [rows, setRows] = useState<ObjectiveTargetRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const [view, setView] = useState<ViewMode>('annual')
-  const [month, setMonth] = useState(CURRENT_MONTH)
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
+  const [visibleGroups, setVisibleGroups] = useState<Record<GroupKey, boolean>>(DEFAULT_GROUPS)
+  const [columnOpen, setColumnOpen] = useState(false)
+  const [draftGroups, setDraftGroups] =
+    useState<Record<GroupKey, boolean>>(DEFAULT_GROUPS)
+
+  const requestId = useRef(0)
 
   const load = useCallback(
     async (
@@ -321,6 +324,8 @@ export default function ObjectivesReportPage() {
       nextYear: string,
       nextPage: number
     ): Promise<boolean> => {
+      const id = requestId.current + 1
+      requestId.current = id
       setLoading(true)
       setError(null)
       setNotice(null)
@@ -332,19 +337,21 @@ export default function ObjectivesReportPage() {
           siteName: nextSiteName.trim() || undefined,
           year: nextYear.trim() || undefined,
         })
+        if (requestId.current !== id) return false
         const list = Array.isArray(body.data) ? body.data : []
         setRows(list)
         setTotal(Number(body.total ?? list.length))
         setPage(nextPage)
         return true
       } catch (err) {
+        if (requestId.current !== id) return false
         setRows([])
         setTotal(0)
         setPage(1)
         setError(errorMessage(err))
         return false
       } finally {
-        setLoading(false)
+        if (requestId.current === id) setLoading(false)
       }
     },
     []
@@ -363,17 +370,38 @@ export default function ObjectivesReportPage() {
       setPersons(list)
       const first = list[0]?.fullName ?? ''
       setChargeperson(first)
-      await load(first, '', CURRENT_YEAR, 1)
+      void load(first, '', CURRENT_YEAR, 1)
     })()
     return () => {
       cancelled = true
     }
   }, [load])
 
-  useEffect(() => {
-    const maxPage = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-    if (page > maxPage) setPage(maxPage)
-  }, [page, rows.length])
+  const personOptions = useMemo(
+    () => persons.map((person) => ({ label: person.fullName, value: person.fullName })),
+    [persons]
+  )
+
+  const columns = useMemo<ReportColumn[]>(
+    () => [
+      ...baseColumns(),
+      ...(visibleGroups.months ? monthColumns() : []),
+      ...(visibleGroups.annual ? annualColumns() : []),
+    ],
+    [visibleGroups]
+  )
+
+  const tableColumns = useMemo<DataTableColumn<ObjectiveTargetRow>[]>(
+    () =>
+      columns.map((column) => ({
+        key: column.key,
+        title: column.title,
+        width: column.width,
+        align: column.align,
+        render: (row) => column.render(row),
+      })),
+    [columns]
+  )
 
   const filteredCount = total || rows.length
   const pages = Math.max(1, Math.ceil(Math.max(rows.length, 1) / PAGE_SIZE))
@@ -382,30 +410,10 @@ export default function ObjectivesReportPage() {
     [page, rows]
   )
 
-  const summary = useMemo(() => {
-    let capacity = 0
-    let investment = 0
-    let target = 0
-    let actual = 0
-    for (const row of rows) {
-      capacity += numeric(row.installcapacity)
-      investment += numeric(row.investmentTotal)
-      target += numeric(row.energyKwh)
-      actual += numeric(row.energyKwhCurrentAsOfToday)
-    }
-    return {
-      actual: actual / 1000,
-      capacity: capacity / 1000,
-      investment: investment / 10000,
-      rate: target > 0 ? actual / target : null,
-      target: target / 1000,
-    }
-  }, [rows])
-
-  const columns = useMemo<DataTableColumn<ObjectiveTargetRow>[]>(() => {
-    if (view === 'month') return [...baseColumns(), ...monthColumns(month)]
-    return [...baseColumns(), ...annualColumns()]
-  }, [month, view])
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+    if (page > maxPage) setPage(maxPage)
+  }, [page, rows.length])
 
   const handleQuery = () => {
     if (year !== '' && !/^\d{4}$/.test(year)) {
@@ -420,8 +428,6 @@ export default function ObjectivesReportPage() {
     setChargeperson(first)
     setSiteName('')
     setYear(CURRENT_YEAR)
-    setView('annual')
-    setMonth(CURRENT_MONTH)
     void load(first, '', CURRENT_YEAR, 1)
   }
 
@@ -431,13 +437,24 @@ export default function ObjectivesReportPage() {
     })
   }
 
+  const toggleDensity = () => {
+    setTableSize((prev) => (prev === 'small' ? 'middle' : 'small'))
+  }
+
+  const applyColumns = () => {
+    setVisibleGroups(draftGroups)
+    setColumnOpen(false)
+    setNotice(null)
+  }
+
   const handleExport = async () => {
     if (rows.length === 0) {
       setNotice({ text: '暂无可导出的数据', tone: 'warning' })
       return
     }
+    setExporting(true)
     try {
-      const csv = buildCsv(rows)
+      const csv = buildCsv(columns, rows)
       if (Platform.OS === 'web') {
         downloadCsv(csv, year)
       } else {
@@ -450,249 +467,151 @@ export default function ObjectivesReportPage() {
       setNotice({ text: `已导出 ${rows.length} 条数据`, tone: 'success' })
     } catch (err) {
       setNotice({ text: `导出失败：${errorMessage(err)}`, tone: 'warning' })
+    } finally {
+      setExporting(false)
     }
   }
 
-  const personHint = personError
-    ? `负责人列表加载失败：${personError}`
-    : '暂无负责人数据，将按全部经理查询'
-
   return (
-    <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="运维目标报表"  hideTitle />
+    <PageShell title="运维目标报表">
+      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      {notice ? (
+        <Alert
+          variant={notice.tone === 'success' ? 'success' : 'warning'}
+          title="提示"
+          message={notice.text}
+        />
+      ) : null}
 
-      <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
-        <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            运维目标报表
-          </Text>
-          <Text fontSize={13} color="$gray10">
-            {loading
-              ? '正在加载运维目标数据…'
-              : `共 ${filteredCount} 个电站`}
-          </Text>
-        </YStack>
-      </XStack>
-
-      <YStack
-        rounded={14}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        p={14}
-        gap={12}
+      <FilterCard
+        actions={
+          <>
+            <AppButton variant="default" onPress={handleReset}>
+              重置
+            </AppButton>
+            <AppButton variant="primary" loading={loading} onPress={handleQuery}>
+              查询
+            </AppButton>
+          </>
+        }
       >
-        <YStack gap={6}>
-          <Text fontSize={12} color="$gray10">
-            运维经理
-          </Text>
-          {persons.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <XStack gap={8} pr={8}>
-                {persons.map((person, index) => {
-                  const active = chargeperson === person.fullName
-                  return (
-                    <AppButton
-                      key={person.uuid || person.id || `${person.fullName}-${index}`}
-                      size="sm"
-                      variant={active ? 'primary' : 'outline'}
-                      onPress={() => setChargeperson(person.fullName)}
-                    >
-                      {person.fullName}
-                    </AppButton>
-                  )
-                })}
-              </XStack>
-            </ScrollView>
-          ) : (
-            <Text fontSize={12} color="$gray10">
-              {personHint}
-            </Text>
-          )}
-        </YStack>
+        <FilterGrid>
+          <FilterRow label="运维经理">
+            <YStack width="100%" gap={4}>
+              <AppSelect
+                options={personOptions}
+                value={chargeperson}
+                onChange={setChargeperson}
+                placeholder="运维经理"
+              />
+              {personError ? (
+                <Text fontSize={12} lineHeight={18} color="$red10">
+                  负责人列表加载失败：{personError}
+                </Text>
+              ) : null}
+            </YStack>
+          </FilterRow>
 
-        <XStack gap={10} flexWrap="wrap" items="flex-end">
-          <YStack flex={1} minW={200}>
-            <Text fontSize={12} color="$gray10" mb={4}>
-              电站名称
-            </Text>
+          <FilterRow label="电站名称">
             <AppInput
               value={siteName}
               onChangeText={setSiteName}
-              placeholder="请输入电站名称"
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
             />
-          </YStack>
-          <YStack width={wide ? 160 : '100%'} minW={120}>
-            <Text fontSize={12} color="$gray10" mb={4}>
-              年份
-            </Text>
-            <AppInput
+          </FilterRow>
+
+          <FilterRow label="年">
+            <DateField
               value={year}
-              onChangeText={(text) => setYear(text.replace(/[^\d]/g, '').slice(0, 4))}
-              placeholder="如 2026"
-              keyboardType="numeric"
+              onChange={(next) => setYear(next.slice(0, 4))}
+              mode="month"
+              placeholder="请选择年份"
             />
-          </YStack>
-          <AppButton size="sm" disabled={loading} onPress={handleQuery}>
-            查询
-          </AppButton>
-          <AppButton size="sm" variant="outline" disabled={loading} onPress={handleReset}>
-            重置
-          </AppButton>
-        </XStack>
-      </YStack>
+          </FilterRow>
+        </FilterGrid>
+      </FilterCard>
 
-      {error ? (
-        <YStack rounded={10} borderWidth={1} borderColor="$red7" bg="$red2" px={14} py={10}>
-          <Text fontSize={13} color="$red10">
-            {error}
-          </Text>
-        </YStack>
-      ) : null}
-
-      {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor={notice.tone === 'success' ? '$green9' : '$yellow9'}
-          bg={notice.tone === 'success' ? '$green5' : '$yellow5'}
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color={notice.tone === 'success' ? '$green10' : '$yellow10'}>
-            {notice.text}
-          </Text>
-        </YStack>
-      ) : null}
-
-      <XStack flexWrap="wrap" gap={12} width="100%">
-        <Kpi
-          label="电站数"
-          value={rows.length > 0 ? metric(filteredCount, 0) : '0'}
-          hint={rows.length > 0 ? '当前筛选结果' : '暂无数据'}
-        />
-        <Kpi
-          label="装机容量"
-          value={rows.length > 0 ? `${metric(summary.capacity, 2)} MW` : '-'}
-          hint={rows.length > 0 ? '按筛选电站汇总' : '暂无数据'}
-        />
-        <Kpi
-          label="投资总额"
-          value={rows.length > 0 ? `${metric(summary.investment, 2)} 万元` : '-'}
-          hint={rows.length > 0 ? '按筛选电站汇总' : '暂无数据'}
-        />
-        <Kpi
-          label="全年发电目标"
-          value={rows.length > 0 ? `${metric(summary.target, 2)} MWh` : '-'}
-          hint={rows.length > 0 ? '按筛选电站汇总' : '暂无数据'}
-        />
-        <Kpi
-          label="年发电累计完成"
-          value={rows.length > 0 ? `${metric(summary.actual, 2)} MWh` : '-'}
-          hint={rows.length > 0 ? '按筛选电站汇总' : '暂无数据'}
-        />
-        <Kpi
-          label="年累计完成率"
-          value={summary.rate === null ? '-' : percent(summary.rate)}
-          hint={summary.rate === null ? '暂无目标数据' : '累计完成 / 全年目标'}
-        />
-      </XStack>
-
-      <XStack justify="space-between" items="center" gap={10} flexWrap="wrap" width="100%">
-        <XStack gap={8} flexWrap="wrap">
-          <AppButton
-            size="sm"
-            variant={view === 'annual' ? 'primary' : 'outline'}
-            onPress={() => setView('annual')}
+      <TableCard
+        toolbar={
+          <TableToolbar
+            size={tableSize}
+            onRefresh={handleRefresh}
+            onToggleDensity={toggleDensity}
+            onColumnSetting={() => {
+              setDraftGroups({ ...visibleGroups })
+              setColumnOpen(true)
+            }}
+            showExport={false}
           >
-            年度汇总
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant={view === 'month' ? 'primary' : 'outline'}
-            onPress={() => setView('month')}
-          >
-            月度明细
-          </AppButton>
-        </XStack>
-        <XStack gap={8}>
-          <AppButton
-            size="sm"
-            disabled={loading || rows.length === 0}
-            onPress={() => void handleExport()}
-          >
-            导出
-          </AppButton>
-          <AppButton size="sm" variant="outline" disabled={loading} onPress={handleRefresh}>
-            刷新
-          </AppButton>
-        </XStack>
-      </XStack>
-
-      {view === 'month' ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <XStack gap={6} pr={8}>
-            {MONTHS.map((item) => (
-              <AppButton
-                key={item}
-                size="sm"
-                variant={month === item ? 'primary' : 'outline'}
-                onPress={() => setMonth(item)}
-              >
-                {item}月
-              </AppButton>
-            ))}
-          </XStack>
-        </ScrollView>
-      ) : null}
-
-      {loading && rows.length === 0 ? (
-        <Text fontSize={13} color="$gray10">
-          加载中…
-        </Text>
-      ) : rows.length === 0 ? (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          p={28}
-          items="center"
-          gap={10}
-        >
-          <Text fontSize={14} color="$gray10">
-            暂无运维目标数据
-          </Text>
-          <Text fontSize={12} color="$gray10">
-            请确认所选年份与负责人是否有目标数据
-          </Text>
-          <AppButton size="sm" variant="outline" onPress={handleQuery}>
-            重新加载
-          </AppButton>
-        </YStack>
-      ) : (
-        <YStack
-          rounded={14}
-          borderWidth={1}
-          borderColor="$borderColor"
-          bg="$backgroundStrong"
-          overflow="hidden"
-        >
-          <DataTable columns={columns} rows={pageRows} />
-        </YStack>
-      )}
-
-      {rows.length > 0 ? (
-        <TablePager
+            <AppButton
+              variant="primary"
+              size="sm"
+              loading={exporting}
+              onPress={() => void handleExport()}
+              startIcon={<ExportIcon color={ON_BRAND} size={16} />}
+            >
+              导出
+            </AppButton>
+          </TableToolbar>
+        }
+      >
+        <DataTable
+          columns={tableColumns}
+          rows={pageRows}
+          size={tableSize}
           loading={loading}
-          onNext={() => setPage((current) => Math.min(pages, current + 1))}
-          onPrev={() => setPage((current) => Math.max(1, current - 1))}
-          page={page}
-          pageSize={PAGE_SIZE}
-          pages={pages}
-          total={filteredCount}
+          emptyText="暂无数据"
+          rowKey={(row, index) => String(row.id ?? index)}
         />
-      ) : null}
-    </YStack>
+
+        {rows.length > 0 ? (
+          <TablePager
+            page={page}
+            pageSize={PAGE_SIZE}
+            pages={pages}
+            total={filteredCount}
+            loading={loading}
+            showSizeChanger={false}
+            onPageChange={setPage}
+          />
+        ) : null}
+      </TableCard>
+
+      {/* 列设置（参考页 Settings 下拉里的两个分组） */}
+      <AppModal
+        open={columnOpen}
+        onClose={() => setColumnOpen(false)}
+        title="列设置"
+        width={460}
+        footer={
+          <XStack justify="flex-end" items="center" gap={8} width="100%">
+            <AppButton variant="default" onPress={() => setColumnOpen(false)}>
+              取消
+            </AppButton>
+            <AppButton variant="primary" onPress={applyColumns}>
+              确定
+            </AppButton>
+          </XStack>
+        }
+      >
+        <YStack gap={12}>
+          <Text fontSize={14} color="$gray10">
+            勾选需要在表格中展示的列分组，基础字段始终展示。
+          </Text>
+          {COLUMN_GROUPS.map((group) => (
+            <Checkbox
+              key={group.key}
+              label={group.label}
+              checked={draftGroups[group.key]}
+              onChange={(next) =>
+                setDraftGroups((prev) => ({ ...prev, [group.key]: next }))
+              }
+            />
+          ))}
+        </YStack>
+      </AppModal>
+    </PageShell>
   )
 }
