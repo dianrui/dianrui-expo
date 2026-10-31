@@ -119,23 +119,25 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         ) : null}
       </XStack>
 
-      <Link href="/" asChild>
-        <XStack
-          position="absolute"
-          t={16}
-          l={16}
-          z={10}
-          items="center"
-          gap={10}
-          cursor="pointer"
-          pressStyle={{ opacity: 0.85 }}
-        >
-          <BrandMark size={40} />
-          <Text fontSize={20} fontWeight="600" color="$color">
-            Dianrui
-          </Text>
-        </XStack>
-      </Link>
+      {showAside ? (
+        <Link href="/" asChild>
+          <XStack
+            position="absolute"
+            t={24}
+            l={24}
+            z={10}
+            items="center"
+            gap={10}
+            cursor="pointer"
+            pressStyle={{ opacity: 0.85 }}
+          >
+            <BrandMark size={40} />
+            <Text fontSize={20} fontWeight="600" color="$color">
+              Dianrui
+            </Text>
+          </XStack>
+        </Link>
+      ) : null}
 
       <YStack position="absolute" t={16} r={16} z={10}>
         <ThemeToggleButton />
