@@ -8,13 +8,15 @@ export type KitProgressProps = {
   /** bar height in px (default 8) */
   size?: number
   showLabel?: boolean
+  /** Override the indicator color (defaults to the active brand color). */
+  color?: string
 }
 
 /**
  * Ant Design `a-progress` line equivalent using Tamagui `Progress` +
  * `Progress.Indicator`. Track is `$gray4`, indicator uses the template brand color.
  */
-export function KitProgress({ value, size = 8, showLabel = false }: KitProgressProps) {
+export function KitProgress({ value, size = 8, showLabel = false, color }: KitProgressProps) {
   const { brandColor } = useTemplateConfig()
   const pct = Math.max(0, Math.min(100, Math.round(value)))
   const barHeight = Math.max(4, size)
@@ -34,7 +36,7 @@ export function KitProgress({ value, size = 8, showLabel = false }: KitProgressP
       overflow="hidden"
       width="100%"
     >
-      <Progress.Indicator bg={brandColor as never} rounded={999} />
+      <Progress.Indicator bg={(color ?? brandColor) as never} rounded={999} />
     </Progress>
   )
 

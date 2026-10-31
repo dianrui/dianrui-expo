@@ -522,7 +522,7 @@ function ProvinceCard({
       />
 
       <YStack mt={2}>
-        <KitProgress value={percent} size={6} />
+        <KitProgress value={percent} size={6} color={reached ? '#14A0E1' : '#FE4F4F'} />
       </YStack>
     </CardBox>
   )
@@ -580,7 +580,7 @@ function ManagerCard({
             当前达成率：
           </Text>
           <YStack flex={1} minW={40}>
-            <KitProgress value={percent} size={6} />
+            <KitProgress value={percent} size={6} color={reached ? '#0BBCAA' : '#FE4F4F'} />
           </YStack>
           <Text
             fontSize={18}
