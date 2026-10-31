@@ -32,7 +32,10 @@ export const mainNav: NavItem[] = [
   {
     name: 'OAM',
     icon: 'plug',
-    subItems: [{ name: '清洗分析', href: '/analysis/cleaning' }],
+    subItems: [
+      { name: '电站管理', href: '/oam/station' },
+      { name: '清洗分析', href: '/analysis/cleaning' },
+    ],
   },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },
