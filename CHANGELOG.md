@@ -9,6 +9,7 @@
 - OAM 电站清洗分析 page: region/station tree, daily trend, string pollution, AI report.
 - OAM 电站管理: station list/detail, search, pagination, SN sync, delete.
 - OAM 设备列表: device-type tabs, filters, pagination, state tags, delete.
+- OAM 告警管理: alarm classification and classification-mapping tables.
 
 ## [1.0.0] — 2026-10-31
 

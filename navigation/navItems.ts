@@ -38,6 +38,14 @@ export const mainNav: NavItem[] = [
       { name: '清洗分析', href: '/analysis/cleaning' },
     ],
   },
+  {
+    name: '告警管理',
+    icon: 'list',
+    subItems: [
+      { name: '告警分类', href: '/oam/alarm/classification' },
+      { name: '分类映射', href: '/oam/alarm/mapping' },
+    ],
+  },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },
   {
