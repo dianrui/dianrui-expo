@@ -40,6 +40,7 @@
 - OAM station list now uses the operations dashboard (province/city/station tree + station KPI panel), replacing the charging-style CRUD list in the menu.
 - OAM work orders: alarm/inspection/string-maintenance tabs with filters and pagination.
 - OAM power generation statistics and objectives target panel.
+- OAM area analysis, inverter analysis, unusual-string analysis, and maintenance records pages.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
 

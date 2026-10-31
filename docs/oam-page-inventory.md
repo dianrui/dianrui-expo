@@ -31,7 +31,7 @@
 | `/DevOps/workOrder/STRING_UPHOLD_ORDER` | 组串维护工单 | `/oam/work-orders?type=STRING_UPHOLD_ORDER` | ✅ |
 | `/DevOps/workOrderTimeline` | 工单时间线 | `/oam/work-orders/timeline` | ✅ |
 | `/DevOps/workOrder` | 工单管理 | — | ❌ |
-| `/DevOps/maintenance` | 巡检记录 | — | ⛔ 0 条 |
+| `/DevOps/maintenance` | 巡检记录 | `/oam/work-orders/maintenance` | ✅(空态) |
 | `/DevOps/workOrder/edit/:id` | 编辑工单 | — | ❌ |
 | `/DevOps/workOrder/look/:id` | 查看工单 | — | ❌ |
 | `/DevOps/workOrderNew/stringEdit/:id` | 编辑组串单 | — | ❌ |
@@ -53,9 +53,9 @@
 | `/Analysis/powerPlantCleaningAnalysis` | 电站清洗分析 | `/analysis/cleaning` | ✅ |
 | `/Analysis/StringInverterAnalysis` | 电站组串分析 | `/oam/analysis/string-analysis` | ✅ |
 | `/Analysis/StringHealth/:defaultSiteId?` | 异常组串派单 | `/oam/analysis/string-health` | ✅ |
-| `/Analysis/area` | 区域分析 | — | ❌ |
-| `/Analysis/inverter` | 逆变器分析 | — | ❌ |
-| `/Analysis/string` | 异常组串分析 | — | ❌ |
+| `/Analysis/area` | 区域分析 | `/oam/analysis/area` | ✅(空态) |
+| `/Analysis/inverter` | 逆变器分析 | `/oam/analysis/inverter` | ✅ |
+| `/Analysis/string` | 异常组串分析 | `/oam/analysis/unusual-string` | 🟡 后端报错 |
 
 ## 统计报表(Statistical)
 
@@ -94,6 +94,6 @@
 ## 统计
 
 - 总路由:约 56
-- 已迁/已覆盖:约 29
+- 已迁/已覆盖:约 33
 - 子任务进行中:0
-- 未开始:约 27(其中部分后端不可用)
+- 未开始:约 23(其中部分后端不可用)

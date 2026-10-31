@@ -59,6 +59,7 @@ export const mainNav: NavItem[] = [
       { name: '巡检工单', href: '/oam/work-orders', params: { type: 'INSPECTION_ORDER' } },
       { name: '组串维护工单', href: '/oam/work-orders', params: { type: 'STRING_UPHOLD_ORDER' } },
       { name: '工单时间线', href: '/oam/work-orders/timeline' },
+      { name: '巡检记录', href: '/oam/work-orders/maintenance' },
     ],
   },
   {
@@ -70,6 +71,9 @@ export const mainNav: NavItem[] = [
       { name: '电站分析', href: '/oam/analysis/power-station' },
       { name: '电站组串分析', href: '/oam/analysis/string-analysis' },
       { name: '异常组串派单', href: '/oam/analysis/string-health' },
+      { name: '区域分析', href: '/oam/analysis/area' },
+      { name: '逆变器分析', href: '/oam/analysis/inverter' },
+      { name: '异常组串分析', href: '/oam/analysis/unusual-string' },
     ],
   },
   {
