@@ -46,6 +46,11 @@ export const mainNav: NavItem[] = [
       { name: '分类映射', href: '/oam/alarm/mapping' },
     ],
   },
+  {
+    name: '统计分析',
+    icon: 'chart',
+    subItems: [{ name: '减排统计', href: '/oam/statistics/emission' }],
+  },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },
   {

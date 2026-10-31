@@ -14,7 +14,7 @@ export type DataTableColumn<T> = {
  * label/value cards on narrow screens. Keeps mobile usable without a
  * virtualization dependency for these modest admin lists.
  */
-export function DataTable<T extends { id: string }>({
+export function DataTable<T>({
   columns,
   rows,
 }: {
@@ -24,13 +24,15 @@ export function DataTable<T extends { id: string }>({
   const { width } = useWindowDimensions()
   const wide = width >= 900
   const totalWidth = columns.reduce((sum, column) => sum + (column.width ?? 140), 0)
+  const rowKey = (row: T, index: number) =>
+    (row as { id?: string }).id ?? `row-${index}`
 
   if (!wide) {
     return (
       <YStack gap={10} width="100%">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <YStack
-            key={row.id}
+            key={rowKey(row, index)}
             rounded={12}
             borderWidth={1}
             borderColor="$borderColor"
@@ -66,9 +68,9 @@ export function DataTable<T extends { id: string }>({
             </XStack>
           ))}
         </XStack>
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <XStack
-            key={row.id}
+            key={rowKey(row, index)}
             borderBottomWidth={1}
             borderColor="$borderColor"
             items="center"

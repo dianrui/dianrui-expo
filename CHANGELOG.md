@@ -10,6 +10,7 @@
 - OAM 电站管理: station list/detail, search, pagination, SN sync, delete.
 - OAM 设备列表: device-type tabs, filters, pagination, state tags, delete.
 - OAM 告警管理: alarm classification and classification-mapping tables.
+- OAM 统计分析: emission-reduction statistics with granularity/date/area filters.
 
 ## [1.0.0] — 2026-10-31
 
