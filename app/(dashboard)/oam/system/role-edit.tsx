@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
@@ -251,34 +250,36 @@ function ToggleSwitch({
   value: boolean
 }) {
   return (
-    <Pressable
+    <XStack
+      items="center"
+      gap={10}
+      cursor="pointer"
+      pressStyle={{ opacity: 0.85 }}
       accessibilityLabel="是否处理工单"
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
     >
-      <XStack items="center" gap={10}>
+      <YStack
+        width={46}
+        height={26}
+        rounded={999}
+        bg={(value ? '$blue9' : '$gray5') as any}
+        px={3}
+        justify="center"
+      >
         <YStack
-          width={46}
-          height={26}
+          width={20}
+          height={20}
           rounded={999}
-          bg={(value ? '$blue9' : '$gray5') as any}
-          px={3}
-          justify="center"
-        >
-          <YStack
-            width={20}
-            height={20}
-            rounded={999}
-            bg="#fff"
-            self={value ? 'flex-end' : 'flex-start'}
-          />
-        </YStack>
-        <Text fontSize={13} color="$gray11">
-          {value ? '是 · 参与工单处理' : '否 · 不参与工单处理'}
-        </Text>
-      </XStack>
-    </Pressable>
+          bg="#fff"
+          self={value ? 'flex-end' : 'flex-start'}
+        />
+      </YStack>
+      <Text fontSize={13} color="$gray11">
+        {value ? '是 · 参与工单处理' : '否 · 不参与工单处理'}
+      </Text>
+    </XStack>
   )
 }
 
@@ -318,14 +319,16 @@ function GroupCheck({
   state: 'all' | 'none' | 'partial'
 }) {
   return (
-    <Pressable
+    <YStack
+      cursor="pointer"
+      p={2}
       accessibilityLabel={`${label}全选`}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: state === 'all' }}
       onPress={onPress}
     >
       <CheckVisual state={state} />
-    </Pressable>
+    </YStack>
   )
 }
 
@@ -339,28 +342,27 @@ function PermissionChip({
   onPress: () => void
 }) {
   return (
-    <Pressable
+    <XStack
+      items="center"
+      gap={7}
+      px={10}
+      py={8}
+      rounded={8}
+      borderWidth={1}
+      borderColor={(active ? '$blue9' : '$borderColor') as any}
+      bg={(active ? '$blue3' : '$background') as any}
+      cursor="pointer"
+      pressStyle={{ opacity: 0.85 }}
       accessibilityLabel={label}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: active }}
       onPress={onPress}
     >
-      <XStack
-        items="center"
-        gap={7}
-        px={10}
-        py={8}
-        rounded={8}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-      >
-        <CheckVisual state={active ? 'all' : 'none'} />
-        <Text fontSize={12} color="$color">
-          {label}
-        </Text>
-      </XStack>
-    </Pressable>
+      <CheckVisual state={active ? 'all' : 'none'} />
+      <Text fontSize={12} color="$color">
+        {label}
+      </Text>
+    </XStack>
   )
 }
 
@@ -448,33 +450,32 @@ function SinglePermissionCard({
   onToggle: () => void
 }) {
   return (
-    <Pressable
+    <XStack
+      p={14}
+      rounded={10}
+      borderWidth={1}
+      borderColor={(active ? '$blue9' : '$borderColor') as any}
+      bg={(active ? '$blue3' : '$background') as any}
+      items="center"
+      justify="space-between"
+      gap={10}
+      cursor="pointer"
+      pressStyle={{ opacity: 0.85 }}
       accessibilityLabel={label}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: active }}
       onPress={onToggle}
     >
-      <XStack
-        p={14}
-        rounded={10}
-        borderWidth={1}
-        borderColor={(active ? '$blue9' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        items="center"
-        justify="space-between"
-        gap={10}
-      >
-        <XStack items="center" gap={8}>
-          <CheckVisual state={active ? 'all' : 'none'} />
-          <Text fontSize={13} fontWeight="600" color="$color">
-            {label}
-          </Text>
-        </XStack>
-        <Text fontSize={11} color="$gray10">
-          1 项
+      <XStack items="center" gap={8}>
+        <CheckVisual state={active ? 'all' : 'none'} />
+        <Text fontSize={13} fontWeight="600" color="$color">
+          {label}
         </Text>
       </XStack>
-    </Pressable>
+      <Text fontSize={11} color="$gray10">
+        1 项
+      </Text>
+    </XStack>
   )
 }
 
@@ -890,19 +891,21 @@ export default function RoleEditPage() {
           <Text fontSize={12} color="$yellow10">
             {`详情接口 404，已分配的菜单权限和“是否处理工单”均未能读取。下方权限全部为空、没有预勾选；处理工单开关默认显示为“是”。保存将以当前勾选结果覆盖原权限。`}
           </Text>
-          <Pressable
+          <XStack
+            items="center"
+            gap={8}
+            cursor="pointer"
+            pressStyle={{ opacity: 0.85 }}
             accessibilityLabel="我已知晓权限未能加载"
             accessibilityRole="checkbox"
             accessibilityState={{ checked: fallbackAck }}
             onPress={() => setFallbackAck((prev) => !prev)}
           >
-            <XStack items="center" gap={8}>
-              <CheckVisual state={fallbackAck ? 'all' : 'none'} />
-              <Text fontSize={12} color="$yellow10">
-                我已知晓：权限未能加载，继续保存将覆盖原权限
-              </Text>
-            </XStack>
-          </Pressable>
+            <CheckVisual state={fallbackAck ? 'all' : 'none'} />
+            <Text fontSize={12} color="$yellow10">
+              我已知晓：权限未能加载，继续保存将覆盖原权限
+            </Text>
+          </XStack>
           <XStack gap={8} flexWrap="wrap">
             <AppButton
               size="sm"

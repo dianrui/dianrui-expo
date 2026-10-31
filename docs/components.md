@@ -37,13 +37,18 @@ Auth pages use:
 import { AuthLayout } from '@/components/auth/AuthLayout'
 ```
 
-## Modals & dropdown portals
+## Modals, drawers & menus (Tamagui)
 
-On **web**, `AppModal` and header dropdowns use a fixed in-tree overlay (RN `Modal` drops Tamagui theme CSS). On **native**, they still use `Modal` + `PortalProviders`.
+Every overlay is a Tamagui primitive — no RN `Modal`, no `Pressable` overlays, no hand-rolled dropdown panels:
 
-```tsx
-import { PortalProviders } from '@/components/PortalProviders'
-```
+| Need | Use |
+|---|---|
+| Centered dialog | `AppModal` / `ConfirmModal` from `@/components/kit/Modal` (Tamagui `Dialog`) |
+| Right-side drawer | `AppDrawer` from `@/components/kit/Drawer` (Tamagui `Sheet`) |
+| Header / card menu | Tamagui `Popover` (`Popover.Trigger` + `Popover.Content`) |
+| Segmented switch | Tamagui `Tabs` (`Tabs.List` + `Tabs.Tab`) |
+
+`Popover` and `Dialog` portal to the Tamagui root, so theme tokens work on web and native without extra providers.
 
 ## Buttons
 
@@ -55,6 +60,25 @@ import { AppButton } from '@/components/ui/Button'
 ```
 
 Primary fill uses the active brand preset.
+
+## Icons
+
+All glyphs come from **[Lucide](https://lucide.dev)** via `lucide-react-native` — never hand-drawn SVG paths for icons (charts, diagrams and illustrations stay `react-native-svg`).
+
+```tsx
+import { Bell, ChevronDown, X } from 'lucide-react-native'
+import { NavIcon, UiGlyph, SunIcon, MoonIcon, MenuIcon, CloseIcon } from '@/components/icons'
+
+<Bell size={20} color="#667085" strokeWidth={1.75} />   // one-off glyph
+<NavIcon name="chart" size={22} color={brandColor} />    // sidebar / nav icon
+<UiGlyph name="trash" size={16} color="#d92d20" />       // row action glyph
+```
+
+Rules:
+
+- Stroke width `1.75` (dense `1.6`), sizes follow the container (14 / 16 / 18 / 22), color from `theme/colors` or the brand color — Lucide does not resolve `$token` strings.
+- The icon set is tree-shaken (unused icons never enter the bundle), so importing by name is fine.
+- Text glyphs (`✕ ⋯ ▾ ‹ › ▶`) are not icons: use `X`, `Ellipsis`, `ChevronDown`, `ChevronLeft/Right`, `Play`.
 
 ## Feedback
 

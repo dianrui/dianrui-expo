@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import Svg, { Path, Rect } from 'react-native-svg'
+import { Package } from 'lucide-react-native'
 import { Button as TButton, Spinner, Text } from 'tamagui'
 
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -172,10 +172,5 @@ export function AppButton({
 }
 
 export function BoxIcon({ color = '#fff', size = 20 }: { color?: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x="4" y="4" width="16" height="16" rx="2" stroke={color} strokeWidth={1.75} />
-      <Path d="M4 10h16M10 4v16" stroke={color} strokeWidth={1.75} />
-    </Svg>
-  )
+  return <Package color={color} size={size} strokeWidth={1.75} />
 }

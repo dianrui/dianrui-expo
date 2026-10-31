@@ -1,9 +1,11 @@
 import { Image } from 'expo-image'
 import type { ImageSource } from 'expo-image'
+import { Ellipsis } from 'lucide-react-native'
 import { ScrollView, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Badge } from '@/components/ui/Badge'
+import { gray } from '@/theme/colors'
 
 type Product = {
   id: number
@@ -157,14 +159,14 @@ export function RecentOrders() {
               {row.status}
             </Badge>
           </XStack>
-          <Text
+          <XStack
             width={compact ? COLS[4] : undefined}
             flex={compact ? undefined : 0.4}
             px={8}
-            color="$gray8"
+            items="center"
           >
-            ⋯
-          </Text>
+            <Ellipsis size={18} color={gray[500]} strokeWidth={1.75} />
+          </XStack>
         </XStack>
       ))}
     </YStack>

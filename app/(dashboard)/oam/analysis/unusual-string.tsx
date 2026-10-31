@@ -318,11 +318,13 @@ export default function UnusualStringPage() {
         const list = body.data ?? []
         setStationOptions(list.map((station) => ({ label: station.name, value: station.name })))
         const provinces = [
-          ...new Set(list.map((station) => provinceOf(station)).filter(Boolean)),
+          ...new Set([
+            ...list.map((station) => provinceOf(station)).filter(Boolean),
+            '其他',
+          ]),
         ]
           .sort((a, b) => a.localeCompare(b, 'zh-CN'))
           .map((province) => ({ label: province, value: province }))
-        provinces.push({ label: '其他', value: '其他' })
         setAreaOptions(provinces)
       } catch {
         if (!cancelled) {

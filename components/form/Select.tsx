@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { ChevronDown, X } from 'lucide-react-native'
 import { Adapt, Select as TSelect, Sheet, Text, XStack, YStack } from 'tamagui'
 
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { gray } from '@/theme/colors'
 
 export type SelectOption = { value: string; label: string }
 
@@ -71,7 +73,7 @@ export function AppSelect({
           disabled={disabled}
           opacity={disabled ? 0.55 : 1}
           cursor={disabled ? 'not-allowed' : 'pointer'}
-          iconAfter={<Text fontSize={10} color="$gray10">▾</Text>}
+          iconAfter={<ChevronDown size={12} color={gray[500]} strokeWidth={1.75} />}
           hoverStyle={{
             bg: '$backgroundStrong',
             borderColor: (open ? brandColor : '$borderColorHover') as any,
@@ -131,9 +133,7 @@ export function AppSelect({
           hoverStyle={{ opacity: 0.7 }}
           pressStyle={{ opacity: 0.5 }}
         >
-          <Text fontSize={10} lineHeight={12} color="$gray9">
-            ✕
-          </Text>
+          <X size={12} color={gray[500]} strokeWidth={2} />
         </XStack>
       ) : null}
     </YStack>

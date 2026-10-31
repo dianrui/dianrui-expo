@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import { Text, YStack } from 'tamagui'
 
@@ -97,74 +97,76 @@ export function DropzoneComponent() {
 
   return (
     <ComponentCard title="Dropzone">
-      <View {...webDnDProps}>
+      <YStack
+        {...(webDnDProps as object)}
+        borderWidth={1}
+        borderStyle="dashed"
+        borderColor={active ? (brandColor as any) : '$borderColor'}
+        bg={active ? '$accentBackground' : '$backgroundStrong'}
+        rounded={12}
+        p="$6"
+        items="center"
+        gap="$3"
+        opacity={picking ? 0.75 : 1}
+        hoverStyle={Platform.OS === 'web' ? { borderColor: brandColor as any } : undefined}
+      >
         <YStack
-          borderWidth={1}
-          borderStyle="dashed"
-          borderColor={active ? (brandColor as any) : '$borderColor'}
-          bg={active ? '$accentBackground' : '$backgroundStrong'}
-          rounded={12}
-          p="$6"
+          accessibilityRole="button"
+          accessibilityLabel="Upload images. Drag and drop or browse files."
+          aria-disabled={picking}
+          disabled={picking}
+          onPress={pickFiles}
           items="center"
           gap="$3"
-          opacity={picking ? 0.75 : 1}
-          hoverStyle={Platform.OS === 'web' ? { borderColor: brandColor as any } : undefined}
+          width="100%"
+          cursor="pointer"
+          pressStyle={{ opacity: 0.85 }}
+          focusStyle={{ outlineWidth: 0 }}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Upload images. Drag and drop or browse files."
-            disabled={picking}
-            onPress={pickFiles}
-            style={{ width: '100%' }}
+          <YStack
+            width={68}
+            height={68}
+            rounded={999}
+            bg="$gray3"
+            items="center"
+            justify="center"
           >
-            <YStack items="center" gap="$3" width="100%" cursor="pointer">
-              <YStack
-                width={68}
-                height={68}
-                rounded={999}
-                bg="$gray3"
-                items="center"
-                justify="center"
-              >
-                <Text fontSize={28} color="$gray10">
-                  ↑
-                </Text>
-              </YStack>
-              <Text fontSize={14} fontWeight="600" color="$color" text="center">
-                {Platform.OS === 'web' ? 'Drag & drop files here' : 'Tap to choose files'}
-              </Text>
-              <Text fontSize={13} color="$gray10" text="center">
-                {Platform.OS === 'web'
-                  ? 'Drag and drop your PNG, JPG, WebP, SVG images here or browse'
-                  : 'Choose PNG, JPG, WebP, or SVG images from your device'}
-              </Text>
-            </YStack>
-          </Pressable>
-
-          {files.length ? (
-            <YStack gap="$2" items="center" width="100%">
-              <Text fontSize={12} color={brandColor as any} text="center">
-                Selected: {files.join(', ')}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear selected files"
-                hitSlop={8}
-                onPress={() => setFiles([])}
-              >
-                <Text
-                  fontSize={12}
-                  fontWeight="600"
-                  color="$gray11"
-                  textDecorationLine="underline"
-                >
-                  Clear
-                </Text>
-              </Pressable>
-            </YStack>
-          ) : null}
+            <Text fontSize={28} color="$gray10">
+              ↑
+            </Text>
+          </YStack>
+          <Text fontSize={14} fontWeight="600" color="$color" text="center">
+            {Platform.OS === 'web' ? 'Drag & drop files here' : 'Tap to choose files'}
+          </Text>
+          <Text fontSize={13} color="$gray10" text="center">
+            {Platform.OS === 'web'
+              ? 'Drag and drop your PNG, JPG, WebP, SVG images here or browse'
+              : 'Choose PNG, JPG, WebP, or SVG images from your device'}
+          </Text>
         </YStack>
-      </View>
+
+        {files.length ? (
+          <YStack gap="$2" items="center" width="100%">
+            <Text fontSize={12} color={brandColor as any} text="center">
+              Selected: {files.join(', ')}
+            </Text>
+            <Text
+              fontSize={12}
+              fontWeight="600"
+              color="$gray11"
+              textDecorationLine="underline"
+              cursor="pointer"
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear selected files"
+              pressStyle={{ opacity: 0.6 }}
+              onPress={() => setFiles([])}
+            >
+              Clear
+            </Text>
+          </YStack>
+        ) : null}
+      </YStack>
     </ComponentCard>
   )
 }

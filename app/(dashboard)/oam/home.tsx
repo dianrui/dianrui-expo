@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Share, useWindowDimensions } from 'react-native'
 import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
@@ -10,7 +10,6 @@ import { ChartCard } from '@/components/kit/ChartCard'
 import { DateField } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { KitProgress } from '@/components/kit/Progress'
-import { MetricCard } from '@/components/kit/Statistic'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag } from '@/components/kit/Tag'
 import { Alert } from '@/components/ui/Alert'
@@ -103,8 +102,14 @@ function energyText(raw: unknown) {
   return `${item.value} ${item.unit}`
 }
 
+/**
+ * 达成率（0~1）→ 百分比数字，保留两位小数。
+ *
+ * 业务上达成率可以超过 100%（如 1.0722 → 107.22%），文案必须按真实值展示；
+ * 进度条宽度由 `KitProgress` 内部截到 100，避免条形图超出轨道。
+ */
 function progressPercent(raw: unknown) {
-  return Math.max(0, Math.min(100, Math.round(Number(raw || 0) * 10_000) / 100))
+  return Math.max(0, Math.round(Number(raw || 0) * 10_000) / 100)
 }
 
 /** 满发小时数 / 发电量两种口径：文案与参考页 `modeLabel()` 一致 */
@@ -226,17 +231,133 @@ function Segmented<T extends string>({
   )
 }
 
-/** 指标格：容器按实测宽度等分成固定列宽，保证 6 张卡等宽且不换行错位 */
-function MetricCell({
-  children,
-  width,
+type ProductionMetric = {
+  image: number
+  /** 百分比数字（可超过 100）；`null` 表示该指标没有达成率 */
+  progress: number | null
+  title: string
+  unit: string
+  value: string
+}
+
+/**
+ * 顶部「电站数量 / 装机容量」卡片（参考页 `.metric-card`）：左文案右插画。
+ *
+ * 用 `flexGrow + flexBasis` 而不是实测宽度，避免固定像素宽度在小数取整后
+ * 把最后一列挤到下一行；`minW` 保证窄屏时整行换行而不是压扁内容。
+ */
+function FeatureMetric({
+  source,
+  suffix,
+  title,
+  value,
 }: {
-  children: ReactNode
-  width: number | '100%'
+  source: number
+  suffix?: string
+  title: string
+  value: string
 }) {
   return (
-    <YStack width={width}>
-      {children}
+    <CardBox
+      grow={1}
+      flexBasis={210}
+      minW={210}
+      p={16}
+      flexDirection="row"
+      items="center"
+      justify="space-between"
+      gap={12}
+    >
+      <YStack gap={4} flex={1} minW={0}>
+        <Text fontSize={14} lineHeight={20} color="$gray10" numberOfLines={1}>
+          {title}
+        </Text>
+        <XStack items="baseline" gap={4} minW={0}>
+          <Text
+            fontSize={24}
+            lineHeight={30}
+            fontWeight="600"
+            color="$color"
+            numberOfLines={1}
+            shrink={1}
+            minW={0}
+          >
+            {value}
+          </Text>
+          {suffix ? (
+            <Text fontSize={13} lineHeight={18} color="$gray10" shrink={0}>
+              {suffix}
+            </Text>
+          ) : null}
+        </XStack>
+      </YStack>
+
+      <Artwork label={title} size={52} source={source} />
+    </CardBox>
+  )
+}
+
+/**
+ * 发电量指标（参考页 `.stat-item`）：图标 + 标题 / 数值 /「达成率：进度条 + 百分比」。
+ * 达成率超过 100% 时文案照实显示，进度条由 `KitProgress` 截满。
+ */
+function ProductionStat({ metric }: { metric: ProductionMetric }) {
+  return (
+    <YStack
+      grow={1}
+      flexBasis={150}
+      minW={150}
+      flexDirection="row"
+      items="center"
+      gap={8}
+    >
+      <YStack
+        width={36}
+        height={36}
+        rounded={10}
+        bg="$gray2"
+        items="center"
+        justify="center"
+        shrink={0}
+      >
+        <Artwork label={metric.title} size={22} source={metric.image} />
+      </YStack>
+
+      <YStack flex={1} minW={0} gap={1}>
+        <Text fontSize={12} lineHeight={16} color="$gray10" numberOfLines={1}>
+          {metric.title}
+        </Text>
+        <XStack items="baseline" gap={3} minW={0}>
+          <Text
+            fontSize={18}
+            lineHeight={24}
+            fontWeight="600"
+            color="$color"
+            numberOfLines={1}
+            shrink={1}
+            minW={0}
+          >
+            {metric.value}
+          </Text>
+          <Text fontSize={11} lineHeight={16} color="$gray10" shrink={0}>
+            {metric.unit}
+          </Text>
+        </XStack>
+
+        {metric.progress === null ? null : (
+          <XStack items="center" gap={5} width="100%" mt={1}>
+            <Text fontSize={11} lineHeight={16} color="$gray10" shrink={0}>
+              达成率：
+            </Text>
+            <YStack flex={1} minW={24}>
+              <KitProgress value={metric.progress} size={5} />
+            </YStack>
+            <Text fontSize={11} lineHeight={16} color="$gray10" shrink={0}>
+              {`${metric.progress}%`}
+            </Text>
+          </XStack>
+        )}
+      </YStack>
     </YStack>
   )
 }
@@ -488,7 +609,6 @@ export default function OamHomePage() {
   const [selectedProvince, setSelectedProvince] = useState<null | string>(null)
   const [page, setPage] = useState(0)
   const [boardWidth, setBoardWidth] = useState(0)
-  const [metricsWidth, setMetricsWidth] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const [statistics, setStatistics] = useState<HomeStatisticsRow | null>(null)
@@ -663,25 +783,6 @@ export default function OamHomePage() {
   const periodText =
     accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
 
-  /** 指标卡行：按容器实测宽度决定列数，宽屏一排放满 4~6 张 */
-  const metricColumnCount =
-    metricsWidth >= 1180
-      ? 6
-      : metricsWidth >= 940
-        ? 4
-        : metricsWidth >= 700
-          ? 3
-          : metricsWidth >= 440
-            ? 2
-            : 1
-  const metricCardWidth: number | '100%' =
-    metricsWidth > 0
-      ? Math.max(
-          0,
-          (metricsWidth - METRIC_GAP * (metricColumnCount - 1)) / metricColumnCount
-        )
-      : '100%'
-
   const handleMonthChange = (next: string) => {
     if (!MONTH_PATTERN.test(next)) return
     // 与原站一致：不允许查询未来月份
@@ -768,10 +869,10 @@ export default function OamHomePage() {
   const capacity = toUnit(statistics?.installcapacity, 0, ['kWp', 'MWp', 'GWp', 'TWp'])
 
   /** 四个发电量指标：顺序、标题、取数字段与参考页 `productionMetrics` 一致 */
-  const productionMetrics = [
+  const productionMetrics: ProductionMetric[] = [
     {
       image: IMAGES.yearGoal,
-      progress: null as null | number,
+      progress: null,
       title: '全年目标电量',
       ...toUnit(statistics?.energyKwh),
     },
@@ -783,7 +884,7 @@ export default function OamHomePage() {
     },
     {
       image: IMAGES.monthGoal,
-      progress: null as null | number,
+      progress: null,
       title: '当月目标电量',
       ...toUnit(statistics?.energyKwhMonth),
     },
@@ -899,58 +1000,39 @@ export default function OamHomePage() {
         />
       ) : null}
 
-      {/* 指标卡行：电站数量 / 装机容量 / 四个发电量指标 */}
+      {/* 指标卡行：电站数量 / 装机容量 + 四个发电量指标（参考页 `.metrics-row`） */}
       <XStack
         width="100%"
         flexWrap="wrap"
         columnGap={METRIC_GAP}
         rowGap={METRIC_GAP}
         items="stretch"
-        onLayout={(event) => setMetricsWidth(event.nativeEvent.layout.width)}
       >
-        <MetricCell width={metricCardWidth}>
-          <MetricCard
-            title="电站数量"
-            value={statistics ? String(statistics.stationNum ?? 0) : '—'}
-            suffix="个"
-            extra={<Artwork label="电站数量" size={40} source={IMAGES.stations} />}
-          />
-        </MetricCell>
+        <FeatureMetric
+          title="电站数量"
+          value={statistics ? String(statistics.stationNum ?? 0) : '—'}
+          suffix="个"
+          source={IMAGES.stations}
+        />
 
-        <MetricCell width={metricCardWidth}>
-          <MetricCard
-            title="装机容量"
-            value={statistics ? capacity.value : '—'}
-            suffix={statistics ? capacity.unit : undefined}
-            extra={<Artwork label="装机容量" size={40} source={IMAGES.capacity} />}
-          />
-        </MetricCell>
+        <FeatureMetric
+          title="装机容量"
+          value={statistics ? capacity.value : '—'}
+          suffix={statistics ? capacity.unit : undefined}
+          source={IMAGES.capacity}
+        />
 
-        {productionMetrics.map((metric) => (
-          <MetricCell key={metric.title} width={metricCardWidth}>
-            <MetricCard
-              title={metric.title}
-              value={statistics ? metric.value : '—'}
-              suffix={statistics ? metric.unit : undefined}
-              icon={<Artwork label={metric.title} size={20} source={metric.image} />}
-              footer={
-                metric.progress === null ? undefined : (
-                  <XStack items="center" gap={6} width="100%">
-                    <Text fontSize={12} lineHeight={18} color="$gray10" shrink={0}>
-                      达成率：
-                    </Text>
-                    <YStack flex={1} minW={40}>
-                      <KitProgress value={metric.progress} size={6} />
-                    </YStack>
-                    <Text fontSize={12} lineHeight={18} color="$gray10" shrink={0}>
-                      {`${metric.progress}%`}
-                    </Text>
-                  </XStack>
-                )
-              }
-            />
-          </MetricCell>
-        ))}
+        {/* 四个发电量指标共用一张卡：4 列排满，空间不足时自动 2 × 2 */}
+        <CardBox grow={2} flexBasis={360} minW={360} p={16} justify="center">
+          <XStack width="100%" flexWrap="wrap" columnGap={12} rowGap={12} items="center">
+            {productionMetrics.map((metric) => (
+              <ProductionStat
+                key={metric.title}
+                metric={{ ...metric, value: statistics ? metric.value : '—' }}
+              />
+            ))}
+          </XStack>
+        </CardBox>
       </XStack>
 
       {/* 两块看板：宽屏左右并排（左 58% / 右 flex 1），窄屏上下堆叠 */}

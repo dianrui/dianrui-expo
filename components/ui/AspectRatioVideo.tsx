@@ -1,6 +1,7 @@
 import { Image } from 'expo-image'
-import { Linking, Platform, Pressable, View } from 'react-native'
-import { Text, YStack } from 'tamagui'
+import { Play } from 'lucide-react-native'
+import { Linking, Platform } from 'react-native'
+import { YStack } from 'tamagui'
 
 type AspectRatioVideoProps = {
   videoUrl?: string
@@ -18,7 +19,7 @@ export function AspectRatioVideo({
 }: AspectRatioVideoProps) {
   if (Platform.OS === 'web') {
     return (
-      <View style={{ width: '100%', borderRadius: 8, overflow: 'hidden', aspectRatio: ratio }}>
+      <YStack width="100%" rounded={8} overflow="hidden" aspectRatio={ratio}>
         <iframe
           src={videoUrl}
           title={title}
@@ -26,46 +27,43 @@ export function AspectRatioVideo({
           allowFullScreen
           style={{ border: 0, width: '100%', height: '100%' }}
         />
-      </View>
+      </YStack>
     )
   }
 
   return (
-    <Pressable
+    <YStack
+      width="100%"
+      aspectRatio={ratio}
+      rounded={8}
+      overflow="hidden"
+      bg="$gray3"
+      items="center"
+      justify="center"
+      borderWidth={1}
+      borderColor="$borderColor"
+      cursor="pointer"
       onPress={() => {
         void Linking.openURL(WATCH_URL)
       }}
-      style={{ width: '100%' }}
+      pressStyle={{ opacity: 0.85 }}
+      aria-label={title}
     >
+      <Image
+        source={require('@/assets/demo/video-thumb/thumb-16.png')}
+        style={{ position: 'absolute', width: '100%', height: '100%' }}
+        contentFit="cover"
+      />
       <YStack
-        width="100%"
-        aspectRatio={ratio}
-        rounded={8}
-        overflow="hidden"
-        bg="$gray3"
+        width={56}
+        height={56}
+        rounded={999}
+        bg="rgba(0,0,0,0.55)"
         items="center"
         justify="center"
-        borderWidth={1}
-        borderColor="$borderColor"
       >
-        <Image
-          source={require('@/assets/demo/video-thumb/thumb-16.png')}
-          style={{ position: 'absolute', width: '100%', height: '100%' }}
-          contentFit="cover"
-        />
-        <YStack
-          width={56}
-          height={56}
-          rounded={999}
-          bg="rgba(0,0,0,0.55)"
-          items="center"
-          justify="center"
-        >
-          <Text color="#fff" fontSize={22}>
-            ▶
-          </Text>
-        </YStack>
+        <Play size={22} color="#fff" fill="#fff" strokeWidth={1} />
       </YStack>
-    </Pressable>
+    </YStack>
   )
 }

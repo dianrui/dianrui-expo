@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { AppInput } from '@/components/form/Input'
@@ -39,14 +38,18 @@ export function DefaultInputs() {
               placeholder="Enter your password"
               paddingRight={48}
             />
-            <Pressable
+            <XStack
+              position="absolute"
+              r={14}
+              t={12}
+              cursor="pointer"
+              pressStyle={{ opacity: 0.6 }}
               onPress={() => setShowPassword((v) => !v)}
-              style={{ position: 'absolute', right: 14, top: 12 }}
             >
               <Text color="$gray10" fontSize={13}>
                 {showPassword ? 'Hide' : 'Show'}
               </Text>
-            </Pressable>
+            </XStack>
           </XStack>
         </YStack>
         <YStack>

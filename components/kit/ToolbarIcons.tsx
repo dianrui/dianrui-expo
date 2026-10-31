@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import Svg, { Circle, Path } from 'react-native-svg'
+import { Download, RefreshCw, Rows3, Settings2 } from 'lucide-react-native'
 import { Button, Text, Tooltip, XStack, useTheme } from 'tamagui'
 
 import { gray } from '@/theme/colors'
@@ -20,46 +20,18 @@ export type ToolbarIconsProps = {
 }
 
 const ICON_SIZE = 18
+const STROKE = 1.75
 
 export function ExportIcon({ color, size = ICON_SIZE }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 3v10m0 0 4-4m-4 4-4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"
-        stroke={color}
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  )
+  return <Download color={color} size={size} strokeWidth={STROKE} />
 }
 
 export function RefreshIcon({ color, size = ICON_SIZE }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M20 12a8 8 0 1 1-2.34-5.66M20 4v6h-6"
-        stroke={color}
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  )
+  return <RefreshCw color={color} size={size} strokeWidth={STROKE} />
 }
 
 export function DensityIcon({ color, size = ICON_SIZE }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M4 6h16M4 10h16M4 14h16M4 18h16"
-        stroke={color}
-        strokeWidth={1.75}
-        strokeLinecap="round"
-      />
-    </Svg>
-  )
+  return <Rows3 color={color} size={size} strokeWidth={STROKE} />
 }
 
 export function ColumnSettingIcon({
@@ -69,18 +41,7 @@ export function ColumnSettingIcon({
   color: string
   size?: number
 }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M4 7h9M17 7h3M4 17h3M11 17h9"
-        stroke={color}
-        strokeWidth={1.75}
-        strokeLinecap="round"
-      />
-      <Circle cx={15} cy={7} r={2} stroke={color} strokeWidth={1.75} />
-      <Circle cx={9} cy={17} r={2} stroke={color} strokeWidth={1.75} />
-    </Svg>
-  )
+  return <Settings2 color={color} size={size} strokeWidth={STROKE} />
 }
 
 function IconButton({

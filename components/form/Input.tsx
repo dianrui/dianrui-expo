@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
+import { X } from 'lucide-react-native'
 import { Platform } from 'react-native'
 import { Input as TInput, Text, XStack, YStack } from 'tamagui'
 
+import { webFieldOutlineReset } from '@/components/form/fieldStyle'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { gray } from '@/theme/colors'
 
 export type AppInputSize = 'sm' | 'md'
 
@@ -43,6 +46,10 @@ const sizing = {
   md: { height: 32, padX: 11 },
 } as const
 
+/** Space between the field edge and an adornment, and around the clear button. */
+const ADORNMENT_GAP = 6
+const CLEAR_SIZE = 16
+
 export function AppInput({
   value,
   defaultValue,
@@ -67,6 +74,10 @@ export function AppInput({
 }: AppInputProps) {
   const { brandColor } = useTemplateConfig()
   const [focused, setFocused] = useState(false)
+  // Adornments are overlays now that the Tamagui Input owns the border, so the
+  // field re-pads itself by their measured width to keep text clear of them.
+  const [prefixWidth, setPrefixWidth] = useState(0)
+  const [suffixWidth, setSuffixWidth] = useState(0)
 
   const dims = sizing[size]
   const padLeft = paddingLeft ?? dims.padX
@@ -75,6 +86,11 @@ export function AppInput({
     allowClear && !disabled && typeof value === 'string' && value.length > 0
   )
 
+  const clearGap = showClear ? CLEAR_SIZE + ADORNMENT_GAP : 0
+  const fieldPadLeft = padLeft + (prefix ? prefixWidth + ADORNMENT_GAP : 0)
+  const fieldPadRight =
+    padRight + (suffix ? suffixWidth + ADORNMENT_GAP : 0) + clearGap
+
   const borderColor = error
     ? '$red9'
     : success
@@ -82,6 +98,7 @@ export function AppInput({
       : focused
         ? brandColor
         : '$borderColor'
+  const focusBorderColor = error ? '$red9' : success ? '$green9' : brandColor
 
   // Tamagui drops `secureTextEntry` on web, which rendered passwords in plain
   // text. Map it onto the native `<input type="password">` attribute instead.
@@ -96,38 +113,38 @@ export function AppInput({
         width="100%"
         height={dims.height}
         items="center"
-        gap={6}
-        rounded={6}
-        borderWidth={1}
-        borderColor={borderColor as any}
-        bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
-        pl={padLeft}
-        pr={padRight}
+        position="relative"
         opacity={disabled ? 0.55 : 1}
-        hoverStyle={{
-          borderColor: (error
-            ? '$red9'
-            : success
-              ? '$green9'
-              : focused
-                ? brandColor
-                : '$borderColorHover') as any,
-        }}
-        focusWithinStyle={{ outlineWidth: 0 }}
       >
-        {prefix ?? null}
         <TInput
           unstyled
-          flex={1}
+          width="100%"
           minW={0}
-          height="100%"
+          height={dims.height}
           px={0}
           py={0}
+          pl={fieldPadLeft}
+          pr={fieldPadRight}
+          rounded={6}
+          borderWidth={1}
+          borderColor={borderColor as any}
+          bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
           fontSize={14}
           fontFamily="$body"
           color="$color"
           placeholderTextColor="$placeholderColor"
           outlineWidth={0}
+          {...(webFieldOutlineReset as any)}
+          hoverStyle={{
+            borderColor: (error
+              ? '$red9'
+              : success
+                ? '$green9'
+                : focused
+                  ? brandColor
+                  : '$borderColorHover') as any,
+          }}
+          focusStyle={{ borderColor: focusBorderColor as any }}
           value={value}
           defaultValue={defaultValue}
           onChangeText={onChangeText}
@@ -151,23 +168,54 @@ export function AppInput({
             ? { textAlignVertical: 'center' as const }
             : null)}
         />
-        {suffix ?? null}
+        {prefix ? (
+          <XStack
+            position="absolute"
+            l={padLeft}
+            t={0}
+            b={0}
+            items="center"
+            onLayout={(event) => setPrefixWidth(event.nativeEvent.layout.width)}
+          >
+            {prefix}
+          </XStack>
+        ) : null}
+        {suffix ? (
+          <XStack
+            position="absolute"
+            r={padRight + clearGap}
+            t={0}
+            b={0}
+            items="center"
+            onLayout={(event) => setSuffixWidth(event.nativeEvent.layout.width)}
+          >
+            {suffix}
+          </XStack>
+        ) : null}
         {showClear ? (
           <XStack
+            position="absolute"
+            r={padRight}
+            t={0}
+            b={0}
+            width={CLEAR_SIZE}
             items="center"
             justify="center"
-            width={16}
-            height={16}
-            rounded={999}
-            cursor="pointer"
-            hoverStyle={{ bg: '$backgroundHover' }}
-            pressStyle={{ opacity: 0.6 }}
-            onPress={() => onChangeText?.('')}
-            aria-label="清空"
           >
-            <Text fontSize={10} lineHeight={12} color="$gray9">
-              ✕
-            </Text>
+            <XStack
+              width={CLEAR_SIZE}
+              height={CLEAR_SIZE}
+              items="center"
+              justify="center"
+              rounded={999}
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              pressStyle={{ opacity: 0.6 }}
+              onPress={() => onChangeText?.('')}
+              aria-label="清空"
+            >
+              <X size={12} color={gray[500]} strokeWidth={2} />
+            </XStack>
           </XStack>
         ) : null}
       </XStack>

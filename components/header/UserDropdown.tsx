@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
-import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { ChevronDown } from 'lucide-react-native'
+import { useWindowDimensions } from 'react-native'
+import { Popover, Text, XStack, YStack } from 'tamagui'
 
-import { PortalProviders, usePortalChrome } from '@/components/PortalProviders'
 import { useAuth } from '@/context/AuthContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { gray } from '@/theme/colors'
 
 const LINKS = [
   { label: 'Edit profile', href: '/profile' as const },
@@ -14,122 +15,31 @@ const LINKS = [
   { label: 'Support', href: '/blank' as const },
 ]
 
+/**
+ * Header account menu built on Tamagui `Popover` (`Popover.Trigger` /
+ * `Popover.Content`). Replaces the previous RN `Modal` + `Pressable` +
+ * `StyleSheet` overlay, which needed `position: fixed` hacks on web and
+ * re-mounted the theme providers inside every portal.
+ */
 export function UserDropdown() {
   const [open, setOpen] = useState(false)
   const { width } = useWindowDimensions()
   const { brandColor } = useTemplateConfig()
   const { signOut, user } = useAuth()
-  const chrome = usePortalChrome()
   const router = useRouter()
   const showName = width >= 640
 
-  const panel = (
-    <View
-      style={[
-        styles.overlay,
-        {
-          backgroundColor: chrome.overlayDimSoft,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'fixed',
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                zIndex: 10000,
-              } as object)
-            : null),
-        },
-      ]}
-    >
-      <Pressable
-        accessibilityLabel="Close user menu"
-        onPress={() => setOpen(false)}
-        style={StyleSheet.absoluteFill}
-      />
-      <View
-        style={[
-          styles.panel,
-          { backgroundColor: chrome.panelBg, borderColor: chrome.panelBorder },
-        ]}
-      >
-        <YStack width="100%" gap={12}>
-          <YStack gap={4} pb={12} borderBottomWidth={1} borderColor={chrome.panelBorder as any}>
-            <Text fontSize={14} fontWeight="600" color={chrome.text as any} lineHeight={20}>
-              {user?.fullName ?? '未登录'}
-            </Text>
-            <Text fontSize={12} color={chrome.muted as any} lineHeight={18}>
-              {user?.tenantName || user?.username || ''}
-            </Text>
-          </YStack>
-
-          <YStack gap={4}>
-            {LINKS.map((item) => (
-              <Pressable
-                key={item.label}
-                onPress={() => {
-                  setOpen(false)
-                  router.push(item.href)
-                }}
-              >
-                <XStack
-                  width="100%"
-                  px={12}
-                  py={10}
-                  rounded={8}
-                  items="center"
-                  hoverStyle={{ bg: '$backgroundHover' }}
-                >
-                  <Text
-                    fontSize={14}
-                    fontWeight="500"
-                    color={chrome.text as any}
-                    lineHeight={20}
-                  >
-                    {item.label}
-                  </Text>
-                </XStack>
-              </Pressable>
-            ))}
-          </YStack>
-
-          <Pressable
-            onPress={() => {
-              setOpen(false)
-              void signOut()
-            }}
-          >
-            <XStack
-              width="100%"
-              mt={4}
-              px={12}
-              py={10}
-              rounded={8}
-              borderWidth={1}
-              borderColor={chrome.panelBorder as any}
-              items="center"
-              justify="center"
-            >
-              <Text
-                fontSize={14}
-                fontWeight="500"
-                color={brandColor as any}
-                lineHeight={20}
-                text="center"
-              >
-                Sign out
-              </Text>
-            </XStack>
-          </Pressable>
-        </YStack>
-      </View>
-    </View>
-  )
-
   return (
-    <>
-      <Pressable onPress={() => setOpen(true)} accessibilityLabel="User menu">
-        <XStack items="center" gap={10}>
+    <Popover open={open} onOpenChange={setOpen} placement="bottom-end" allowFlip>
+      <Popover.Trigger asChild>
+        <XStack
+          items="center"
+          gap={10}
+          cursor="pointer"
+          pressStyle={{ opacity: 0.7 }}
+          focusStyle={{ outlineWidth: 0 }}
+          aria-label="User menu"
+        >
           <Image
             source={
               user?.avatar
@@ -144,39 +54,84 @@ export function UserDropdown() {
               {user?.fullName ?? '未登录'}
             </Text>
           ) : null}
-          <Text fontSize={12} color="$gray10" lineHeight={18}>
-            ▾
-          </Text>
+          <ChevronDown size={14} color={gray[500]} strokeWidth={1.75} />
         </XStack>
-      </Pressable>
+      </Popover.Trigger>
 
-      {open ? (
-        Platform.OS === 'web' ? (
-          panel
-        ) : (
-          <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-            <PortalProviders>{panel}</PortalProviders>
-          </Modal>
-        )
-      ) : null}
-    </>
+      <Popover.Content
+        width={280}
+        p={16}
+        rounded={16}
+        borderWidth={1}
+        borderColor="$borderColor"
+        bg="$backgroundStrong"
+        elevation={12}
+        z={100000}
+        enterStyle={{ opacity: 0, y: -8 }}
+        exitStyle={{ opacity: 0, y: -8 }}
+      >
+        <YStack width="100%" gap={12}>
+          <YStack gap={4} pb={12} borderBottomWidth={1} borderColor="$borderColor">
+            <Text fontSize={14} fontWeight="600" color="$color" lineHeight={20}>
+              {user?.fullName ?? '未登录'}
+            </Text>
+            <Text fontSize={12} color="$gray10" lineHeight={18}>
+              {user?.tenantName || user?.username || ''}
+            </Text>
+          </YStack>
+
+          <YStack gap={4}>
+            {LINKS.map((item) => (
+              <XStack
+                key={item.label}
+                width="100%"
+                px={12}
+                py={10}
+                rounded={8}
+                items="center"
+                cursor="pointer"
+                hoverStyle={{ bg: '$backgroundHover' }}
+                onPress={() => {
+                  setOpen(false)
+                  router.push(item.href)
+                }}
+              >
+                <Text fontSize={14} fontWeight="500" color="$color" lineHeight={20}>
+                  {item.label}
+                </Text>
+              </XStack>
+            ))}
+          </YStack>
+
+          <XStack
+            width="100%"
+            mt={4}
+            px={12}
+            py={10}
+            rounded={8}
+            borderWidth={1}
+            borderColor="$borderColor"
+            items="center"
+            justify="center"
+            cursor="pointer"
+            hoverStyle={{ bg: '$backgroundHover' }}
+            onPress={() => {
+              setOpen(false)
+              void signOut()
+            }}
+          >
+            <Text
+              fontSize={14}
+              fontWeight="500"
+              color={brandColor as any}
+              lineHeight={20}
+              text="center"
+            >
+              Sign out
+            </Text>
+          </XStack>
+        </YStack>
+      </Popover.Content>
+    </Popover>
   )
 }
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-    paddingTop: 64,
-    paddingRight: 12,
-  },
-  panel: {
-    width: 280,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    zIndex: 1,
-    elevation: 12,
-  },
-})

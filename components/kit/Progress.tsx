@@ -24,6 +24,11 @@ export function KitProgress({ value, size = 8, showLabel = false }: KitProgressP
       value={pct}
       max={100}
       height={barHeight}
+      // Tamagui's default `size` variant of `Progress` sets `minWidth` to
+      // `height * 20` (220px for `$true`). Without this reset a bar inside a
+      // flex row overflows its track and paints over neighbouring labels —
+      // e.g. the "达成率" row covering the percentage text.
+      minW={0}
       rounded={999}
       bg="$gray4"
       overflow="hidden"

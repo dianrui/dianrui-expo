@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { X } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
 import { Dialog, ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { AppButton } from '@/components/ui/Button'
+import { gray } from '@/theme/colors'
 
 export type AppModalProps = {
   open: boolean
@@ -74,9 +76,7 @@ export function AppModal({
                 hoverStyle={{ bg: '$backgroundHover' }}
                 aria-label="关闭"
               >
-                <Text fontSize={16} lineHeight={18} color="$gray10">
-                  ✕
-                </Text>
+                <X size={16} color={gray[500]} strokeWidth={1.75} />
               </XStack>
             </Dialog.Close>
           </XStack>

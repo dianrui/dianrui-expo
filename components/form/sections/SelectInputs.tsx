@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Pressable } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { Label } from '@/components/form/Label'
@@ -38,8 +37,18 @@ export function SelectInputs() {
             {multiOptions.map((opt) => {
               const active = selected.includes(opt.value)
               return (
-                <Pressable
+                <XStack
                   key={opt.value}
+                  px={12}
+                  py={8}
+                  rounded={8}
+                  borderWidth={1}
+                  borderColor={active ? (brandColor as any) : '$borderColor'}
+                  bg={active ? '$accentBackground' : '$background'}
+                  cursor="pointer"
+                  pressStyle={{ opacity: 0.7 }}
+                  focusStyle={{ outlineWidth: 0 }}
+                  aria-pressed={active}
                   onPress={() =>
                     setSelected((prev) =>
                       active
@@ -48,23 +57,14 @@ export function SelectInputs() {
                     )
                   }
                 >
-                  <XStack
-                    px={12}
-                    py={8}
-                    rounded={8}
-                    borderWidth={1}
-                    borderColor={active ? (brandColor as any) : '$borderColor'}
-                    bg={active ? '$accentBackground' : '$background'}
+                  <Text
+                    fontSize={13}
+                    fontWeight="500"
+                    color={active ? (brandColor as any) : '$color'}
                   >
-                    <Text
-                      fontSize={13}
-                      fontWeight="500"
-                      color={active ? (brandColor as any) : '$color'}
-                    >
-                      {opt.label}
-                    </Text>
-                  </XStack>
-                </Pressable>
+                    {opt.label}
+                  </Text>
+                </XStack>
               )
             })}
           </XStack>

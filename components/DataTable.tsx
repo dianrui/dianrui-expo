@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
+import { Check } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
 import { Checkbox, ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { EmptyState } from '@/components/kit/EmptyState'
@@ -15,17 +15,7 @@ import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 /** White tick used inside the checked checkbox (the indicator frame is brand colored). */
 function CheckMark({ size = 12 }: { size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="m5 13 4 4L19 7"
-        stroke="#ffffff"
-        strokeWidth={3}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  )
+  return <Check color="#ffffff" size={size} strokeWidth={3} />
 }
 
 export type DataTableColumn<T> = {

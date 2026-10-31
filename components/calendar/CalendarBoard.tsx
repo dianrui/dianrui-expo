@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Pressable, useWindowDimensions } from 'react-native'
+import { ChevronLeft, ChevronRight } from 'lucide-react-native'
+import { useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { AppInput } from '@/components/form/Input'
@@ -7,7 +8,7 @@ import { Label } from '@/components/form/Label'
 import { AppSelect } from '@/components/form/Select'
 import { AppModal, useModal } from '@/components/profile/shared'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
-import { error, success, warning } from '@/theme/colors'
+import { error, gray, success, warning } from '@/theme/colors'
 
 type CalEvent = {
   id: string
@@ -152,53 +153,54 @@ export function CalendarBoard() {
           borderColor="$borderColor"
         >
           <XStack items="center" gap="$2">
-            <Pressable
+            <XStack
+              width={36}
+              height={36}
+              rounded={8}
+              borderWidth={1}
+              borderColor="$borderColor"
+              items="center"
+              justify="center"
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              aria-label="上个月"
               onPress={() =>
                 setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))
               }
             >
-              <XStack
-                width={36}
-                height={36}
-                rounded={8}
-                borderWidth={1}
-                borderColor="$borderColor"
-                items="center"
-                justify="center"
-              >
-                <Text>‹</Text>
-              </XStack>
-            </Pressable>
-            <Pressable
+              <ChevronLeft size={16} color={gray[600]} strokeWidth={1.75} />
+            </XStack>
+            <XStack
+              width={36}
+              height={36}
+              rounded={8}
+              borderWidth={1}
+              borderColor="$borderColor"
+              items="center"
+              justify="center"
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              aria-label="下个月"
               onPress={() =>
                 setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))
               }
             >
-              <XStack
-                width={36}
-                height={36}
-                rounded={8}
-                borderWidth={1}
-                borderColor="$borderColor"
-                items="center"
-                justify="center"
-              >
-                <Text>›</Text>
-              </XStack>
-            </Pressable>
-            <Pressable onPress={() => openCreate()}>
-              <XStack
-                px={12}
-                height={36}
-                rounded={8}
-                bg={brandColor as any}
-                items="center"
-              >
-                <Text color="#fff" fontWeight="600" fontSize={13}>
-                  Add Event +
-                </Text>
-              </XStack>
-            </Pressable>
+              <ChevronRight size={16} color={gray[600]} strokeWidth={1.75} />
+            </XStack>
+            <XStack
+              px={12}
+              height={36}
+              rounded={8}
+              bg={brandColor as any}
+              items="center"
+              cursor="pointer"
+              pressStyle={{ opacity: 0.85 }}
+              onPress={() => openCreate()}
+            >
+              <Text color="#fff" fontWeight="600" fontSize={13}>
+                Add Event +
+              </Text>
+            </XStack>
           </XStack>
           <Text fontSize={18} fontWeight="600" color="$color">
             {monthLabel}
@@ -238,9 +240,12 @@ export function CalendarBoard() {
                     : []
                   const isLastCol = col === 6
                   return (
-                    <Pressable
+                    <YStack
                       key={cell.key}
-                      style={{ flex: 1, minWidth: 0 }}
+                      flex={1}
+                      minW={0}
+                      cursor={cell.day ? 'pointer' : 'default'}
+                      hoverStyle={cell.day ? { bg: '$backgroundHover' } : undefined}
                       onPress={() => {
                         if (!cell.day) return
                         if (dayEvents[0]) openEdit(dayEvents[0])
@@ -282,7 +287,7 @@ export function CalendarBoard() {
                           ))}
                         </YStack>
                       </YStack>
-                    </Pressable>
+                    </YStack>
                   )
                 })}
               </XStack>

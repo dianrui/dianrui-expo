@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  ChartColumn,
+  CircleAlert,
+  CircleDollarSign,
+  Search,
+  TrendingUp,
+  Zap,
+} from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
-import Svg, { Circle, Path, Polyline } from 'react-native-svg'
 import { Button, ScrollView, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
@@ -317,35 +324,32 @@ function parseReportMarkdown(source: string): MarkdownBlock[] {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 轻量图标                                                                    */
+/* 轻量图标（Lucide）                                                          */
 /* -------------------------------------------------------------------------- */
 
 function SearchIcon({ color, size = 14 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={7} stroke={color} strokeWidth={1.75} />
-      <Path d="m16.5 16.5 4 4" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
-    </Svg>
-  )
+  return <Search color={color} size={size} strokeWidth={1.75} />
 }
 
 function AlertCircleIcon({ color, size = 15 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={1.75} />
-      <Path d="M12 7.5v5.5" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
-      <Circle cx={12} cy={16.5} r={1} fill={color} />
-    </Svg>
-  )
+  return <CircleAlert color={color} size={size} strokeWidth={1.75} />
 }
 
 type ReportMetricIconType = 'money' | 'zap' | 'trend' | 'chart'
+
+const REPORT_METRIC_ICON = {
+  money: CircleDollarSign,
+  zap: Zap,
+  trend: TrendingUp,
+  chart: ChartColumn,
+} as const
 
 /** 参考页 report-metric-icon.vue：图标取自主题色（RNW 不支持 currentColor）。 */
 function ReportMetricIconBox({ type }: { type: ReportMetricIconType }) {
   const theme = useTheme()
   const { brandColor } = useTemplateConfig()
   const color = (theme.gray9?.get?.() ?? brandColor) as string
+  const Glyph = REPORT_METRIC_ICON[type]
   return (
     <YStack
       position="absolute"
@@ -359,46 +363,7 @@ function ReportMetricIconBox({ type }: { type: ReportMetricIconType }) {
       items="center"
       justify="center"
     >
-      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-        {type === 'money' ? (
-          <>
-            <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={1.6} />
-            <Path
-              d="M9 8l3 4 3-4M12 12v5M9.5 13.5h5M9.5 16h5"
-              stroke={color}
-              strokeWidth={1.6}
-            />
-          </>
-        ) : type === 'zap' ? (
-          <Path
-            d="M13 2 4 14h7l-1 8 9-12h-7z"
-            stroke={color}
-            strokeWidth={1.6}
-            strokeLinejoin="round"
-          />
-        ) : type === 'trend' ? (
-          <>
-            <Polyline
-              points="3 17 9 11 13 15 21 7"
-              stroke={color}
-              strokeWidth={1.6}
-              fill="none"
-            />
-            <Polyline
-              points="15 7 21 7 21 13"
-              stroke={color}
-              strokeWidth={1.6}
-              fill="none"
-            />
-          </>
-        ) : (
-          <Path
-            d="M3 20h18M6 20v-9M12 20V5M18 20v-6"
-            stroke={color}
-            strokeWidth={1.6}
-          />
-        )}
-      </Svg>
+      <Glyph color={color} size={14} strokeWidth={1.6} />
     </YStack>
   )
 }

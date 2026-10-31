@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
-import { Platform, Pressable, useWindowDimensions, View } from 'react-native'
+import { Platform, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
@@ -103,26 +103,27 @@ function CtaButton({
   dark: boolean
 }) {
   return (
-    <Pressable onPress={onPress}>
-      <XStack
-        px={20}
-        py={14}
-        rounded={12}
-        items="center"
-        justify="center"
-        bg={primary ? (brandColor as any) : 'transparent'}
-        borderWidth={primary ? 0 : 1}
-        borderColor={dark ? gray[700] : gray[300]}
+    <XStack
+      px={20}
+      py={14}
+      rounded={12}
+      items="center"
+      justify="center"
+      bg={primary ? (brandColor as any) : 'transparent'}
+      borderWidth={primary ? 0 : 1}
+      borderColor={dark ? gray[700] : gray[300]}
+      cursor="pointer"
+      pressStyle={{ opacity: 0.85 }}
+      onPress={onPress}
+    >
+      <Text
+        fontSize={15}
+        fontWeight="600"
+        color={primary ? '#fff' : dark ? gray[100] : gray[800]}
       >
-        <Text
-          fontSize={15}
-          fontWeight="600"
-          color={primary ? '#fff' : dark ? gray[100] : gray[800]}
-        >
-          {label}
-        </Text>
-      </XStack>
-    </Pressable>
+        {label}
+      </Text>
+    </XStack>
   )
 }
 
@@ -147,16 +148,23 @@ function FaqItem({
       bg="$backgroundStrong"
       overflow="hidden"
     >
-      <Pressable onPress={onToggle}>
-        <XStack px={20} py={16} items="center" justify="space-between" gap={12}>
-          <Text flex={1} minW={0} fontSize={16} fontWeight="600" color="$color">
-            {q}
-          </Text>
-          <Text fontSize={18} color="$gray10">
-            {open ? '−' : '+'}
-          </Text>
-        </XStack>
-      </Pressable>
+      <XStack
+        px={20}
+        py={16}
+        items="center"
+        justify="space-between"
+        gap={12}
+        cursor="pointer"
+        hoverStyle={{ bg: '$backgroundHover' }}
+        onPress={onToggle}
+      >
+        <Text flex={1} minW={0} fontSize={16} fontWeight="600" color="$color">
+          {q}
+        </Text>
+        <Text fontSize={18} color="$gray10">
+          {open ? '−' : '+'}
+        </Text>
+      </XStack>
       {open ? (
         <YStack
           px={20}
@@ -184,21 +192,6 @@ export default function LandingPage() {
   const mid = width >= 720
   const [openFaq, setOpenFaq] = useState<number | null>(0)
 
-  const heroStyle = [
-    {
-      minHeight: wide ? 460 : 400,
-      paddingHorizontal: wide ? 40 : 22,
-      paddingVertical: wide ? 44 : 28,
-      justifyContent: 'center' as const,
-      backgroundColor: dark ? '#0f211c' : '#1d3c32',
-    },
-    Platform.OS === 'web'
-      ? ({
-          backgroundImage: `linear-gradient(145deg, ${brandColor}40 0%, transparent 45%), linear-gradient(165deg, #0f211c 0%, #1d3c32 50%, #2f7058 100%)`,
-        } as object)
-      : null,
-  ]
-
   return (
     <YStack gap={28} flex={1} width="100%" pb={24}>
       <PageBreadcrumb pageTitle="Landing" />
@@ -211,8 +204,21 @@ export default function LandingPage() {
         borderColor="$borderColor"
         bg="$backgroundStrong"
       >
-        <View style={heroStyle as any}>
-          <XStack
+        <YStack
+          minH={wide ? 460 : 400}
+          px={wide ? 40 : 22}
+          py={wide ? 44 : 28}
+          justify="center"
+          bg={dark ? '#0f211c' : '#1d3c32'}
+          style={
+            Platform.OS === 'web'
+              ? {
+                  backgroundImage: `linear-gradient(145deg, ${brandColor}40 0%, transparent 45%), linear-gradient(165deg, #0f211c 0%, #1d3c32 50%, #2f7058 100%)`,
+                  backgroundSize: 'cover',
+                }
+              : undefined
+          }
+        >          <XStack
             flexDirection={wide ? 'row' : 'column'}
             gap={wide ? 40 : 28}
             items={wide ? 'center' : 'stretch'}
@@ -236,27 +242,36 @@ export default function LandingPage() {
                 one codebase for web and native.
               </Text>
               <XStack gap={12} flexWrap="wrap" mt={8}>
-                <Pressable onPress={() => router.push('/')}>
-                  <XStack px={20} py={14} rounded={12} bg="#fff" items="center" justify="center">
-                    <Text fontSize={15} fontWeight="600" color="#1d3c32">
-                      Open dashboard
-                    </Text>
-                  </XStack>
-                </Pressable>
-                <Pressable onPress={() => router.push('/cards')}>
-                  <XStack
-                    px={20}
-                    py={14}
-                    rounded={12}
-                    borderWidth={1}
-                    borderColor="rgba(255,255,255,0.35)"
-                    items="center"
-                  >
-                    <Text fontSize={15} fontWeight="600" color="#fff">
-                      Browse cards
-                    </Text>
-                  </XStack>
-                </Pressable>
+                <XStack
+                  px={20}
+                  py={14}
+                  rounded={12}
+                  bg="#fff"
+                  items="center"
+                  justify="center"
+                  cursor="pointer"
+                  pressStyle={{ opacity: 0.85 }}
+                  onPress={() => router.push('/')}
+                >
+                  <Text fontSize={15} fontWeight="600" color="#1d3c32">
+                    Open dashboard
+                  </Text>
+                </XStack>
+                <XStack
+                  px={20}
+                  py={14}
+                  rounded={12}
+                  borderWidth={1}
+                  borderColor="rgba(255,255,255,0.35)"
+                  items="center"
+                  cursor="pointer"
+                  pressStyle={{ opacity: 0.85 }}
+                  onPress={() => router.push('/cards')}
+                >
+                  <Text fontSize={15} fontWeight="600" color="#fff">
+                    Browse cards
+                  </Text>
+                </XStack>
               </XStack>
             </YStack>
 
@@ -338,7 +353,7 @@ export default function LandingPage() {
               </YStack>
             </YStack>
           </XStack>
-        </View>
+        </YStack>
       </YStack>
 
       {/* Feature grid */}
@@ -440,32 +455,32 @@ export default function LandingPage() {
         </YStack>
         <XStack flexWrap="wrap" gap={14} width="100%">
           {SHOWCASE.map((item) => (
-            <Pressable
+            <YStack
               key={item.href + item.title}
+              grow={1}
+              flexBasis={mid ? (wide ? '22%' : '45%') : '100%'}
+              minW={mid ? 160 : undefined}
+              rounded={16}
+              borderWidth={1}
+              borderColor="$borderColor"
+              bg="$backgroundStrong"
+              p={18}
+              gap={8}
+              minH={110}
+              cursor="pointer"
+              hoverStyle={{ bg: '$backgroundHover' }}
               onPress={() => router.push(item.href as any)}
-              style={{ flexGrow: 1, flexBasis: mid ? (wide ? '22%' : '45%') : '100%', minWidth: mid ? 160 : undefined }}
             >
-              <YStack
-                rounded={16}
-                borderWidth={1}
-                borderColor="$borderColor"
-                bg="$backgroundStrong"
-                p={18}
-                gap={8}
-                minH={110}
-                hoverStyle={{ bg: '$backgroundHover' }}
-              >
-                <Text fontSize={15} fontWeight="600" color="$color" numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text fontSize={13} color="$gray10" numberOfLines={2}>
-                  {item.note}
-                </Text>
-                <Text fontSize={13} fontWeight="600" color={brandColor as any} mt={4}>
-                  Open →
-                </Text>
-              </YStack>
-            </Pressable>
+              <Text fontSize={15} fontWeight="600" color="$color" numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text fontSize={13} color="$gray10" numberOfLines={2}>
+                {item.note}
+              </Text>
+              <Text fontSize={13} fontWeight="600" color={brandColor as any} mt={4}>
+                Open →
+              </Text>
+            </YStack>
           ))}
         </XStack>
       </YStack>

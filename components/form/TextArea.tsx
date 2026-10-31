@@ -1,5 +1,6 @@
 import { Text, TextArea as TTextArea, YStack } from 'tamagui'
 
+import { webFieldOutlineReset } from '@/components/form/fieldStyle'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 type AppTextAreaProps = {
@@ -59,7 +60,11 @@ export function AppTextArea({
         px={11}
         py={8}
         outlineWidth={0}
+        {...(webFieldOutlineReset as any)}
         opacity={disabled ? 0.55 : 1}
+        hoverStyle={{
+          borderColor: (error ? '$red9' : '$borderColorHover') as any,
+        }}
         focusStyle={{
           borderColor: (error ? '$red9' : brandColor) as any,
           outlineWidth: 0,

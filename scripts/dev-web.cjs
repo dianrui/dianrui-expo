@@ -16,6 +16,7 @@ const expo = spawn('npx', ['expo', 'start', '--web'], {
   shell: process.platform === 'win32',
   env: {
     ...process.env,
+    NODE_OPTIONS: process.env.NODE_OPTIONS || '--max-old-space-size=6144',
     EXPO_PUBLIC_API_ORIGIN:
       process.env.EXPO_PUBLIC_API_ORIGIN || 'http://localhost:5320',
   },

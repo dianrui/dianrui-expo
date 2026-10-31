@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Pressable, TextInput } from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { Input, Text, XStack, YStack } from 'tamagui'
 
 import { Badge } from '@/components/ui/Badge'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -96,20 +95,21 @@ export function AccentTile({
         {body}
       </Text>
       {cta ? (
-        <Pressable onPress={onPress}>
-          <XStack
-            self="flex-start"
-            mt={4}
-            px={14}
-            py={8}
-            rounded={8}
-            bg="rgba(255,255,255,0.18)"
-          >
-            <Text fontSize={13} fontWeight="600" color="#fff">
-              {cta}
-            </Text>
-          </XStack>
-        </Pressable>
+        <XStack
+          self="flex-start"
+          mt={4}
+          px={14}
+          py={8}
+          rounded={8}
+          bg="rgba(255,255,255,0.18)"
+          cursor="pointer"
+          pressStyle={{ opacity: 0.8 }}
+          onPress={onPress}
+        >
+          <Text fontSize={13} fontWeight="600" color="#fff">
+            {cta}
+          </Text>
+        </XStack>
       ) : null}
     </YStack>
   )
@@ -329,35 +329,39 @@ export function ChatTile() {
           borderWidth={1}
           borderColor="$borderColor"
         >
-          <TextInput
+          <Input
             value={draft}
             onChangeText={setDraft}
             placeholder="Write a message…"
-            placeholderTextColor="#98a2b3"
+            placeholderTextColor="$placeholderColor"
             onSubmitEditing={send}
-            style={{
-              fontSize: 14,
-              color: resolvedTheme === 'dark' ? '#f2f4f7' : '#101828',
-              outlineStyle: 'none' as any,
-              minHeight: 24,
-            }}
+            borderWidth={0}
+            bg="transparent"
+            px={0}
+            py={0}
+            height={24}
+            minH={24}
+            fontSize={14}
+            color="$color"
+            focusStyle={{ outlineWidth: 0 }}
           />
         </YStack>
-        <Pressable onPress={send} accessibilityLabel="Send message">
-          <YStack
-            width={44}
-            height={44}
-            rounded={12}
-            bg={brandColor as any}
-            items="center"
-            justify="center"
-           
-          >
-            <Text color="#fff" fontSize={16} fontWeight="700">
-              ↑
-            </Text>
-          </YStack>
-        </Pressable>
+        <YStack
+          width={44}
+          height={44}
+          rounded={12}
+          bg={brandColor as any}
+          items="center"
+          justify="center"
+          cursor="pointer"
+          pressStyle={{ opacity: 0.8 }}
+          aria-label="Send message"
+          onPress={send}
+        >
+          <Text color="#fff" fontSize={16} fontWeight="700">
+            ↑
+          </Text>
+        </YStack>
       </XStack>
     </YStack>
   )

@@ -40,6 +40,18 @@ a {
   color: inherit;
   text-decoration: none;
 }
+/*
+ * Webkit keeps painting its UA focus ring with outline-style: auto, which
+ * ignores outline-width: 0. Styled text fields therefore showed a second,
+ * black border inside their own border. Fields signal focus with borderColor
+ * instead, so drop the UA ring entirely.
+ */
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+  outline: none;
+}
 @media (prefers-color-scheme: dark) {
   body {
     background-color: #0c111d;

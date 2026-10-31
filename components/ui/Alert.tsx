@@ -1,5 +1,5 @@
 import { Link } from 'expo-router'
-import Svg, { Path } from 'react-native-svg'
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { useThemeMode } from '@/context/ThemeContext'
@@ -42,35 +42,16 @@ function palette(variant: AlertVariant, dark: boolean) {
   return map[variant]
 }
 
-function AlertIcon({ variant, color }: { variant: AlertVariant; color: string }) {
-  if (variant === 'success') {
-    return (
-      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-        <Path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M12 3.7a8.3 8.3 0 1 0 0 16.6 8.3 8.3 0 0 0 0-16.6ZM1.9 12a10.1 10.1 0 1 1 20.2 0 10.1 10.1 0 0 1-20.2 0Zm13.72-2.26a1 1 0 0 0-1.41-1.41l-3.16 3.16-1.54-1.54a1 1 0 0 0-1.41 1.41l2.24 2.25a1 1 0 0 0 1.41 0l4.87-4.87Z"
-          fill={color}
-        />
-      </Svg>
-    )
-  }
+const ALERT_ICONS = {
+  success: CircleCheck,
+  error: CircleAlert,
+  warning: TriangleAlert,
+  info: Info,
+} as const
 
-  const isError = variant === 'error'
-  return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-      <Path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d={
-          isError
-            ? 'M12 3.65a8.35 8.35 0 1 0 0 16.7 8.35 8.35 0 0 0 0-16.7ZM1.85 12a10.15 10.15 0 1 1 20.3 0 10.15 10.15 0 0 1-20.3 0ZM12.75 7.38a.75.75 0 0 0-1.5 0v5.68a.75.75 0 0 0 1.5 0V7.38ZM12 17.48a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z'
-            : 'M12 3.65a8.35 8.35 0 1 0 0 16.7 8.35 8.35 0 0 0 0-16.7ZM1.85 12a10.15 10.15 0 1 1 20.3 0 10.15 10.15 0 0 1-20.3 0ZM12 6.52a1 1 0 0 1 1 1V7.54a1 1 0 0 1-2 0V7.52a1 1 0 0 1 1-1Zm-.75 4.2a.75.75 0 0 1 1.5 0v5.68a.75.75 0 0 1-1.5 0V10.72Z'
-        }
-        fill={color}
-      />
-    </Svg>
-  )
+function AlertIcon({ variant, color }: { variant: AlertVariant; color: string }) {
+  const Glyph = ALERT_ICONS[variant]
+  return <Glyph color={color} size={22} strokeWidth={1.9} />
 }
 
 export function Alert({

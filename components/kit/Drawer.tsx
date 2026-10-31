@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
+import { X } from 'lucide-react-native'
 import { Sheet, ScrollView, Text, XStack, YStack } from 'tamagui'
+
+import { gray } from '@/theme/colors'
 
 export type AppDrawerProps = {
   open: boolean
@@ -70,9 +73,7 @@ export function AppDrawer({ open, onClose, title, children, footer, width = 400 
             onPress={onClose}
             aria-label="关闭"
           >
-            <Text fontSize={16} lineHeight={18} color="$gray10">
-              ✕
-            </Text>
+            <X size={16} color={gray[500]} strokeWidth={1.75} />
           </XStack>
         </XStack>
 

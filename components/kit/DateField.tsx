@@ -1,7 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react-native'
 import { Input as TInput, Popover, Text, XStack, YStack } from 'tamagui'
 
+import { webFieldOutlineReset } from '@/components/form/fieldStyle'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { gray } from '@/theme/colors'
 
 export type DateFieldMode = 'date' | 'month' | 'datetime'
 export type DateFieldSize = 'sm' | 'md'
@@ -113,7 +122,7 @@ function NavButton({
   label,
   onPress,
 }: {
-  children: string
+  children: ReactNode
   label: string
   onPress: () => void
 }) {
@@ -130,9 +139,7 @@ function NavButton({
       hoverStyle={{ bg: '$backgroundHover' }}
       pressStyle={{ opacity: 0.6 }}
     >
-      <Text fontSize={14} lineHeight={16} color="$gray11">
-        {children}
-      </Text>
+      {children}
     </XStack>
   )
 }
@@ -146,6 +153,8 @@ function TimeBox({
   max: number
   onChange: (next: number) => void
 }) {
+  const { brandColor } = useTemplateConfig()
+
   return (
     <TInput
       unstyled
@@ -160,6 +169,9 @@ function TimeBox({
       bg="$backgroundStrong"
       color="$color"
       keyboardType="numeric"
+      outlineWidth={0}
+      {...(webFieldOutlineReset as any)}
+      focusStyle={{ borderColor: brandColor as any }}
       value={pad2(value)}
       onChangeText={(text) => {
         const digits = text.replace(/[^0-9]/g, '')
@@ -306,9 +318,7 @@ export function DateField({
         >
           {text}
         </Text>
-        <Text fontSize={10} lineHeight={12} color="$gray10">
-          ▾
-        </Text>
+        <ChevronDown size={12} color={gray[600]} strokeWidth={1.75} />
       </Popover.Trigger>
 
       <Popover.Content
@@ -325,15 +335,15 @@ export function DateField({
         <XStack items="center" justify="space-between" mb={6}>
           {mode === 'month' ? (
             <NavButton label="上一年" onPress={() => shift(-12)}>
-              «
+              <ChevronsLeft size={14} color={gray[600]} strokeWidth={1.75} />
             </NavButton>
           ) : (
             <XStack gap={2}>
               <NavButton label="上一年" onPress={() => shift(-12)}>
-                «
+                <ChevronsLeft size={14} color={gray[600]} strokeWidth={1.75} />
               </NavButton>
               <NavButton label="上个月" onPress={() => shift(-1)}>
-                ‹
+                <ChevronLeft size={14} color={gray[600]} strokeWidth={1.75} />
               </NavButton>
             </XStack>
           )}
@@ -344,15 +354,15 @@ export function DateField({
 
           {mode === 'month' ? (
             <NavButton label="下一年" onPress={() => shift(12)}>
-              »
+              <ChevronsRight size={14} color={gray[600]} strokeWidth={1.75} />
             </NavButton>
           ) : (
             <XStack gap={2}>
               <NavButton label="下个月" onPress={() => shift(1)}>
-                ›
+                <ChevronRight size={14} color={gray[600]} strokeWidth={1.75} />
               </NavButton>
               <NavButton label="下一年" onPress={() => shift(12)}>
-                »
+                <ChevronsRight size={14} color={gray[600]} strokeWidth={1.75} />
               </NavButton>
             </XStack>
           )}

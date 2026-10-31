@@ -9,14 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import {
-  Modal as RNModal,
-  Platform,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-} from 'react-native'
-import { Text, XStack, YStack } from 'tamagui'
+import { Platform, useWindowDimensions } from 'react-native'
+import { Dialog, ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { AppInput } from '@/components/form/Input'
@@ -421,39 +415,37 @@ function ResultPickerTrigger({
   onPress: () => void
 }) {
   return (
-    <Pressable
+    <XStack
+      height={36}
+      width="100%"
+      px={10}
+      rounded={6}
+      borderWidth={1}
+      borderColor="$borderColor"
+      bg="$background"
+      justify="space-between"
+      items="center"
+      gap={8}
+      opacity={disabled ? 0.55 : 1}
+      cursor={disabled ? 'not-allowed' : 'pointer'}
       accessibilityRole="button"
-      disabled={disabled}
+      aria-disabled={disabled}
       onPress={disabled ? undefined : onPress}
-      style={{ width: '100%' }}
+      hoverStyle={disabled ? undefined : { borderColor: '$borderColorHover' }}
     >
-      <XStack
-        height={36}
-        width="100%"
-        px={10}
-        rounded={6}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$background"
-        justify="space-between"
-        items="center"
-        gap={8}
-        opacity={disabled ? 0.55 : 1}
+      <Text
+        flex={1}
+        minW={0}
+        fontSize={13}
+        numberOfLines={1}
+        color={label ? '$color' : '$gray10'}
       >
-        <Text
-          flex={1}
-          minW={0}
-          fontSize={13}
-          numberOfLines={1}
-          color={label ? '$color' : '$gray10'}
-        >
-          {label || '请选择检查结果'}
-        </Text>
-        <Text fontSize={11} color="$gray10">
-          ▾
-        </Text>
-      </XStack>
-    </Pressable>
+        {label || '请选择检查结果'}
+      </Text>
+      <Text fontSize={11} color="$gray10">
+        ▾
+      </Text>
+    </XStack>
   )
 }
 
@@ -477,26 +469,16 @@ function ResultPickerModal({
   value: null | string
 }) {
   return (
-    <RNModal
-      animationType="fade"
-      onRequestClose={onClose}
-      transparent
-      visible={open}
+    <Dialog
+      modal
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
     >
-      <YStack flex={1} items="center" justify="center" px={20}>
-        <Pressable
-          accessibilityLabel="关闭选择"
-          onPress={onClose}
-          style={{
-            backgroundColor: 'rgba(0, 0, 0, 0.35)',
-            bottom: 0,
-            left: 0,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
-        <YStack
+      <Dialog.Portal>
+        <Dialog.Overlay bg="rgba(0,0,0,.35)" onPress={onClose} />
+        <Dialog.Content
           width="100%"
           maxW={360}
           bg="$backgroundStrong"
@@ -506,44 +488,43 @@ function ResultPickerModal({
           p={16}
           gap={10}
         >
-          <Text fontSize={15} fontWeight="600" color="$color">
+          <Dialog.Title fontSize={15} fontWeight="600" color="$color">
             {title}
-          </Text>
+          </Dialog.Title>
           {options.map((option) => {
             const active = option.value === value
             return (
-              <Pressable
+              <XStack
                 key={option.value}
+                px={12}
+                py={10}
+                rounded={8}
+                borderWidth={1}
+                borderColor={(active ? '$blue8' : 'transparent') as any}
+                bg={(active ? '$blue3' : 'transparent') as any}
+                justify="space-between"
+                items="center"
+                cursor="pointer"
+                hoverStyle={{ bg: active ? '$blue3' : '$backgroundHover' }}
                 accessibilityRole="button"
                 onPress={() => {
                   onSelect(option.value)
                   onClose()
                 }}
               >
-                <XStack
-                  px={12}
-                  py={10}
-                  rounded={8}
-                  borderWidth={1}
-                  borderColor={(active ? '$blue8' : 'transparent') as any}
-                  bg={(active ? '$blue3' : 'transparent') as any}
-                  justify="space-between"
-                  items="center"
+                <Text
+                  fontSize={14}
+                  color={active ? '$blue10' : '$color'}
+                  fontWeight={active ? '600' : '400'}
                 >
-                  <Text
-                    fontSize={14}
-                    color={active ? '$blue10' : '$color'}
-                    fontWeight={active ? '600' : '400'}
-                  >
-                    {option.label}
+                  {option.label}
+                </Text>
+                {active ? (
+                  <Text fontSize={13} color="$blue10">
+                    ✓
                   </Text>
-                  {active ? (
-                    <Text fontSize={13} color="$blue10">
-                      ✓
-                    </Text>
-                  ) : null}
-                </XStack>
-              </Pressable>
+                ) : null}
+              </XStack>
             )
           })}
           <XStack justify="flex-end">
@@ -551,9 +532,9 @@ function ResultPickerModal({
               取 消
             </AppButton>
           </XStack>
-        </YStack>
-      </YStack>
-    </RNModal>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog>
   )
 }
 
@@ -574,19 +555,18 @@ function AttachmentLinks({
   return (
     <XStack flexWrap="wrap" gap={8}>
       {urls.map((url, index) => (
-        <Pressable
+        <Text
           key={`${url}-${index}`}
+          fontSize={13}
+          color="$blue10"
+          textDecorationLine="underline"
+          cursor="pointer"
           accessibilityRole="link"
+          pressStyle={{ opacity: 0.6 }}
           onPress={() => onOpenUrl(url)}
         >
-          <Text
-            fontSize={13}
-            color="$blue10"
-            style={{ textDecorationLine: 'underline' }}
-          >
-            {`附件${index + 1}`}
-          </Text>
-        </Pressable>
+          {`附件${index + 1}`}
+        </Text>
       ))}
     </XStack>
   )
@@ -862,29 +842,28 @@ function ModePill({
   onPress: () => void
 }) {
   return (
-    <Pressable
+    <YStack
+      px={14}
+      py={7}
+      rounded={999}
+      borderWidth={1}
+      borderColor={(active ? '$blue8' : '$borderColor') as any}
+      bg={(active ? '$blue3' : '$background') as any}
+      opacity={disabled ? 0.4 : 1}
+      cursor={disabled ? 'not-allowed' : 'pointer'}
       accessibilityRole="button"
-      disabled={disabled}
+      aria-disabled={disabled}
+      pressStyle={{ opacity: 0.7 }}
       onPress={disabled ? undefined : onPress}
     >
-      <YStack
-        px={14}
-        py={7}
-        rounded={999}
-        borderWidth={1}
-        borderColor={(active ? '$blue8' : '$borderColor') as any}
-        bg={(active ? '$blue3' : '$background') as any}
-        opacity={disabled ? 0.4 : 1}
+      <Text
+        fontSize={12}
+        fontWeight={active ? '600' : '400'}
+        color={active ? '$blue10' : '$gray11'}
       >
-        <Text
-          fontSize={12}
-          fontWeight={active ? '600' : '400'}
-          color={active ? '$blue10' : '$gray11'}
-        >
-          {label}
-        </Text>
-      </YStack>
-    </Pressable>
+        {label}
+      </Text>
+    </YStack>
   )
 }
 
@@ -899,27 +878,26 @@ function DangerButton({
   onPress: () => void
 }) {
   return (
-    <Pressable
+    <XStack
+      px={18}
+      py={11}
+      rounded={8}
+      borderWidth={1}
+      borderColor="$red7"
+      bg="$red2"
+      items="center"
+      justify="center"
+      opacity={disabled ? 0.5 : 1}
+      cursor={disabled ? 'not-allowed' : 'pointer'}
       accessibilityRole="button"
-      disabled={disabled}
+      aria-disabled={disabled}
+      pressStyle={{ opacity: 0.75 }}
       onPress={disabled ? undefined : onPress}
     >
-      <XStack
-        px={18}
-        py={11}
-        rounded={8}
-        borderWidth={1}
-        borderColor="$red7"
-        bg="$red2"
-        items="center"
-        justify="center"
-        opacity={disabled ? 0.5 : 1}
-      >
-        <Text fontSize={14} fontWeight="500" color="$red10">
-          {children}
-        </Text>
-      </XStack>
-    </Pressable>
+      <Text fontSize={14} fontWeight="500" color="$red10">
+        {children}
+      </Text>
+    </XStack>
   )
 }
 

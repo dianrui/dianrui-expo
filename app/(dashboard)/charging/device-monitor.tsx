@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowRightLeft, Search } from 'lucide-react-native'
 import { Platform, useWindowDimensions } from 'react-native'
-import Svg, { Circle, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg'
+import Svg, { Line, Polygon, Rect, Text as SvgText } from 'react-native-svg'
 import { Button, ScrollView, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
@@ -290,26 +291,11 @@ function flattenPoints(series: HistorySeries[] | null | undefined): HistoryPoint
 /* -------------------------------------------------------------------------- */
 
 function SwapIcon({ color }: { color: string }) {
-  return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M4 8h13m0 0-3.5-3.5M17 8l-3.5 3.5M20 16H7m0 0 3.5-3.5M7 16l3.5 3.5"
-        stroke={color}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-      />
-    </Svg>
-  )
+  return <ArrowRightLeft color={color} size={16} strokeWidth={1.75} />
 }
 
 function SearchIcon({ color }: { color: string }) {
-  return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={6.5} stroke={color} strokeWidth={1.75} />
-      <Path d="m20 20-4.4-4.4" stroke={color} strokeLinecap="round" strokeWidth={1.75} />
-    </Svg>
-  )
+  return <Search color={color} size={14} strokeWidth={1.75} />
 }
 
 /** Ant Design `Button type="text" size="small"` 纯图标按钮（参考页 ArrowRightLeft） */

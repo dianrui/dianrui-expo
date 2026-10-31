@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { MapPin, Plus, Search } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
-import Svg, { Circle, Path } from 'react-native-svg'
 import {
   Popover,
   ScrollView,
@@ -16,13 +16,14 @@ import {
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { SimpleBarChart } from '@/components/charts/SimpleBarChart'
+import { EnergyFlowCard } from '@/components/dashboard/EnergyFlowCard'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
 import { ChartCard } from '@/components/kit/ChartCard'
 import { DateField } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
+import { MetricGrid } from '@/components/kit/MetricGrid'
 import { AppModal, ConfirmModal } from '@/components/kit/Modal'
-import { Statistic } from '@/components/kit/Statistic'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { ColumnSettingIcon, RefreshIcon } from '@/components/kit/ToolbarIcons'
 import { Tooltip } from '@/components/kit/Tooltip'
@@ -219,37 +220,19 @@ function collectKeys(nodes: ProvinceNode[]) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 图标（装饰用，与 kit/DateField 一致用 react-native-svg）                     */
+/* 图标（Lucide，统一描边）                                                     */
 /* -------------------------------------------------------------------------- */
 
 function PlusIcon({ color, size = 16 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 5v14M5 12h14" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
-    </Svg>
-  )
+  return <Plus color={color} size={size} strokeWidth={1.75} />
 }
 
 function PinIcon({ color, size = 16 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M14.5 3.5h-5l.8 5.4-2.8 2.9v1.4h3.7V20h1.6v-6.8h3.7v-1.4l-2.8-2.9.8-5.4Z"
-        stroke={color}
-        strokeWidth={1.6}
-        strokeLinejoin="round"
-      />
-    </Svg>
-  )
+  return <MapPin color={color} size={size} strokeWidth={1.6} />
 }
 
 function SearchIcon({ color, size = 14 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={6.4} stroke={color} strokeWidth={1.75} />
-      <Path d="m16 16 4.2 4.2" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
-    </Svg>
-  )
+  return <Search color={color} size={size} strokeWidth={1.75} />
 }
 
 /* -------------------------------------------------------------------------- */
@@ -333,63 +316,6 @@ function TreeRow({
         {label}
       </Text>
     </XStack>
-  )
-}
-
-/** 能量流动图节点（参考页 energy-node：圆形图标 + 百分比 + 名称 + 说明） */
-function FlowNode({
-  bg,
-  descs,
-  emoji,
-  name,
-  nameColor,
-  percent,
-  width = 110,
-}: {
-  bg: string
-  descs: string[]
-  emoji: string
-  name: string
-  nameColor?: string
-  percent?: string
-  width?: number
-}) {
-  return (
-    <YStack items="center" width={width} gap={0}>
-      <YStack width={64} height={64} rounded={999} items="center" justify="center" bg={bg as never}>
-        <Text fontSize={26} lineHeight={30}>
-          {emoji}
-        </Text>
-      </YStack>
-      {percent ? (
-        <Text mt={5} fontSize={13} lineHeight={18} color="$blue10">
-          {percent}%
-        </Text>
-      ) : null}
-      <Text
-        mt={6}
-        fontSize={14}
-        lineHeight={20}
-        color={(nameColor ?? '$gray10') as never}
-        numberOfLines={1}
-      >
-        {name}
-      </Text>
-      {descs.map((line) => (
-        <Text key={line} mt={5} fontSize={12} lineHeight={17} color="$gray9" numberOfLines={2}>
-          {line}
-        </Text>
-      ))}
-    </YStack>
-  )
-}
-
-/** 等宽栅格里的一个指标格，容纳一张 `Statistic` */
-function MetricSlot({ children, minW = 150 }: { children: ReactNode; minW?: number }) {
-  return (
-    <YStack flex={1} minW={minW}>
-      {children}
-    </YStack>
   )
 }
 
@@ -1375,102 +1301,12 @@ export default function OamStationDashboardPage() {
                 gap={16}
               >
                 <YStack flex={1} minW={0}>
-                  <ChartCard title="能量流动图">
-                    {energyError ? (
-                      <Text fontSize={12} lineHeight={18} color="$red10">
-                        {`能量流加载失败：${energyError}`}
-                      </Text>
-                    ) : null}
-
-                    {coreLoading && !energy ? (
-                      <XStack width="100%" items="center" justify="center" py={60}>
-                        <Spinner size="large" color="$color" />
-                      </XStack>
-                    ) : (
-                      <YStack width="100%" gap={6}>
-                        <XStack
-                          width="100%"
-                          items="flex-start"
-                          justify="space-between"
-                          gap={4}
-                          py={10}
-                        >
-                          <FlowNode
-                            bg="$blue3"
-                            descs={[
-                              `直流功率：${fixed(energy?.p)}kw`,
-                              `装机容量：${fixed(energy?.installCapacity)}kWp`,
-                            ]}
-                            emoji="🔆"
-                            name="光伏板组件"
-                            percent={powerPercent}
-                            width={nodeWidth}
-                          />
-                          <YStack
-                            flex={1}
-                            minW={16}
-                            mt={37}
-                            borderTopWidth={2}
-                            borderStyle="dashed"
-                            borderColor="$green9"
-                          />
-                          <FlowNode
-                            bg="$green5"
-                            descs={[`直流功率：${fixed(energy?.pdc)}kw`]}
-                            emoji="⚡"
-                            name="逆变器"
-                            width={nodeWidth}
-                          />
-                          <YStack
-                            flex={1}
-                            minW={16}
-                            mt={37}
-                            borderTopWidth={2}
-                            borderStyle="dashed"
-                            borderColor="$green9"
-                          />
-                          <FlowNode
-                            bg="$blue2"
-                            descs={[]}
-                            emoji="🏭"
-                            name="电网"
-                            width={nodeWidth}
-                          />
-                        </XStack>
-
-                        <XStack width="100%" justify="flex-end" pr={mobile ? 0 : '12%'}>
-                          <FlowNode
-                            bg="$red5"
-                            descs={[]}
-                            emoji="💡"
-                            name="用电"
-                            nameColor="$red10"
-                            width={nodeWidth}
-                          />
-                        </XStack>
-                      </YStack>
-                    )}
-
-                    <YStack
-                      width="100%"
-                      gap={12}
-                      pt={16}
-                      borderTopWidth={1}
-                      borderColor="$borderColor"
-                    >
-                      <XStack width="100%" flexWrap="wrap" gap={12}>
-                        {kpiList.map((kpi) => (
-                          <MetricSlot key={kpi.title} minW={140}>
-                            <Statistic
-                              title={kpi.title}
-                              value={fixed(kpi.value)}
-                              suffix={kpi.unit}
-                            />
-                          </MetricSlot>
-                        ))}
-                      </XStack>
-                    </YStack>
-                  </ChartCard>
+                  <EnergyFlowCard
+                    dayStat={dayStat}
+                    energy={energy}
+                    error={energyError}
+                    loading={coreLoading && !energy}
+                  />
                 </YStack>
 
                 <YStack
@@ -1644,13 +1480,21 @@ export default function OamStationDashboardPage() {
                   </Text>
                 ) : null}
 
-                <XStack width="100%" flexWrap="wrap" gap={12}>
-                  {historyStats.map((stat) => (
-                    <MetricSlot key={stat.label} minW={140}>
-                      <Statistic title={stat.label} value={stat.value} suffix={stat.unit} />
-                    </MetricSlot>
-                  ))}
-                </XStack>
+                {/*
+                 * 参考页 `.history-stats`：5 列等宽栅格（手机 2 列），纯文本
+                 * 指标，不再套 Statistic 白卡。套卡片时 Statistic 的
+                 * `flex: 1`（flex-basis: 0）在纵向 YStack 里会把卡片高度压成
+                 * 只有 padding（42px），标题被挤成 0 高、数值溢出压到图表上。
+                 */}
+                <YStack width="100%" pt={6} pb={4}>
+                  <MetricGrid
+                    gap={8}
+                    items={historyStats}
+                    minCellWidth={92}
+                    mobileColumns={2}
+                    unitPlacement="inline"
+                  />
+                </YStack>
 
                 {historyLoading ? (
                   <XStack width="100%" items="center" justify="center" py={60}>

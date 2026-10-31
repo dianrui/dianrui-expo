@@ -1,9 +1,14 @@
 import { useState } from 'react'
-import { Pressable } from 'react-native'
-import { Text, XStack } from 'tamagui'
+import { Tabs, Text } from 'tamagui'
 
 type Tab = 'Monthly' | 'Quarterly' | 'Annually'
 
+const TABS: Tab[] = ['Monthly', 'Quarterly', 'Annually']
+
+/**
+ * Segmented period switch built on Tamagui `Tabs` (`Tabs.List` / `Tabs.Tab`),
+ * so it gets roving focus and keyboard/ARIA tab semantics for free.
+ */
 export function ChartTab({
   value,
   onChange,
@@ -20,16 +25,30 @@ export function ChartTab({
   }
 
   return (
-    <XStack bg="$gray3" rounded={8} p={2} gap={2}>
-      {(['Monthly', 'Quarterly', 'Annually'] as Tab[]).map((tab) => {
-        const active = selected === tab
-        return (
-          <Pressable key={tab} onPress={() => set(tab)}>
-            <XStack
+    <Tabs value={selected} onValueChange={(next) => set(next as Tab)}>
+      <Tabs.List
+        bg="$gray3"
+        rounded={8}
+        p={2}
+        gap={2}
+        flexDirection="row"
+        alignItems="center"
+        borderWidth={0}
+      >
+        {TABS.map((tab) => {
+          const active = selected === tab
+          return (
+            <Tabs.Tab
+              key={tab}
+              value={tab}
               px={12}
               py={8}
               rounded={6}
+              borderWidth={0}
               bg={active ? '$backgroundStrong' : 'transparent'}
+              hoverStyle={{ bg: active ? '$backgroundStrong' : '$backgroundHover' }}
+              pressStyle={{ bg: '$backgroundHover' }}
+              focusStyle={{ outlineWidth: 0 }}
             >
               <Text
                 fontSize={14}
@@ -38,10 +57,10 @@ export function ChartTab({
               >
                 {tab}
               </Text>
-            </XStack>
-          </Pressable>
-        )
-      })}
-    </XStack>
+            </Tabs.Tab>
+          )
+        })}
+      </Tabs.List>
+    </Tabs>
   )
 }

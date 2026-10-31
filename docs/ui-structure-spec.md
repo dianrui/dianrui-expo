@@ -128,6 +128,10 @@ Page(title, extra=周期切换)
 
 - `Dialog` / `Sheet` / `Popover` 自带 Portal，保持 `TamaguiProvider` 在根节点即可。
 - `Tooltip` 需要祖先 `TooltipProvider`；在 `AppLayout` 外层补一个。
+- 不许出现 `react-native` 的 `Pressable` / `Modal` / `TextInput`：可点击区域直接给 `XStack`/`YStack`/`Text` 加 `onPress`（Tamagui 原生支持 `hoverStyle`/`pressStyle`/`focusStyle`/`disabled`），弹窗用 `Dialog`，抽屉用 `Sheet`，下拉/菜单用 `Popover`，分段切换用 `Tabs`。
+- 部分 RN 样式名不属于 Tamagui 的类型面（例如 `flexGrow`/`flexShrink`/`left`/`top`/`minWidth`/`maxWidth`/`zIndex`），请改用简写：`grow`/`shrink`/`l`/`t`/`minW`/`maxW`/`z`。
+- 图标一律用 `lucide-react-native`（`strokeWidth` 1.75，颜色取 `theme/colors` 或品牌色，lucide 不认 `$token` 字符串）；手绘 `<Svg>` 只用于图表 / 示意图 / 插画。文字符号 `✕ ⋯ ▾ ‹ › ▶ « »` 属于图标，统一换成 `X` / `Ellipsis` / `ChevronDown` / `ChevronLeft` / `ChevronRight` / `Play` / `ChevronsLeft` / `ChevronsRight`。
+
 
 ## 6. 验收
 
