@@ -15,6 +15,7 @@
 - OAM 系统管理: login log with account/name/login-type filters and pagination.
 - OAM 系统管理: role list with search, state, pagination, and delete.
 - OAM 系统管理: settlement organization list with tax IDs and bank accounts.
+- OAM 电站管理: create/edit form with category options, enum chips, and save.
 
 ## [1.0.0] — 2026-10-31
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Platform, useWindowDimensions } from 'react-native'
+import { useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
@@ -50,6 +51,7 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export default function StationListPage() {
+  const router = useRouter()
   const { width } = useWindowDimensions()
   const wide = width >= 1100
   const [rows, setRows] = useState<StationRow[]>([])
@@ -140,6 +142,12 @@ export default function StationListPage() {
             共 {total} 个电站 · 数据来自 aofeine 运维平台
           </Text>
         </YStack>
+        <AppButton
+          size="sm"
+          onPress={() => router.push('/oam/station-edit?id=0' as any)}
+        >
+          新增电站
+        </AppButton>
       </XStack>
 
       <YStack
@@ -302,6 +310,13 @@ export default function StationListPage() {
               <XStack gap={8} flexWrap="wrap">
                 <AppButton size="sm" variant="outline" onPress={() => void openDetail(row)}>
                   查看
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="outline"
+                  onPress={() => router.push(`/oam/station-edit?id=${row.id}` as any)}
+                >
+                  编辑
                 </AppButton>
                 <AppButton size="sm" variant="outline" onPress={() => void handleSync(row)}>
                   同步 SN
