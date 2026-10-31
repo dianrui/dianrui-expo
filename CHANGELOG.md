@@ -25,6 +25,7 @@
 - Charging grid connection: buyer/seller, company codes, meter numbers, and tax rate.
 - Charging system: role, settlement organization, and login-log lists via shared gated pages.
 - Charging action log: 120k+ records with module/operator/status filters.
+- OAM device detail: basic device info and dynamic parameter values, linked from the device list.
 
 ## [1.0.0] — 2026-10-31
 

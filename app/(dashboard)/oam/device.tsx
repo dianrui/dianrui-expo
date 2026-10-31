@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native'
+import { useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
@@ -100,6 +101,7 @@ function Cell({
 }
 
 export default function DeviceListPage() {
+  const router = useRouter()
   const { width } = useWindowDimensions()
   const wide = width >= 1100
   const [types, setTypes] = useState<DeviceType[]>(FALLBACK_TYPES)
@@ -235,7 +237,7 @@ export default function DeviceListPage() {
           <Cell header width={160}>
             离线时间
           </Cell>
-          <Cell header width={80}>
+          <Cell header width={120}>
             操作
           </Cell>
         </XStack>
@@ -259,7 +261,19 @@ export default function DeviceListPage() {
             <Cell width={160}>
               {row.alarmstate === 'Offline' ? display(row.offlinetime) : '-'}
             </Cell>
-            <XStack width={80} px={8} py={8}>
+            <XStack width={120} px={8} py={8} gap={10}>
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: '/oam/device-detail',
+                    params: { id: row.id },
+                  } as any)
+                }
+              >
+                <Text fontSize={12} color="$blue10">
+                  详情
+                </Text>
+              </Pressable>
               <Pressable onPress={() => void handleDelete(row)}>
                 <Text fontSize={12} color="$red10">
                   删除
@@ -453,7 +467,19 @@ export default function DeviceListPage() {
                   创建：{formatDate(row.createddate)}
                 </Text>
               </XStack>
-              <XStack justify="flex-end">
+              <XStack justify="flex-end" gap={8}>
+                <AppButton
+                  size="sm"
+                  variant="outline"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/oam/device-detail',
+                      params: { id: row.id },
+                    } as any)
+                  }
+                >
+                  详情
+                </AppButton>
                 <AppButton size="sm" variant="outline" onPress={() => void handleDelete(row)}>
                   删除
                 </AppButton>

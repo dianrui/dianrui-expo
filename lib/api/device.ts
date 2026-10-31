@@ -48,3 +48,17 @@ export function getDevicePage(params: DevicePageParams) {
 export function deleteDevice(id: string) {
   return requestBody<unknown>(`${BASE}/deleteById/${id}`, { method: 'POST', body: {} })
 }
+
+export type DeviceDetail = {
+  dynamicValueVOs?: Array<{
+    fieldId: string
+    id: string
+    objectId: string
+    value?: string
+  }>
+  photovoltaicDeviceVO: DeviceRow
+}
+
+export function getDeviceDetail(id: string) {
+  return request<DeviceDetail>(`${BASE}/selectById/${id}`)
+}
