@@ -5,6 +5,7 @@ import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } fro
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PortalProviders, usePortalChrome } from '@/components/PortalProviders'
+import { useAuth } from '@/context/AuthContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 const LINKS = [
@@ -17,6 +18,7 @@ export function UserDropdown() {
   const [open, setOpen] = useState(false)
   const { width } = useWindowDimensions()
   const { brandColor } = useTemplateConfig()
+  const { signOut, user } = useAuth()
   const chrome = usePortalChrome()
   const router = useRouter()
   const showName = width >= 640
@@ -54,10 +56,10 @@ export function UserDropdown() {
         <YStack width="100%" gap={12}>
           <YStack gap={4} pb={12} borderBottomWidth={1} borderColor={chrome.panelBorder as any}>
             <Text fontSize={14} fontWeight="600" color={chrome.text as any} lineHeight={20}>
-              John Doe
+              {user?.fullName ?? '未登录'}
             </Text>
             <Text fontSize={12} color={chrome.muted as any} lineHeight={18}>
-              john.doe@example.com
+              {user?.tenantName || user?.username || ''}
             </Text>
           </YStack>
 
@@ -94,7 +96,7 @@ export function UserDropdown() {
           <Pressable
             onPress={() => {
               setOpen(false)
-              router.push('/signin')
+              void signOut()
             }}
           >
             <XStack
@@ -129,13 +131,17 @@ export function UserDropdown() {
       <Pressable onPress={() => setOpen(true)} accessibilityLabel="User menu">
         <XStack items="center" gap={10}>
           <Image
-            source={require('@/assets/demo/user/john-doe.png')}
+            source={
+              user?.avatar
+                ? { uri: user.avatar }
+                : require('@/assets/demo/user/john-doe.png')
+            }
             style={{ width: 44, height: 44, borderRadius: 22 }}
             contentFit="cover"
           />
           {showName ? (
             <Text fontSize={14} fontWeight="500" color="$gray11" lineHeight={18}>
-              John Doe
+              {user?.fullName ?? '未登录'}
             </Text>
           ) : null}
           <Text fontSize={12} color="$gray10" lineHeight={18}>
