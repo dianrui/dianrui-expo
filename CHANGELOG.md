@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0] — 2026-10-31
+
+### Changed
+- Rebranded the app from the Verdant template to **Dianrui**: Expo config (`name`, `slug`, `scheme`), sidebar/auth branding, 404 footer, landing copy, and theme preset key.
+- Renamed the default brand preset to `dianrui`; stored `verdant` config values migrate automatically.
+- Aligned the project version to `1.0.0` across `package.json`, `app.config.js`, changelog, and generated stats.
+- Removed the redundant `app.json`; `app.config.js` is now the single source of truth.
+- Removed template-publishing metadata and scripts; the app is private.
+- Renamed `npm run stats:template` to `npm run stats`.
+
+### Added
+- GitHub Actions CI for typecheck, audits, and static web export.
+- GitHub Pages deployment workflow with a base URL derived from `GITHUB_REPOSITORY`.
+
 ## [0.2.5] — 2026-09-11
 
 ### Fixed

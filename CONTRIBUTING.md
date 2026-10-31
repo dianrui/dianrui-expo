@@ -5,44 +5,48 @@
 - Node 22+
 - Expo SDK **57** docs: https://docs.expo.dev/versions/v57.0.0/
 
-## Scripts
+## Local setup
 
 ```bash
 npm install
 npm run web
+```
+
+Before opening a pull request:
+
+```bash
 npm run typecheck
-npm run audit:pages
-npm run smoke:template   # pack → create-expo-app → typecheck
+npm run audit
 npm run export:web
 ```
 
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run web` | Web dev server |
+| `npm run ios` / `npm run android` | Native dev server |
+| `npm run typecheck` | TypeScript check |
+| `npm run audit:pages` | Nav ↔ routes + brand guard |
+| `npm run audit:ui` | Demo data and layout safety |
+| `npm run audit` | Both audits |
+| `npm run stats` | Refresh `docs/template-stats.json` |
+| `npm run export:web` | Static web export |
+
 ## Guidelines
 
-- Keep the product brand **Verdant** in UI chrome (logo, auth, 404 footer)
+- Keep the product brand **Dianrui** in UI chrome (logo, auth, 404 footer)
 - Credit TailAdmin / tweakcn only in README / NOTICE — not as the product name in the app
 - Do **not** add TailAdmin Pro or Tamagui Bento / Takeout Pro assets
 - Prefer `useTemplateConfig().brandColor` for accents
 - Update `docs/components.md` when adding shared primitives
 - Update `CHANGELOG.md` for user-facing changes
+- Keep `app.config.js` as the only Expo config source
 
-## Publishing
+## CI
 
-Same template, two registries:
-
-| Registry | Package name | For |
-|----------|----------------|-----|
-| [npmjs.org](https://www.npmjs.com/package/verdant-tamagui-admin-template) | `verdant-tamagui-admin-template` | Simple `create-expo-app --template …` (no auth) |
-| [GitHub Packages](https://github.com/rahulsukla/verdant-tamagui-admin-template/pkgs/npm/verdant-tamagui-admin-template) | `@rahulsukla/verdant-tamagui-admin-template` | Repo Packages sidebar only |
-
-`create-expo-app` talks to the public npm registry by default. GitHub Packages needs a scoped registry + token, so it is **not** a simple install path.
-
-```bash
-npm run smoke:template
-npm publish --access public                                          # npmjs
-NODE_AUTH_TOKEN=$(gh auth token) npm run release:github-packages     # GitHub Packages
-```
-
-CI: `.github/workflows/publish-packages.yml` (`NPM_TOKEN` for npmjs; `GITHUB_TOKEN` for GitHub Packages).
+- `.github/workflows/ci.yml` runs typecheck, audits, and a web export
+- `.github/workflows/deploy-pages.yml` publishes the web build to GitHub Pages on `main`
 
 ## Intentionally omitted heavy deps
 

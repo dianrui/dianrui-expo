@@ -1,113 +1,74 @@
-# Verdant — Tamagui Admin Template
+# Dianrui Admin
 
-[![npm](https://img.shields.io/npm/v/verdant-tamagui-admin-template?style=flat-square&color=3d8b6e)](https://www.npmjs.com/package/verdant-tamagui-admin-template)
-[![Demo](https://img.shields.io/badge/demo-live-3d8b6e?style=flat-square)](https://rahulsukla.github.io/verdant-tamagui-admin-template/)
-[![CI](https://img.shields.io/github/actions/workflow/status/rahulsukla/verdant-tamagui-admin-template/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/rahulsukla/verdant-tamagui-admin-template/actions)
-[![License: MIT](https://img.shields.io/badge/license-MIT-gray?style=flat-square)](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/LICENSE)
-[![Expo SDK](https://img.shields.io/badge/Expo-SDK%2057-000?style=flat-square)](https://docs.expo.dev/versions/v57.0.0/)
+Cross-platform admin console for **web, iOS, and Android**, built with [Expo](https://expo.dev) SDK 57, [Expo Router](https://docs.expo.dev/router/introduction/), and [Tamagui](https://tamagui.dev).
 
-**Verdant** is a free, open-source admin dashboard template for **iOS, Android, and Web**.
+One codebase, shared theme, and a ready-made dashboard shell.
 
-Built with [Expo](https://expo.dev) SDK 57, [Expo Router](https://docs.expo.dev/router/introduction/), and [Tamagui](https://tamagui.dev).
+## Stack
 
-**npm:** [`verdant-tamagui-admin-template`](https://www.npmjs.com/package/verdant-tamagui-admin-template)
+| Layer | Choice |
+|---|---|
+| Framework | Expo SDK 57, React Native 0.86, React 19.2 |
+| Routing | Expo Router (file-based, typed routes) |
+| UI | Tamagui 2.7 + custom light/dark theme |
+| Charts | Lightweight SVG charts (`react-native-svg`) |
+| Language | TypeScript (strict) |
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/verdant-tamagui-admin-template"><strong>npm package →</strong></a>
-  ·
-  <a href="https://rahulsukla.github.io/verdant-tamagui-admin-template/"><strong>Live demo →</strong></a>
-  ·
-  <a href="https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/docs/components.md"><strong>Component docs →</strong></a>
-  ·
-  <a href="https://github.com/rahulsukla/verdant-tamagui-admin-template/releases"><strong>Releases →</strong></a>
-</p>
+## Requirements
 
----
+- Node 22+
+- npm 10+
 
-## Why Verdant?
-
-- **Universal** — one codebase for web + native (Expo Router)
-- **Themeable** — light / dark / system, brand presets, density, sticky header
-- **Lean charts** — SVG area/bar charts (no ApexCharts / FullCalendar / jsVectorMap)
-- **Ready pages** — ecommerce dashboard, rich landing, forms, tables, profile, calendar, auth, UI kit
-- **Contained layouts** — tables/charts fill cards; text truncates instead of overflowing
-- **MIT licensed** — fork it, ship it, customize it
-
-> Inspired by free [TailAdmin](https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template) layout inventory and the [tweakcn Light Green](https://tweakcn.com/themes/cmlhfpjhw000004l4f4ax3m7z?p=dashboard) dashboard mood. Not affiliated with TailAdmin, tweakcn, or Tamagui commercial products. See [NOTICE](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/NOTICE).
-
-## Quick start
-
-The **simple install** (no auth, no extra config):
+## Getting started
 
 ```bash
-npx create-expo-app@latest my-admin --template verdant-tamagui-admin-template
-cd my-admin
+npm install
 npm run web
 ```
 
-That pulls from **npmjs.org**: https://www.npmjs.com/package/verdant-tamagui-admin-template
-
-### Other ways (same template)
-
-| Method | Command | Notes |
-|--------|---------|--------|
-| GitHub repo URL | `npx create-expo-app@latest my-admin --template https://github.com/rahulsukla/verdant-tamagui-admin-template` | Also simple; clones the repo as a template |
-| Clone | `git clone … && npm install && npm run web` | Full repo checkout |
-| Local pack | `npm pack` then `--template ./….tgz` | Offline / CI smoke |
-
-### npmjs vs GitHub Packages
-
-Same app template, two registries:
-
-| | **npmjs** | **GitHub Packages** |
-|--|-----------|---------------------|
-| Name | `verdant-tamagui-admin-template` | `@rahulsukla/verdant-tamagui-admin-template` |
-| Simple `create-expo-app`? | Yes | No — needs GitHub registry + token in `.npmrc` |
-| Why it exists | Public install everyone uses | Shows under the repo **Packages** sidebar |
-
-Use **npmjs** (or the GitHub **repo URL**) day to day. GitHub Packages is a mirror for GitHub UI, not the install path we recommend.
-
-Package pages: [npmjs](https://www.npmjs.com/package/verdant-tamagui-admin-template) · [GitHub Packages](https://github.com/rahulsukla/verdant-tamagui-admin-template/pkgs/npm/verdant-tamagui-admin-template)
+Open the printed URL. For native, run `npm run ios` or `npm run android`.
 
 ## Scripts
 
 | Command | Description |
-|---------|-------------|
-| `npm run web` | Start Expo web (dev) |
-| `npm run ios` / `android` | Native simulators |
-| `npm run typecheck` | TypeScript |
-| `npm run audit:pages` | Nav ↔ routes + brand guard |
-| `npm run audit:ui` | Demo data + table scroll safety + stats artifact |
-| `npm run audit` | pages + ui |
-| `npm run stats:template` | Refresh `docs/template-stats.json` (npm pack size) |
-| `npm run export:web` | Static web export → `dist/` |
-| `npm run smoke:template` | Pack + create app + typecheck smoke |
-
-## Features
-
-- Sidebar + header shell with notifications, user menu, config panel
-- Ecommerce home (KPIs, sales charts, demographics, recent orders)
-- Forms, tables, documents checklist, progress bars
-- Profile cards with edit modals, calendar board
-- UI kit: alerts, avatars, badges, buttons, images, videos
-- Sign in / sign up + 404
-- Outfit font, verdant green default brand
+|---|---|
+| `npm start` | Start Expo with a cleared cache |
+| `npm run web` | Start the web dev server |
+| `npm run ios` / `npm run android` | Start a native simulator/device |
+| `npm run typecheck` | TypeScript check |
+| `npm run audit:pages` | Nav links ↔ routes + brand guard |
+| `npm run audit:ui` | Demo data, table scroll safety, stats artifact |
+| `npm run audit` | Both audits |
+| `npm run stats` | Refresh `docs/template-stats.json` |
+| `npm run export:web` | Static web export to `dist/` |
+| `npm run serve:web` | Serve a static export |
 
 ## Project structure
 
+```text
+app/                 Expo Router screens (dashboard, auth, 404)
+components/          UI kit, forms, tables, charts, ecommerce, profile
+layout/              App shell: sidebar, header, config panel
+context/             Theme and appearance state
+navigation/          Sidebar navigation model
+theme/               Brand palette and presets
+docs/                Component guide and generated stats
+scripts/             Route/UI audits and stats generation
 ```
-app/                 Expo Router screens
-components/          UI kit, forms, charts, ecommerce, profile
-layout/              App shell (sidebar, header)
-context/             Theme + template config
-navigation/          Sidebar nav model
-theme/               Colors + brand presets
-docs/components.md   Usage guide
-```
+
+`@/*` maps to the project root (`tsconfig.json`).
+
+## Configuration
+
+[app.config.js](app.config.js) is the single source of truth for the Expo config. `app.json` is intentionally absent.
+
+- **App identity** — `name`, `slug`, `scheme`
+- **Web export** — static output; `GITHUB_PAGES=1` enables the repository base URL, derived from `GITHUB_REPOSITORY` so forks deploy correctly
+- **Theme** — palette and brand presets live in [theme/colors.ts](theme/colors.ts); runtime appearance options live in [context/TemplateConfigContext.tsx](context/TemplateConfigContext.tsx)
+
+App icons and splash images under [assets/images](assets/images) are still placeholders — replace them before shipping.
 
 ## Using components
-
-Path alias `@/*` maps to the project root (`tsconfig.json`).
 
 ```tsx
 import { AppButton } from '@/components/ui/Button'
@@ -125,23 +86,29 @@ export function Example() {
 }
 ```
 
-Full guide: [Component usage docs](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/docs/components.md)
+Full guide: [docs/components.md](docs/components.md).
 
-## Requirements
+## Quality checks
 
-- Node 22+
-- Expo SDK **57** — https://docs.expo.dev/versions/v57.0.0/
+```bash
+npm run typecheck
+npm run audit
+npm run export:web
+```
 
-## Contributing
+The same commands run in CI on every push and pull request.
 
-See [CONTRIBUTING.md](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/CONTRIBUTING.md). Issues and PRs welcome.
+## CI and deployment
 
-## Changelog
+- [.github/workflows/ci.yml](.github/workflows/ci.yml) — installs with `npm ci`, then runs typecheck, audits, and a static web export on Node 22.
+- [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) — on `main`, exports the web build and publishes it to GitHub Pages.
 
-See [CHANGELOG.md](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/CHANGELOG.md).
+To enable Pages: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+## Credits
+
+The layout inventory is inspired by free [TailAdmin](https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template) and the [tweakcn Light Green](https://tweakcn.com/themes/cmlhfpjhw000004l4f4ax3m7z?p=dashboard) mood. Not affiliated with TailAdmin, tweakcn, or Tamagui commercial products. See [NOTICE](NOTICE).
 
 ## License
 
-[MIT](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/LICENSE) © contributors
-
-Third-party inspiration notes: [NOTICE](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/NOTICE)
+[MIT](LICENSE)

@@ -1,14 +1,15 @@
-const repoName = 'verdant-tamagui-admin-template'
+const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'dianrui-expo'
 const forGithubPages = process.env.GITHUB_PAGES === '1'
 
 /** @type {import('expo/config').ExpoConfig} */
 const expoConfig = {
-  name: 'Verdant',
-  slug: repoName,
-  version: '0.2.2',
+  name: 'Dianrui',
+  slug: 'dianrui-expo',
+  description: 'Cross-platform admin console built with Expo and Tamagui.',
+  version: '1.0.0',
   orientation: 'default',
   icon: './assets/images/icon.png',
-  scheme: 'verdant-admin',
+  scheme: 'dianrui',
   userInterfaceStyle: 'automatic',
   ios: {
     supportsTablet: true,

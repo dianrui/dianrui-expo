@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * UI / UX content audit for Verdant demo surfaces.
+ * UI / UX content audit for Dianrui demo surfaces.
  * Catches empty tables, missing key exports, and the ScrollView antipattern
  * that collapsed BasicTableOne on desktop in 0.2.4.
  *
@@ -130,7 +130,7 @@ if (statsSrc) {
   }
 }
 
-console.log('Verdant UI audit')
+console.log('Dianrui UI audit')
 console.log('================')
 if (failures.length) {
   console.log(`Failed (${failures.length}):`)

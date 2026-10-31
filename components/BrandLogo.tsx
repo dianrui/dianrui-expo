@@ -23,7 +23,7 @@ export function BrandLogo() {
           bg={brandColor as any}
         >
           <Text color="#fff" fontWeight="700" fontSize={14}>
-            V
+            D
           </Text>
         </YStack>
         {wide ? (
@@ -34,10 +34,10 @@ export function BrandLogo() {
               color={resolvedTheme === 'dark' ? '#fff' : '#101828'}
               letterSpacing={-0.3}
             >
-              Verdant
+              Dianrui
             </Text>
             <Text fontSize={10} color="$gray10" mt={-2}>
-              Admin template
+              Admin console
             </Text>
           </YStack>
         ) : null}

@@ -1,14 +1,9 @@
 # Component usage
 
-Verdant is an **Expo app template** (not a separate component library npm import). After scaffolding, import from `@/components/...` using the path alias in `tsconfig.json`.
-
-- Repo: https://github.com/rahulsukla/verdant-tamagui-admin-template
-- Demo: https://rahulsukla.github.io/verdant-tamagui-admin-template/
-- npm: https://www.npmjs.com/package/verdant-tamagui-admin-template
+**Dianrui** is an Expo app (not a separate component library). Import from `@/components/...` using the path alias in `tsconfig.json`.
 
 ```bash
-npx create-expo-app@latest my-admin --template verdant-tamagui-admin-template
-cd my-admin
+npm install
 npm run web
 ```
 
@@ -160,9 +155,9 @@ Cards, tables, and charts should fill their container without spilling text:
 | `DemographicCard` | Map silhouette + country bars |
 | `RecentOrders` | Product orders table |
 | `TrafficPieCard` | Donut / pie traffic split (`SimplePieChart`) |
-| `TemplateStatsCard` | Real OSS metrics from `docs/template-stats.json` |
+| `TemplateStatsCard` | Measured project metrics from `docs/template-stats.json` |
 
-Compose them like [`app/(dashboard)/index.tsx`](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/app/(dashboard)/index.tsx).
+Compose them like [`app/(dashboard)/index.tsx`](<../app/(dashboard)/index.tsx>).
 
 ## Profile & calendar
 
@@ -187,17 +182,17 @@ Compose them like [`app/(dashboard)/index.tsx`](https://github.com/rahulsukla/ve
 npm run audit:pages   # nav hrefs ↔ Expo Router files + brand guard
 npm run audit:ui      # demo data markers, table scroll safety, template-stats.json
 npm run audit         # both
-npm run stats:template  # refresh docs/template-stats.json (npm pack size + file counts)
+npm run stats         # refresh docs/template-stats.json (npm pack size + file counts)
 ```
 
-CI runs `stats:template` then `audit` on every push/PR. `prepack` runs typecheck + stats + audit so empty tables / broken key demos fail before publish.
+CI runs typecheck, audit, and a static web export on every push/PR. `audit:ui` fails if tables use `horizontal={compact}` (nested vertical `ScrollView` collapses to 0 height on desktop web — the 0.2.4 Basic Table bug).
 
 `audit:ui` specifically fails if tables use `horizontal={compact}` (nested vertical `ScrollView` collapses to 0 height on desktop web — the 0.2.4 Basic Table bug).
 
 ## Adding a page
 
 1. Create `app/(dashboard)/my-page.tsx`
-2. Add a link in [`navigation/navItems.ts`](https://github.com/rahulsukla/verdant-tamagui-admin-template/blob/main/navigation/navItems.ts)
+2. Add a link in [`navigation/navItems.ts`](../navigation/navItems.ts)
 3. Prefer `PageBreadcrumb` + existing cards/primitives
 4. Run `npm run typecheck`
 

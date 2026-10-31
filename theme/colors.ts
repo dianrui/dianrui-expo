@@ -1,5 +1,5 @@
 /**
- * Verdant brand palette — light-green inspired (tweakcn “Light Green” mood),
+ * Dianrui brand palette — light-green inspired (tweakcn “Light Green” mood),
  * not a 1:1 copy of any upstream CSS. Blue kept as an optional preset.
  */
 
@@ -55,9 +55,9 @@ export const warning = {
   600: '#dc6803',
 } as const
 
-/** Brand presets for the template config panel */
+/** Brand presets for the appearance panel */
 export const brandPresets = {
-  verdant: brand[500],
+  dianrui: brand[500],
   blue: '#465fff',
   indigo: '#4f46e5',
   teal: '#0d9488',

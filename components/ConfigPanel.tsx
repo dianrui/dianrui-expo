@@ -119,7 +119,7 @@ export function ConfigPanel() {
                   <XStack items="center" justify="space-between">
                     <YStack gap={4} flex={1} minW={0}>
                       <Text fontSize={18} fontWeight="600" color={chrome.text as any}>
-                        Template settings
+                        Appearance
                       </Text>
                       <Text fontSize={13} color={chrome.muted as any}>
                         Preview brand, density, and layout options

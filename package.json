@@ -1,22 +1,17 @@
 {
   "name": "dianrui-expo",
   "version": "1.0.0",
+  "description": "Cross-platform admin console built with Expo and Tamagui.",
   "license": "MIT",
-  "author": "Rahul Sukla",
   "keywords": [
     "expo",
-    "expo-template",
     "tamagui",
     "admin",
     "dashboard",
     "react-native",
     "expo-router",
-    "verdant"
+    "dianrui"
   ],
-  "homepage": "https://rahulsukla.github.io/verdant-tamagui-admin-template/",
-  "bugs": {
-    "url": "https://github.com/rahulsukla/verdant-tamagui-admin-template/issues"
-  },
   "main": "expo-router/entry",
   "files": [
     "app",
@@ -40,9 +35,6 @@
     "AGENTS.md",
     "CLAUDE.md"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "dependencies": {
     "@expo-google-fonts/outfit": "^0.4.3",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -81,17 +73,12 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "stats:template": "node scripts/generate-template-stats.cjs",
+    "stats": "node scripts/generate-template-stats.cjs",
     "audit:pages": "node scripts/audit-pages.cjs",
     "audit:ui": "node scripts/audit-ui.cjs",
     "audit": "npm run audit:pages && npm run audit:ui",
     "export:web": "expo export -p web",
-    "export:web:pages": "GITHUB_PAGES=1 expo export -p web",
-    "serve:web": "expo serve",
-    "prepack": "npm run typecheck && npm run stats:template && npm run audit",
-    "smoke:template": "node scripts/smoke-template.cjs",
-    "release:npm": "npm publish --access public",
-    "release:github-packages": "node scripts/publish-github-packages.cjs"
+    "serve:web": "expo serve"
   },
   "private": true
 }

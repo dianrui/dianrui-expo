@@ -38,17 +38,16 @@ export function AuthLayout({ children }: { children: ReactNode }) {
                     justify="center"
                   >
                     <Text color="#fff" fontWeight="700" fontSize={18}>
-                      V
+                      D
                     </Text>
                   </YStack>
                   <Text color="#fff" fontSize={28} fontWeight="700">
-                    Verdant
+                    Dianrui
                   </Text>
                 </XStack>
               </Link>
               <Text text="center" color="rgba(255,255,255,0.65)" fontSize={14}>
-                Universal admin dashboard template for web and native — built with
-                Tamagui.
+                Universal admin console for web and native — built with Tamagui.
               </Text>
             </YStack>
           </YStack>

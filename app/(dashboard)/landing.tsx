@@ -31,7 +31,7 @@ const FEATURES = [
   },
   {
     title: 'Theme presets',
-    body: 'Verdant green by default, with live brand and density controls in the panel.',
+    body: 'Dianrui green by default, with live brand and density controls in the panel.',
     mark: '05',
   },
   {
@@ -45,7 +45,7 @@ const STEPS = [
   {
     n: '1',
     title: 'Scaffold',
-    body: 'create-expo-app with the Verdant template and start the universal app.',
+    body: 'Start from the Dianrui admin shell and wire it to your data.',
   },
   {
     n: '2',
@@ -72,8 +72,8 @@ const SHOWCASE = [
 
 const FAQS = [
   {
-    q: 'Is Verdant free to use?',
-    a: 'Yes. MIT licensed. Upstream free-admin and tweakcn Light Green inspiration is credited in NOTICE.',
+    q: 'Can I customize Dianrui?',
+    a: 'Yes. It ships with theme presets, density controls, and a configurable brand color; upstream inspiration is credited in NOTICE.',
   },
   {
     q: 'Does it run on native?',
@@ -81,7 +81,7 @@ const FAQS = [
   },
   {
     q: 'Can I change the brand color?',
-    a: 'Open the template settings gear in the header to switch presets, density, and layout width.',
+    a: 'Open the appearance settings gear in the header to switch presets, density, and layout width.',
   },
   {
     q: 'Where do I start after install?',
@@ -220,7 +220,7 @@ export default function LandingPage() {
           >
             <YStack flex={1} minW={0} gap={16} maxW={wide ? 520 : undefined}>
               <Text fontSize={15} fontWeight="600" color="rgba(255,255,255,0.75)" letterSpacing={0.4}>
-                VERDANT
+                DIANRUI
               </Text>
               <Text
                 fontSize={wide ? 44 : 30}
@@ -232,8 +232,8 @@ export default function LandingPage() {
                 Admin surfaces that feel calm on every screen.
               </Text>
               <Text fontSize={16} color="rgba(255,255,255,0.82)" lineHeight={24} maxW={480}>
-                A universal Expo + Tamagui template for dashboards, forms, and ops tools — one
-                codebase for web and native.
+                A universal Expo + Tamagui admin console for dashboards, forms, and ops tools —
+                one codebase for web and native.
               </Text>
               <XStack gap={12} flexWrap="wrap" mt={8}>
                 <Pressable onPress={() => router.push('/')}>
@@ -345,7 +345,7 @@ export default function LandingPage() {
       <YStack gap={16} width="100%">
         <YStack gap={6} maxW={560}>
           <Text fontSize={28} fontWeight="700" color="$color" letterSpacing={-0.5}>
-            Everything the template ships
+            Everything included
           </Text>
           <Text fontSize={15} color="$gray10" lineHeight={22}>
             Production-shaped building blocks for an admin product — not a toy kit of orphaned demos.
@@ -505,7 +505,7 @@ export default function LandingPage() {
             'Expo Router file-based routes',
             'Tamagui light / dark themes',
             'npm run audit:pages in CI',
-            'smoke:template pack → scaffold',
+            'Web + native from one codebase',
           ].map((line) => (
             <XStack key={line} gap={10} items="flex-start">
               <Text fontSize={14} fontWeight="700" color={brandColor as any}>

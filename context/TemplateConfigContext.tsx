@@ -33,7 +33,7 @@ type TemplateConfigContextValue = {
 
 const STORAGE_KEY = 'template.config'
 const defaults: TemplateConfig = {
-  brandPreset: 'verdant',
+  brandPreset: 'dianrui',
   density: 'comfortable',
   stickyHeader: true,
   contentMaxWidth: 1536,
@@ -50,7 +50,20 @@ export function TemplateConfigProvider({ children }: { children: ReactNode }) {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY)
         if (!cancelled && raw) {
-          setConfig({ ...defaults, ...JSON.parse(raw) })
+          const parsed = JSON.parse(raw) as Record<string, unknown>
+          const preset = parsed.brandPreset
+          // Migrate the pre-rename "verdant" preset key and ignore unknown keys.
+          const brandPreset: BrandPreset =
+            preset === 'verdant' || preset === 'dianrui'
+              ? 'dianrui'
+              : typeof preset === 'string' && preset in brandPresets
+                ? (preset as BrandPreset)
+                : defaults.brandPreset
+          setConfig({
+            ...defaults,
+            ...(parsed as unknown as Partial<TemplateConfig>),
+            brandPreset,
+          })
         }
       } catch {
         // ignore corrupt storage

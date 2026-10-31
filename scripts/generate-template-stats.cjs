@@ -35,7 +35,7 @@ const dashboardRouteCount = fs
 const navSrc = fs.readFileSync(path.join(root, 'navigation/navItems.ts'), 'utf8')
 const navHrefCount = [...navSrc.matchAll(/href:\s*'([^']+)'/g)].length
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verdant-stats-'))
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dianrui-stats-'))
 let packedBytes = 0
 let packedFile = ''
 try {

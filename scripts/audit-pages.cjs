@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Static route / inventory audit for Verdant.
+ * Static route / inventory audit for Dianrui.
  * Checks that Expo Router pages exist for every nav href and flags orphan pages.
  *
  * Usage: node scripts/audit-pages.mjs
@@ -42,7 +42,7 @@ const pageFiles = fs
 const navSet = new Set(hrefs)
 const orphans = pageFiles.filter((p) => !navSet.has(p) && p !== '/error-404')
 
-console.log('Verdant page audit')
+console.log('Dianrui page audit')
 console.log('==================')
 console.log(`Nav links: ${hrefs.length}`)
 console.log(`Resolved:  ${ok.length}`)
@@ -63,8 +63,8 @@ const brandFiles = [
 let brandOk = true
 for (const f of brandFiles) {
   const src = fs.readFileSync(path.join(root, f), 'utf8')
-  if (!src.includes('Verdant')) {
-    console.log(`\n✗ Brand missing Verdant in ${f}`)
+  if (!src.includes('Dianrui')) {
+    console.log(`\n✗ Brand missing Dianrui in ${f}`)
     brandOk = false
   }
   if (/TailAdmin/i.test(src)) {
@@ -82,7 +82,7 @@ function walk(dir) {
     if (ent.isDirectory()) walk(p)
     else if (/\.(tsx|ts)$/.test(ent.name)) {
       const src = fs.readFileSync(p, 'utf8')
-      if (/TailAdmin|Musharof|Pimjo/i.test(src)) {
+      if (/TailAdmin|Musharof|Pimjo|Verdant/i.test(src)) {
         uiHits.push(path.relative(root, p))
       }
     }
@@ -93,10 +93,10 @@ walk(path.join(root, 'components'))
 walk(path.join(root, 'layout'))
 
 if (uiHits.length) {
-  console.log('\n✗ TailAdmin/profile branding still in UI sources:')
+  console.log('\n✗ Legacy template branding still in UI sources:')
   uiHits.forEach((h) => console.log(`  · ${h}`))
 } else {
-  console.log('\n✓ No TailAdmin/Musharof branding in app/components/layout')
+  console.log('\n✓ No legacy template branding in app/components/layout')
 }
 
 console.log(brandOk ? '\n✓ Brand files look OK' : '\n✗ Brand issues found')
