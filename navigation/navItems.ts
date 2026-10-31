@@ -79,6 +79,16 @@ export const mainNav: NavItem[] = [
       { name: '购电方信息', href: '/charging/grid-connection' },
     ],
   },
+  {
+    name: '营账系统',
+    icon: 'page',
+    platform: 'charging',
+    subItems: [
+      { name: '角色管理', href: '/charging/role' },
+      { name: '结算组织', href: '/charging/settlement-organ' },
+      { name: '登录日志', href: '/charging/login-log' },
+    ],
+  },
   { name: 'Calendar', icon: 'calendar', href: '/calendar' },
   { name: 'User Profile', icon: 'user', href: '/profile' },
   {
