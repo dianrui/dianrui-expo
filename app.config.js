@@ -15,6 +15,7 @@ const expoConfig = {
     supportsTablet: true,
   },
   android: {
+    package: 'com.dianrui.app',
     adaptiveIcon: {
       backgroundColor: '#E8F6EF',
       foregroundImage: './assets/images/android-icon-foreground.png',
