@@ -59,7 +59,7 @@ function Breadcrumb({ title }: { title: string }) {
   return (
     <XStack items="center" gap={6} flexWrap="wrap">
       <Text fontSize={12} color="$gray9">
-        Home
+        首页
       </Text>
       <Text fontSize={12} color="$gray8">
         /

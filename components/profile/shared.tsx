@@ -25,7 +25,7 @@ export function AppModal({
   subtitle,
   children,
   onSave,
-  saveLabel = 'Save Changes',
+  saveLabel = '保存修改',
 }: {
   isOpen: boolean
   onClose: () => void
@@ -79,7 +79,7 @@ export function AppModal({
 
           <XStack gap="$3" justify="flex-end" flexWrap="wrap" pt="$3">
             <AppButton variant="outline" size="sm" onPress={onClose}>
-              Close
+              取消
             </AppButton>
             <AppButton
               variant="primary"
@@ -116,7 +116,7 @@ export function EditPillButton({ onPress }: { onPress: () => void }) {
       onPress={onPress}
     >
       <Text fontSize={14} fontWeight="500" color="$gray11">
-        ✎ Edit
+        ✎ 编辑
       </Text>
     </XStack>
   )

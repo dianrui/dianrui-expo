@@ -31,7 +31,7 @@ export function PageBreadcrumb({
       )}
       <XStack items="center" gap="$2">
         <Text fontSize={12} color="$gray9">
-          Home
+          首页
         </Text>
         {trail.map((item) => (
           <XStack key={item.label} items="center" gap="$2">

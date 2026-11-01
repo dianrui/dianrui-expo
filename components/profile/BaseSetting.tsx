@@ -87,7 +87,7 @@ export function BaseSetting() {
         <Alert
           variant="warning"
           title="接口未接入"
-          message="更新基本信息接口未接入当前客户端，本次修改未提交，请前往 Web 端维护个人资料。"
+          message="更新基本信息接口未接入当前客户端，本次修改未提交，请前往网页端维护个人资料。"
         />
       ) : null}
     </YStack>

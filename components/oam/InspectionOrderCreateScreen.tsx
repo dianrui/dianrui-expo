@@ -968,7 +968,7 @@ export function InspectionOrderCreateScreen() {
           >
             <Plus size={18} color={gray[500]} strokeWidth={1.75} />
             <Text fontSize={13} color="$gray10">
-              Upload
+              上传
             </Text>
           </YStack>
         </FormItem>

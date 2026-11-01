@@ -45,7 +45,7 @@ export function AppHeader() {
             borderWidth={isLg ? 1 : 0}
             borderColor="$borderColor"
             onPress={onToggle}
-            aria-label="Toggle Sidebar"
+            aria-label="切换侧边栏"
             hoverStyle={{ bg: '$backgroundHover' }}
           >
             {isMobileOpen && !isLg ? (
@@ -73,7 +73,7 @@ export function AppHeader() {
               <Input
                 flex={1}
                 unstyled
-                placeholder="Search or type command..."
+                placeholder="搜索或输入命令…"
                 placeholderTextColor="$placeholderColor"
                 fontSize={14}
                 color="$color"
@@ -106,7 +106,7 @@ export function AppHeader() {
             borderColor="$borderColor"
             bg="$backgroundStrong"
             onPress={toggleConfig}
-            aria-label="Open template settings"
+            aria-label="打开外观设置"
             hoverStyle={{ bg: '$backgroundHover' }}
           >
             <Text fontSize={16} color="$gray11">

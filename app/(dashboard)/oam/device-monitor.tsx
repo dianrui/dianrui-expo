@@ -328,7 +328,7 @@ function InverterDiagram({ sn }: { sn: string }) {
     <Svg width={220} height={150} viewBox="0 0 220 150">
       <Rect fill="none" height={90} rx={6} stroke={line} strokeWidth={2} width={90} x={65} y={30} />
       <SvgText fill={label} fontSize={16} textAnchor="middle" x={110} y={70}>
-        DC → AC
+        直流 → 交流
       </SvgText>
       <Line stroke={line} strokeWidth={2} x1={20} x2={65} y1={55} y2={55} />
       <Line stroke={line} strokeWidth={2} x1={20} x2={65} y1={95} y2={95} />
@@ -337,12 +337,11 @@ function InverterDiagram({ sn }: { sn: string }) {
       <Polygon fill={brandColor} points="200,50 200,60 210,55" />
       <Polygon fill={brandColor} points="200,90 200,100 210,95" />
       <SvgText fill={label} fontSize={11} textAnchor="middle" x={40} y={45}>
-        PV
+        光伏
       </SvgText>
       <SvgText fill={label} fontSize={11} textAnchor="middle" x={180} y={45}>
-        Grid
-      </SvgText>
-      <SvgText fill={label} fontSize={11} textAnchor="middle" x={110} y={140}>
+        电网
+      </SvgText>      <SvgText fill={label} fontSize={11} textAnchor="middle" x={110} y={140}>
         {sn}
       </SvgText>
     </Svg>

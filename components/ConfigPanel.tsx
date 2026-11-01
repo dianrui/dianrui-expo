@@ -10,8 +10,25 @@ import { brandPresets, gray, type BrandPreset } from '@/theme/colors'
 const WIDTH_OPTIONS = [
   { label: '1280', value: 1280 },
   { label: '1536', value: 1536 },
-  { label: 'Full', value: 9999 },
+  { label: '全屏', value: 9999 },
 ] as const
+
+/** 主题模式在面板中的中文名 */
+const MODE_LABELS: Record<ColorMode, string> = {
+  light: '浅色',
+  dark: '深色',
+  system: '跟随系统',
+}
+
+/** 品牌色在面板中的中文名 */
+const BRAND_LABELS: Record<BrandPreset, string> = {
+  dianrui: '默认',
+  blue: '蓝色',
+  indigo: '靛蓝',
+  teal: '青绿',
+  rose: '玫红',
+  amber: '琥珀',
+}
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -110,10 +127,10 @@ export function ConfigPanel() {
               <XStack items="center" justify="space-between">
                 <YStack gap={4} flex={1} minW={0}>
                   <Text fontSize={18} fontWeight="600" color="$color">
-                    Appearance
+                    外观设置
                   </Text>
                   <Text fontSize={13} color="$gray10">
-                    Preview brand, density, and layout options
+                    预览品牌色、密度与布局选项
                   </Text>
                 </YStack>
                 <XStack
@@ -134,12 +151,12 @@ export function ConfigPanel() {
               </XStack>
 
               <YStack gap="$3">
-                <SectionTitle>Theme mode</SectionTitle>
+                <SectionTitle>主题模式</SectionTitle>
                 <XStack gap="$2" flexWrap="wrap">
                   {(['light', 'dark', 'system'] as ColorMode[]).map((mode) => (
                     <ChoiceChip
                       key={mode}
-                      label={mode}
+                      label={MODE_LABELS[mode]}
                       active={colorMode === mode}
                       onPress={() => setColorMode(mode)}
                     />
@@ -148,12 +165,12 @@ export function ConfigPanel() {
               </YStack>
 
               <YStack gap="$3">
-                <SectionTitle>Brand preset</SectionTitle>
+                <SectionTitle>品牌色</SectionTitle>
                 <XStack gap="$2" flexWrap="wrap">
                   {(Object.keys(brandPresets) as BrandPreset[]).map((preset) => (
                     <ChoiceChip
                       key={preset}
-                      label={preset}
+                      label={BRAND_LABELS[preset]}
                       color={brandPresets[preset]}
                       active={config.brandPreset === preset}
                       onPress={() => setBrandPreset(preset)}
@@ -164,15 +181,15 @@ export function ConfigPanel() {
               </YStack>
 
               <YStack gap="$3">
-                <SectionTitle>Density</SectionTitle>
+                <SectionTitle>密度</SectionTitle>
                 <XStack gap="$2" flexWrap="wrap">
                   <ChoiceChip
-                    label="Comfortable"
+                    label="舒适"
                     active={config.density === 'comfortable'}
                     onPress={() => setDensity('comfortable')}
                   />
                   <ChoiceChip
-                    label="Compact"
+                    label="紧凑"
                     active={config.density === 'compact'}
                     onPress={() => setDensity('compact')}
                   />
@@ -180,15 +197,15 @@ export function ConfigPanel() {
               </YStack>
 
               <YStack gap="$3">
-                <SectionTitle>Sticky header</SectionTitle>
+                <SectionTitle>吸顶头部</SectionTitle>
                 <XStack gap="$2" flexWrap="wrap">
                   <ChoiceChip
-                    label="On"
+                    label="开启"
                     active={config.stickyHeader}
                     onPress={() => setStickyHeader(true)}
                   />
                   <ChoiceChip
-                    label="Off"
+                    label="关闭"
                     active={!config.stickyHeader}
                     onPress={() => setStickyHeader(false)}
                   />
@@ -196,7 +213,7 @@ export function ConfigPanel() {
               </YStack>
 
               <YStack gap="$3">
-                <SectionTitle>Content max width</SectionTitle>
+                <SectionTitle>内容最大宽度</SectionTitle>
                 <XStack gap="$2" flexWrap="wrap">
                   {WIDTH_OPTIONS.map((opt) => (
                     <ChoiceChip
@@ -222,7 +239,7 @@ export function ConfigPanel() {
                 onPress={resetConfig}
               >
                 <Text fontSize={14} fontWeight="500" color="$gray11">
-                  Reset to defaults
+                  恢复默认设置
                 </Text>
               </XStack>
             </YStack>

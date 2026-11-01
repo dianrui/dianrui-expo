@@ -23,7 +23,7 @@ type AppTextAreaProps = {
 export function AppTextArea({
   value,
   onChangeText,
-  placeholder = 'Enter your message',
+  placeholder = '请输入内容',
   disabled,
   error,
   hint,

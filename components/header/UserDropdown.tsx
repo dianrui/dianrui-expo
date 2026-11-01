@@ -9,11 +9,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
 
-const LINKS = [
-  { label: 'Edit profile', href: '/profile' as const },
-  { label: 'Account settings', href: '/profile' as const },
-  { label: 'Support', href: '/blank' as const },
-]
+const LINKS = [{ label: '个人资料', href: '/profile' as const }]
 
 /**
  * Header account menu built on Tamagui `Popover` (`Popover.Trigger` /
@@ -38,7 +34,7 @@ export function UserDropdown() {
           cursor="pointer"
           pressStyle={{ opacity: 0.7 }}
           focusStyle={{ outlineWidth: 0 }}
-          aria-label="User menu"
+          aria-label="用户菜单"
         >
           <Image
             source={
@@ -127,7 +123,7 @@ export function UserDropdown() {
               lineHeight={20}
               text="center"
             >
-              Sign out
+              退出登录
             </Text>
           </XStack>
         </YStack>

@@ -449,7 +449,7 @@ function DcAcDiagram() {
     <Svg width={240} height={64} viewBox="0 0 240 64">
       <Rect fill="none" height={44} rx={4} stroke={line} strokeWidth={1.5} width={150} x={45} y={10} />
       <SvgText fill={label} fontSize={13} textAnchor="middle" x={120} y={37}>
-        DC → AC
+        直流 → 交流
       </SvgText>
       <Line stroke={line} strokeWidth={1.5} x1={12} x2={45} y1={24} y2={24} />
       <Line stroke={line} strokeWidth={1.5} x1={12} x2={45} y1={40} y2={40} />
@@ -1463,7 +1463,7 @@ function DeviceMonitorView() {
         <Alert
           variant="info"
           title={`${currentDevice.type}实时数据待接入`}
-          message="参考页该类型使用演示数据；Expo 端尚未接入对应设备接口，接入后按参考页展示实时数据。"
+          message="该类型暂无对应设备接口，当前展示演示数据；接口接入后将按真实数据展示。"
         />
         <EmptyState compact text="暂无数据" />
       </YStack>

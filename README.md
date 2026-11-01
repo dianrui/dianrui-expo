@@ -15,7 +15,7 @@ Delivered:
 - Local web proxy for the backend's CORS preflight behaviour
 - 23 business routes across OAM (station, device, cleaning analysis, alarms, emissions, system) and charging (stations, devices, bills, energy confirmations, grid connection, system)
 
-Full route-by-route status and the backend blockers: [docs/migration-status.md](docs/migration-status.md). The original demo pages remain until the final cleanup.
+Full route-by-route status and the backend blockers: [docs/migration-status.md](docs/migration-status.md). The leftover template demo pages have been removed and every in-app string is Chinese (enforced by the UI copy guard in `npm run audit:ui`).
 
 ## Stack
 

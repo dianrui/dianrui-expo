@@ -135,4 +135,4 @@
 
 ## 不在范围
 
-模板自带演示页（`calendar`、`cards`、`charts`、`form-elements`、`basic-tables`、`images`、`videos`、`progress`、`alerts`、`avatars`、`badge`、`blank`、`buttons`、`documents`、`landing`、`error-404`、`migration`）不属于 aofeine 功能，且 `docs/migration-status.md` 已标注为最终清理对象；本轮不重写，待业务页完成后再删除。
+模板自带演示页（`calendar`、`cards`、`charts`、`form-elements`、`basic-tables`、`images`、`videos`、`progress`、`alerts`、`avatars`、`badge`、`blank`、`buttons`、`documents`、`landing`、`error-404`）不属于 aofeine 功能，已随「界面全中文」清理一并删除；`/migration` 保留为中文迁移占位页。

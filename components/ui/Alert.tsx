@@ -60,7 +60,7 @@ export function Alert({
   message,
   showLink = false,
   linkHref = '/',
-  linkText = 'Learn more',
+  linkText = '了解更多',
 }: AlertProps) {
   const { resolvedTheme } = useThemeMode()
   const theme = palette(variant, resolvedTheme === 'dark')

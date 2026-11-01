@@ -15,7 +15,7 @@ export function ThemeToggleButton() {
       borderColor="$borderColor"
       bg="$backgroundStrong"
       onPress={toggleTheme}
-      aria-label="Toggle theme"
+      aria-label="切换主题"
       hoverStyle={{ bg: '$backgroundHover' }}
       pressStyle={{ opacity: 0.85 }}
       icon={

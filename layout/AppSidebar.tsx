@@ -302,7 +302,7 @@ export function AppSidebar() {
       </YStack>
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
         <YStack gap={24} pb={24}>
-          {renderGroup('Menu', visibleMain)}
+          {renderGroup('菜单', visibleMain)}
         </YStack>
       </ScrollView>
     </YStack>

@@ -112,7 +112,7 @@ export function SignInForm() {
     <YStack width="100%" gap={20}>
       <AuthTitle
         title="光伏智能管家"
-        subtitle="两个平台共用账号体系：营帐平台连 public，运维平台连 gfgj"
+        subtitle="两个平台共用账号体系，请按所属平台登录"
       />
 
       <YStack width="100%" gap={18}>

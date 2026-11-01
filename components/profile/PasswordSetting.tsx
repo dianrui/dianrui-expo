@@ -94,7 +94,7 @@ export function PasswordSetting() {
         <Alert
           variant="warning"
           title="接口未接入"
-          message="修改密码接口未接入当前客户端，密码未更新，请前往 Web 端修改密码。"
+          message="修改密码接口未接入当前客户端，密码未更新，请前往网页端修改密码。"
         />
       ) : null}
     </YStack>

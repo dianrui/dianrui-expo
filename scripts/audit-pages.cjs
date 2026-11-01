@@ -44,7 +44,7 @@ const pageFiles = fs
   .map((f) => (f === 'index.tsx' ? '/' : `/${f.replace(/\.tsx$/, '')}`))
 
 const navSet = new Set(hrefs)
-const orphans = pageFiles.filter((p) => !navSet.has(p) && p !== '/error-404')
+const orphans = pageFiles.filter((p) => !navSet.has(p))
 
 console.log('Dianrui page audit')
 console.log('==================')
@@ -67,8 +67,8 @@ const brandFiles = [
 let brandOk = true
 for (const f of brandFiles) {
   const src = fs.readFileSync(path.join(root, f), 'utf8')
-  if (!src.includes('Dianrui')) {
-    console.log(`\n✗ Brand missing Dianrui in ${f}`)
+  if (!src.includes('点瑞')) {
+    console.log(`\n✗ Brand missing 点瑞 in ${f}`)
     brandOk = false
   }
   if (/TailAdmin/i.test(src)) {

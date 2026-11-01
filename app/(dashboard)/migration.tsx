@@ -25,7 +25,7 @@ export default function MigrationPlaceholderPage() {
           {title ?? '该页面'} · 迁移中
         </Text>
         <Text fontSize={13} color="$gray10" text="center">
-          该 OAM 页面尚未迁移到 Expo。菜单结构已按运维平台对齐。
+          该页面尚未迁移到当前客户端，菜单结构已按运维平台对齐。
         </Text>
         {source ? (
           <Text fontSize={12} color="$gray9" text="center">

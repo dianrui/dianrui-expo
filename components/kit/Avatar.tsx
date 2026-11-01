@@ -38,7 +38,7 @@ export function KitAvatar({ src, name, size = 40 }: KitAvatarProps) {
   return (
     <Avatar circular size={size} overflow="hidden" bg="$gray3">
       {uri ? (
-        <Avatar.Image src={uri as never} alt={name ?? 'avatar'} objectFit="cover" />
+        <Avatar.Image src={uri as never} alt={name ?? '头像'} objectFit="cover" />
       ) : null}
       <Avatar.Fallback delayMs={0} items="center" justify="center" bg={brandColor as never}>
         <Text fontSize={Math.max(11, Math.round(size * 0.4))} fontWeight="600" color="#fff">

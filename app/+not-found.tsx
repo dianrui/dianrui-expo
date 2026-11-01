@@ -7,22 +7,22 @@ import { Error404Art } from '@/components/ui/Error404Art'
 export default function NotFoundScreen() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Not Found', headerShown: false }} />
+      <Stack.Screen options={{ title: '页面不存在', headerShown: false }} />
       <YStack flex={1} items="center" justify="center" bg="$background" p="$6" gap="$4">
         <Text fontSize={36} fontWeight="700" color="$color" letterSpacing={-0.5}>
-          ERROR
+          页面不存在
         </Text>
         <Error404Art />
         <Text text="center" fontSize={16} color="$gray10" maxW={420}>
-          We can&apos;t seem to find the page you are looking for!
+          抱歉，未找到您要访问的页面。
         </Text>
         <Link href="/" asChild>
           <AppButton variant="outline" size="md">
-            Back to Home Page
+            返回首页
           </AppButton>
         </Link>
         <Text position="absolute" b={24} fontSize={13} color="$gray10">
-          © {new Date().getFullYear()} - Dianrui
+          © {new Date().getFullYear()} 点瑞
         </Text>
       </YStack>
     </>

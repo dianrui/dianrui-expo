@@ -7,24 +7,24 @@ import { gray } from '@/theme/colors'
 
 const NOTES = [
   {
-    name: 'Terry Franci',
-    action: 'requests permission to change Project - Nganter App',
-    meta: 'Project · 5 min ago',
+    name: '张伟',
+    action: '申请变更项目「西北光伏电站」的运维负责人',
+    meta: '项目 · 5 分钟前',
   },
   {
-    name: 'Alena Franci',
-    action: 'requests permission to change Project - Nganter App',
-    meta: 'Project · 8 min ago',
+    name: '李娜',
+    action: '提交了「华东光伏电站」的巡检工单',
+    meta: '项目 · 8 分钟前',
   },
   {
-    name: 'Jocelyn Kenter',
-    action: 'requests permission to change Project - Nganter App',
-    meta: 'Project · 15 min ago',
+    name: '王强',
+    action: '申请导出本月发电量统计报表',
+    meta: '项目 · 15 分钟前',
   },
   {
-    name: 'Brandon Philips',
-    action: 'requests permission to change Project - Nganter App',
-    meta: 'Project · 1 hr ago',
+    name: '刘洋',
+    action: '反馈「华南光伏电站」逆变器通信异常',
+    meta: '项目 · 1 小时前',
   },
 ]
 
@@ -66,7 +66,7 @@ export function NotificationDropdown() {
           cursor="pointer"
           pressStyle={{ opacity: 0.7 }}
           focusStyle={{ outlineWidth: 0 }}
-          aria-label="Notifications"
+          aria-label="通知"
         >
           <BellIcon />
           {notifying ? (
@@ -105,7 +105,7 @@ export function NotificationDropdown() {
             borderColor="$borderColor"
           >
             <Text fontSize={18} fontWeight="600" color="$color">
-              Notification
+              通知
             </Text>
             <XStack
               cursor="pointer"

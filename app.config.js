@@ -3,10 +3,10 @@ const forGithubPages = process.env.GITHUB_PAGES === '1'
 
 /** @type {import('expo/config').ExpoConfig} */
 const expoConfig = {
-  name: 'Dianrui',
+  name: '点瑞',
   slug: 'dianrui-expo',
-  description: 'Cross-platform admin console built with Expo and Tamagui.',
-  version: '1.0.0',
+  description: '基于 Expo 与 Tamagui 构建的跨平台电站运维管理控制台。',
+  version: '1.0.2',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'dianrui',
@@ -16,6 +16,7 @@ const expoConfig = {
   },
   android: {
     package: 'com.dianrui.app',
+    versionCode: 3,
     adaptiveIcon: {
       backgroundColor: '#E8F6EF',
       foregroundImage: './assets/images/android-icon-foreground.png',

@@ -25,7 +25,7 @@ function BrandMark({ size }: { size: number }) {
       bg={brandColor as never}
     >
       <Text color="#fff" fontWeight="700" fontSize={size * 0.45}>
-        D
+        点
       </Text>
     </YStack>
   )
@@ -65,7 +65,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
                   >
                     <BrandMark size={36} />
                     <Text fontSize={18} fontWeight="600" color="$color">
-                      Dianrui
+                      点瑞
                     </Text>
                   </XStack>
                 </Link>
@@ -133,7 +133,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           >
             <BrandMark size={40} />
             <Text fontSize={20} fontWeight="600" color="$color">
-              Dianrui
+              点瑞
             </Text>
           </XStack>
         </Link>

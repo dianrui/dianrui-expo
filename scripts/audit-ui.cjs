@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 /**
- * UI / UX content audit for Dianrui demo surfaces.
- * Catches empty tables, missing key exports, and the ScrollView antipattern
- * that collapsed BasicTableOne on desktop in 0.2.4.
+ * UI / UX content audit for Dianrui.
+ *
+ * Guards the things that broke before:
+ * - `/` must stay a platform-aware redirect (no template ecommerce dashboard)
+ * - `docs/template-stats.json` must exist and look real
+ * - legacy demo pages must stay deleted (they were English-only leftovers)
+ * - every user-visible string must be Chinese; industrial units / field
+ *   abbreviations (kWh、MWp、SN、ESN、ID、IP…) are whitelisted
  *
  * Usage: node scripts/audit-ui.cjs
  * Exit 1 on failure.
@@ -26,78 +31,9 @@ function assert(cond, msg) {
   if (!cond) failures.push(msg)
 }
 
-function countMatches(src, re) {
-  return (src.match(re) || []).length
-}
-
-// --- Critical demo components ---
-const basic = read('components/tables/BasicTableOne.tsx')
-if (basic) {
-  assert(basic.includes('export function BasicTableOne'), 'BasicTableOne export missing')
-  assert(countMatches(basic, /^\s*id:\s*\d+/gm) >= 5, 'BasicTableOne must keep ≥5 tableData rows')
-  assert(basic.includes('tableData.map'), 'BasicTableOne must map tableData into rows')
-  assert(
-    !/horizontal=\{compact\}/.test(basic),
-    'BasicTableOne must not use horizontal={compact} (nested vertical ScrollView collapses on web)'
-  )
-  assert(
-    /compact\s*\?\s*\([\s\S]*<ScrollView\s+horizontal/.test(basic) ||
-      /compact\s*\?\s*<ScrollView\s+horizontal/.test(basic),
-    'BasicTableOne should only wrap with horizontal ScrollView when compact'
-  )
-}
-
-const docs = read('components/tables/DocumentsTable.tsx')
-if (docs) {
-  assert(docs.includes('export function DocumentsTable'), 'DocumentsTable export missing')
-  assert(countMatches(docs, /title:\s*'/g) >= 4, 'DocumentsTable must keep ≥4 ROWS')
-  assert(!/horizontal=\{compact\}/.test(docs), 'DocumentsTable must not use horizontal={compact}')
-}
-
-const orders = read('components/ecommerce/RecentOrders.tsx')
-if (orders) {
-  assert(orders.includes('export function RecentOrders'), 'RecentOrders export missing')
-  assert(countMatches(orders, /^\s*id:\s*\d+/gm) >= 5, 'RecentOrders must keep ≥5 tableData rows')
-  assert(!/horizontal=\{compact\}/.test(orders), 'RecentOrders must not use horizontal={compact}')
-}
-
-const dropzone = read('components/form/sections/Dropzone.tsx')
-if (dropzone) {
-  assert(dropzone.includes('export function DropzoneComponent'), 'DropzoneComponent export missing')
-  assert(
-    /DocumentPicker|expo-document-picker|pickDocument|onPress/.test(dropzone),
-    'Dropzone should remain interactive (picker / press handler)'
-  )
-}
-
-const calendar = read('components/calendar/CalendarBoard.tsx')
-if (calendar) {
-  assert(calendar.includes('export function CalendarBoard'), 'CalendarBoard export missing')
-  assert(calendar.includes('daysInMonth') || calendar.includes('grid'), 'CalendarBoard should build a day grid')
-  assert(
-    countMatches(calendar, /id:\s*'/.test(calendar) ? /id:\s*'/g : /$^/) >= 2 ||
-      calendar.includes('setEvents'),
-    'CalendarBoard should seed demo events'
-  )
-}
-
-const landing = read('app/(dashboard)/landing.tsx')
-if (landing) {
-  assert(/FAQS|FAQ/.test(landing), 'Landing should include FAQ section')
-  assert(/heroStyle|hero/i.test(landing), 'Landing should include hero')
-  assert(/Final CTA|CTA/.test(landing), 'Landing should include CTA')
-}
-
-const basicPage = read('app/(dashboard)/basic-tables.tsx')
-if (basicPage) {
-  assert(basicPage.includes('BasicTableOne'), 'basic-tables page must render BasicTableOne')
-}
-
+// --- Home route ------------------------------------------------------------
 const home = read('app/(dashboard)/index.tsx')
 if (home) {
-  // `/` is a platform-aware redirect to the real business home page
-  // (aofeine-yz has no ecommerce dashboard), so the old template assertions
-  // no longer apply.
   assert(
     home.includes('Redirect') && home.includes('/oam/home'),
     'Home should redirect to the platform landing page'
@@ -108,9 +44,60 @@ if (home) {
   )
 }
 
-// Scan tables + ecommerce for the known collapse antipattern
-const scanDirs = ['components/tables', 'components/ecommerce']
-for (const dir of scanDirs) {
+// --- Demo pages must stay removed -----------------------------------------
+const removedDemoPages = [
+  'alerts',
+  'avatars',
+  'badge',
+  'bar-chart',
+  'basic-tables',
+  'blank',
+  'buttons',
+  'calendar',
+  'cards',
+  'documents',
+  'error-404',
+  'form-elements',
+  'images',
+  'landing',
+  'line-chart',
+  'progress',
+  'videos',
+]
+for (const page of removedDemoPages) {
+  const rel = `app/(dashboard)/${page}.tsx`
+  if (fs.existsSync(path.join(root, rel))) {
+    failures.push(`${rel}: English-only template demo page must stay removed`)
+  }
+}
+
+// --- Stats artifact must exist and look real ------------------------------
+const statsRel = 'docs/template-stats.json'
+const statsSrc = read(statsRel)
+if (statsSrc) {
+  try {
+    const stats = JSON.parse(statsSrc)
+    assert(typeof stats.version === 'string', 'template-stats.json missing version')
+    assert(
+      typeof stats.packedBytes === 'number' && stats.packedBytes > 0,
+      'template-stats.json packedBytes invalid'
+    )
+    assert(
+      typeof stats.componentTsxCount === 'number' && stats.componentTsxCount > 0,
+      'template-stats.json componentTsxCount invalid'
+    )
+    assert(
+      typeof stats.dashboardRouteCount === 'number' && stats.dashboardRouteCount > 0,
+      'template-stats.json dashboardRouteCount invalid'
+    )
+  } catch (e) {
+    failures.push(`template-stats.json parse error: ${e.message}`)
+  }
+}
+
+// --- Tables must not use the collapsing nested ScrollView -----------------
+const tableDirs = ['components/tables', 'components/ecommerce']
+for (const dir of tableDirs) {
   const abs = path.join(root, dir)
   if (!fs.existsSync(abs)) continue
   for (const name of fs.readdirSync(abs)) {
@@ -124,19 +111,125 @@ for (const dir of scanDirs) {
   }
 }
 
-// Stats artifact must exist and look real
-const statsRel = 'docs/template-stats.json'
-const statsSrc = read(statsRel)
-if (statsSrc) {
-  try {
-    const stats = JSON.parse(statsSrc)
-    assert(typeof stats.version === 'string', 'template-stats.json missing version')
-    assert(typeof stats.packedBytes === 'number' && stats.packedBytes > 0, 'template-stats.json packedBytes invalid')
-    assert(typeof stats.componentTsxCount === 'number' && stats.componentTsxCount > 0, 'template-stats.json componentTsxCount invalid')
-    assert(typeof stats.dashboardRouteCount === 'number' && stats.dashboardRouteCount > 0, 'template-stats.json dashboardRouteCount invalid')
-  } catch (e) {
-    failures.push(`template-stats.json parse error: ${e.message}`)
+// --- UI copy must be Chinese ---------------------------------------------
+/**
+ * Units and field abbreviations that are industry standard in this domain and
+ * therefore stay in Latin script (see the project convention in AGENTS.md).
+ */
+const ALLOWED_WORDS = new Set([
+  'kwh',
+  'mwh',
+  'gwh',
+  'twh',
+  'kwp',
+  'mwp',
+  'gwp',
+  'twp',
+  'kw',
+  'mw',
+  'gw',
+  'kv',
+  'kva',
+  'sn',
+  'esn',
+  'id',
+  'ip',
+  'api',
+  'url',
+  'uuid',
+  'pdf',
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'svg',
+  'csv',
+  'xlsx',
+  'http',
+  'https',
+  'gps',
+  'soc',
+  'ai',
+])
+
+/** Props whose value is rendered to the user. */
+const TEXT_PROPS =
+  'label|title|desc|description|subtitle|hint|message|header|emptyText|caption|placeholder|subLabel|unit|extra'
+
+/** Lines that are clearly code even when they sit between JSX tags. */
+const CODE_LINE =
+  /^(return|const|let|var|if|else|await|type|function|export|import|case|break|continue|default|new|typeof|void|delete|throw|switch|while|for|do|try|catch|finally|async)\b/
+/** Punctuation only ever seen in expressions, not in rendered copy. */
+const EXPRESSION_CHARS = /[?&()[\]{};=|:`]/
+
+const textCandidates = []
+
+function pushCandidate(rel, line, text) {
+  const words = text.match(/[A-Za-z]{2,}/g)
+  if (!words) return
+  const bad = words.filter((w) => !ALLOWED_WORDS.has(w.toLowerCase()))
+  if (bad.length) textCandidates.push(`${rel}:${line}: ${text.trim()} → ${bad.join(', ')}`)
+}
+
+function looksLikeCopy(text) {
+  const t = text.trim()
+  if (!t || CODE_LINE.test(t)) return false
+  if (EXPRESSION_CHARS.test(t)) return false
+  if (/[<>]/.test(t) || t.startsWith('/')) return false
+  if (/[,]$/.test(t)) return false
+  return /[A-Za-z]{2,}/.test(t)
+}
+
+function scanFile(rel) {
+  const src = fs.readFileSync(path.join(root, rel), 'utf8')
+  const lines = src.split(/\r?\n/)
+  lines.forEach((line, i) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    if (/^(\/\/|\*|\/\*|import\b|export\b)/.test(trimmed)) return
+
+    // inline JSX text: <Text>中文</Text>
+    for (const m of trimmed.matchAll(/>([^<>{}]+)</g)) {
+      const text = m[1]
+      if (looksLikeCopy(text)) pushCandidate(rel, i + 1, text)
+    }
+
+    // user-visible props: label="…" / placeholder="…" / title="…" …
+    const propRe = new RegExp(`(?:${TEXT_PROPS})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g')
+    for (const m of trimmed.matchAll(propRe)) {
+      const text = m[1] ?? m[2] ?? ''
+      if (looksLikeCopy(text)) pushCandidate(rel, i + 1, text)
+    }
+
+    // JSX text on its own line: <Text>…</Text> split across lines
+    const prev = (lines[i - 1] ?? '').trim()
+    const next = (lines[i + 1] ?? '').trim()
+    if (prev.endsWith('>') && next.startsWith('<') && looksLikeCopy(trimmed)) {
+      pushCandidate(rel, i + 1, trimmed)
+    }
+  })
+}
+
+const scanRoots = ['app', 'components', 'layout']
+const skippedDirs = /node_modules|\.expo|dist|\.tmp/
+function walk(dir) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skippedDirs.test(ent.name)) continue
+    const abs = path.join(dir, ent.name)
+    if (ent.isDirectory()) walk(abs)
+    else if (ent.name.endsWith('.tsx')) scanFile(path.relative(root, abs))
   }
+}
+for (const dir of scanRoots) {
+  const abs = path.join(root, dir)
+  if (fs.existsSync(abs)) walk(abs)
+}
+
+if (textCandidates.length) {
+  failures.push(
+    `${textCandidates.length} English UI string(s) found:`,
+    ...textCandidates.map((c) => `  · ${c}`)
+  )
 }
 
 console.log('Dianrui UI audit')
@@ -146,6 +239,8 @@ if (failures.length) {
   for (const f of failures) console.log(`  ✗ ${f}`)
   process.exit(1)
 }
-console.log('✓ Critical demo components have data + safe table scroll patterns')
+console.log('✓ Home redirects to the platform landing page')
+console.log('✓ Legacy demo pages stay removed')
 console.log('✓ template-stats.json present')
+console.log('✓ UI copy is Chinese-only (units/abbreviations whitelisted)')
 console.log('\nAudit passed.')

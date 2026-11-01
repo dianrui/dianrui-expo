@@ -89,6 +89,6 @@ CI 见 `.github/workflows/ci.yml`;Pages 部署见 `.github/workflows/deploy-page
 
 ## 遗留说明
 
-- 原模板的演示页(Dashboard、Calendar、Profile、Forms、Tables、Charts、UI Kit、Landing)仍保留,不属于 aofeine 业务,可在最终清理阶段移除。
+- 原模板的演示页(Dashboard、Calendar、Forms、Tables、UI Kit、Landing)已删除，界面文案统一为中文；仅保留业务页与中文迁移占位页 `/migration`。
 - 应用图标/启动图仍是模板占位图。
 - 角色权限编辑、工单、实时监测需后端修复接口后再补。
