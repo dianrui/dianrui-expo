@@ -132,7 +132,7 @@ import { PageShell, TableCard } from '@/components/kit/TableShell'
 | `TableToolbar` | 导出、刷新、密度、列设置等行内工具栏 |
 | `TableTabs` | 表格上方的分段页签 |
 
-## 图表（SVG）
+## 图表（react-native-gifted-charts）
 
 ```tsx
 import { SimpleBarChart } from '@/components/charts/SimpleBarChart'
@@ -146,7 +146,12 @@ import { FunnelChart } from '@/components/FunnelChart'
 <SimpleAreaChart series={[{ name: '发电量', data: [...], color: brandColor }]} />
 ```
 
-基于 `react-native-svg` 跨端渲染 —— 不引入 ApexCharts / ECharts。
+- 柱状 / 面积 / 柱+折线 / 双轴图统一基于 `react-native-gifted-charts`（`BarChart` + `LineChart`），
+  渐变依赖 `expo-linear-gradient`，颜色跟随明暗主题（`useChartColors`）
+- `RingProgress`（圆环进度）与 `FunnelChart`（漏斗）仍是定向的 `react-native-svg` 绘制，
+  gifted-charts 没有对应图形，不要为了统一而硬套
+- 刻度文字用 `ChartAxisLabel` 渲染：gifted-charts 默认按刻度间距裁字，长刻度（`00:00`、`01-01`）会变成 `00…`
+- 宽度仍由 `useContainerWidth` 量取，窄容器横向滚动；`height` 表示图表整体高度（`plotHeight` 负责换算绘图区）
 
 ## 布局与溢出
 
