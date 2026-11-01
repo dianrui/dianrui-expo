@@ -64,7 +64,7 @@ Page(title, extra=周期切换)
 
 | 参考实现 | 本项目 kit | 说明 |
 |---|---|---|
-| `<Page title description>` + `#extra` | `PageShell` | 标题 24/600，面包屑右侧，`extra` 放页头按钮 |
+| `<Page title description>` + `#extra` | `PageShell` | 标题 24/600，右侧面包屑为「菜单分组 / 页面标题」（分组见 `navigation/breadcrumb`），`extra` 放页头按钮 |
 | `<Card :bordered="false" rounded-xl shadow-sm>` | `CardBox` | 白底、圆角 12、1px 边框、轻阴影 |
 | `a-form layout="horizontal"` | `FilterCard` + `FilterRow` | 标签 92px、控件 flex、移动端标签 84px |
 | `a-input` | `AppInput`（Tamagui `Input`） | 高 32(中)/28(small)，清空按钮 |

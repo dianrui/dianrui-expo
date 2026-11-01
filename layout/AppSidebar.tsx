@@ -63,29 +63,9 @@ export function AppSidebar() {
         }
       : {}
 
-  const renderGroup = (title: string, items: NavItem[]) => (
-    <YStack key={title} gap={0}>
-      <XStack
-        items="center"
-        justify={wide ? 'flex-start' : 'center'}
-        mb={16}
-        px={wide ? 0 : 0}
-      >
-        {wide ? (
-          <Text
-            fontSize={12}
-            fontWeight="500"
-            color="$gray8"
-            textTransform="uppercase"
-            lineHeight={20}
-          >
-            {title}
-          </Text>
-        ) : (
-          <NavIcon name="dots" color={inactiveIcon} size={20} />
-        )}
-      </XStack>
-      {/* Nav list: gap between items; menu-item padding */}
+  /** 侧边栏列表：不再渲染「菜单」分组标题，第一项直接跟在品牌 Logo 下 */
+  const renderNavList = (items: NavItem[]) => (
+    <YStack key="nav" gap={0}>
       <YStack gap={16}>
         {items.map((item) => {
           const hasSubs = !!item.subItems?.length
@@ -302,7 +282,7 @@ export function AppSidebar() {
       </YStack>
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
         <YStack gap={24} pb={24}>
-          {renderGroup('菜单', visibleMain)}
+          {renderNavList(visibleMain)}
         </YStack>
       </ScrollView>
     </YStack>

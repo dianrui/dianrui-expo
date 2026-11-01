@@ -2,6 +2,8 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack, type YStackProps } from 'tamagui'
 
+import { BreadcrumbTrail } from '@/components/PageBreadcrumb'
+
 /**
  * Layout kit for the list/detail page skeletons described in
  * docs/ui-structure-spec.md (§2, §3). Every primitive maps 1:1 onto the
@@ -56,19 +58,7 @@ export type PageShellProps = {
 }
 
 function Breadcrumb({ title }: { title: string }) {
-  return (
-    <XStack items="center" gap={6} flexWrap="wrap">
-      <Text fontSize={12} color="$gray9">
-        首页
-      </Text>
-      <Text fontSize={12} color="$gray8">
-        /
-      </Text>
-      <Text fontSize={12} color="$gray9" numberOfLines={1}>
-        {title}
-      </Text>
-    </XStack>
-  )
+  return <BreadcrumbTrail title={title} />
 }
 
 const PageContentContext = createContext(false)
