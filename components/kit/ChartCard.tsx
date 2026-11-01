@@ -42,7 +42,10 @@ export function ChartCard({ title, extra, children, height }: ChartCardProps) {
           {title}
         </Text>
         {extra ? (
-          <XStack items="center" gap={8} flexWrap="wrap">
+          // `shrink`/`minW` let the action row wrap inside the header instead of
+          // overflowing the card when the viewport is narrow (RN-Web defaults to
+          // flex-shrink: 0 for views).
+          <XStack items="center" gap={8} flexWrap="wrap" minW={0} shrink={1}>
             {extra}
           </XStack>
         ) : null}

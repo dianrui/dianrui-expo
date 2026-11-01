@@ -128,12 +128,68 @@ export async function getObjectivePanelStatistic(
   return Array.isArray(list) ? list.filter((item) => Boolean(item)) : []
 }
 
-/** 保存看板「情况说明」 */
-export async function saveObjectivePanelException(params: {
-  remark: string
+/**
+ * 电站「情况说明」接口 —— 与 aofeine-yz `api/oam/powerstation/station.ts` 一致：
+ *
+ * - 类型字典：`/aofei-system/system/dict/getKey/abnormal_type`（`valueList`）
+ * - 已有说明：`/aofei-power-station/siteExceptionFactor/list/{siteUuid}`（路径参数）
+ * - 保存：`POST /aofei-power-station/siteExceptionFactor/save`，只提交有内容的行
+ */
+const EXCEPTION_BASE = '/api/aofei-power-station/siteExceptionFactor'
+const ABNORMAL_TYPE_DICT = '/api/aofei-system/system/dict/getKey/abnormal_type'
+
+/** 异常类型（污染 / 故障 / 纠纷） */
+export type AbnormalType = {
+  code: string
+  desc: string
+}
+
+/** 一条电站情况说明 */
+export type StationExceptionFactor = {
+  exceptionFactor?: string
+  exceptionFactorDesc?: string
+  remark?: string
+  siteUuid?: string
+}
+
+/** 字典取不到时的兜底，与参考页写死的三项一致 */
+const FALLBACK_ABNORMAL_TYPES: AbnormalType[] = [
+  { code: 'POLLUTION', desc: '污染' },
+  { code: 'FAULT', desc: '故障' },
+  { code: 'CONFLICT', desc: '纠纷' },
+]
+
+/** 异常类型字典；为空时回退到 污染 / 故障 / 纠纷 */
+export async function getAbnormalTypes(): Promise<AbnormalType[]> {
+  const data = await request<{ valueList?: AbnormalType[] } | null>(ABNORMAL_TYPE_DICT)
+  const list = Array.isArray(data?.valueList) ? data.valueList : []
+  const types = list
+    .filter((item) => Boolean(item?.code) && Boolean(item?.desc))
+    .map((item) => ({ code: String(item.code), desc: String(item.desc) }))
+  return types.length > 0 ? types : FALLBACK_ABNORMAL_TYPES
+}
+
+/** 某电站已保存的情况说明 */
+export async function getSiteExceptionFactors(
+  siteUuid: string
+): Promise<StationExceptionFactor[]> {
+  const list = await request<StationExceptionFactor[] | null>(
+    `${EXCEPTION_BASE}/list/${encodeURIComponent(siteUuid)}`
+  )
+  return Array.isArray(list) ? list : []
+}
+
+/** 保存电站情况说明（`items` 只含有内容的行，后端按电站整体覆盖） */
+export async function saveSiteExceptionFactors(params: {
+  items: Array<{
+    exceptionFactor: string
+    exceptionFactorDesc: string
+    remark: string
+    siteUuid: string
+  }>
   siteUuid: string
 }): Promise<void> {
-  await request<null>(`${BASE}/exception/save`, {
+  await request<unknown>(`${EXCEPTION_BASE}/save`, {
     body: params,
     method: 'POST',
   })

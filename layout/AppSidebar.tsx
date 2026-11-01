@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useSidebar } from '@/context/SidebarContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
-import { mainNav, othersNav, chargingNav, type NavItem } from '@/navigation/navItems'
+import { mainNav, chargingNav, type NavItem } from '@/navigation/navItems'
 
 function pathMatches(pathname: string, href: string) {
   if (href === '/') return pathname === '/' || pathname === ''
@@ -27,7 +27,6 @@ export function AppSidebar() {
   const visibleMain = [...mainNav, ...chargingNav].filter(
     (item) => !item.platform || item.platform === platform
   )
-  const visibleOthers = othersNav.filter((item) => !item.platform || item.platform === platform)
   const {
     isExpanded,
     isHovered,
@@ -41,7 +40,7 @@ export function AppSidebar() {
   const [openKey, setOpenKey] = useState<string | null>(null)
 
   useEffect(() => {
-    for (const item of [...visibleMain, ...visibleOthers]) {
+    for (const item of visibleMain) {
       if (item.subItems?.some((s) => pathMatches(pathname, s.href))) {
         setOpenKey(item.name)
         return
@@ -304,7 +303,6 @@ export function AppSidebar() {
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
         <YStack gap={24} pb={24}>
           {renderGroup('Menu', visibleMain)}
-          {renderGroup('Others', visibleOthers)}
         </YStack>
       </ScrollView>
     </YStack>

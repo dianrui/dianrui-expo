@@ -63,6 +63,10 @@ export type WorkOrderPageParams = {
   current: number
   pageSize: number
   inspectionType?: string
+  /** 接单人（姓名） */
+  operationMan?: string
+  /** 工作负责人（姓名） */
+  responsiblePerson?: string
   siteName?: string
   workOrderAudit?: string
   workOrderName?: string
@@ -86,7 +90,9 @@ export function getWorkOrderPage(params: WorkOrderPageParams) {
     params: {
       current: params.current,
       inspectionType: params.inspectionType,
+      operationMan: params.operationMan,
       pageSize: params.pageSize,
+      responsiblePerson: params.responsiblePerson,
       siteName: params.siteName,
       workOrderAudit: params.workOrderAudit,
       workOrderName: params.workOrderName,

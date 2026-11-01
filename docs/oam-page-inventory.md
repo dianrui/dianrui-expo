@@ -64,7 +64,7 @@
 | `/Statistical/powerGeneration` | 发电量统计 | `/oam/statistics/power-generation` | ✅ |
 | `/Statistical/curve` | 发电曲线 | `/oam/statistics/curve` | ✅ |
 | `/Statistical/operationsObjectivesReport/:defaultFullName?` | 运维目标报表 | `/oam/statistics/objectives-report` | ✅ |
-| `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?` | 运维目标看板 | `/oam/statistics/objectives-panel` | ✅ |
+| `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?` | 运维目标看板 | `/oam/statistics/objectives-panel`（深链 `?chargeperson=姓名`） | ✅ |
 | `/Statistical/emissionReduction` | 减排统计 | `/oam/statistics/emission` | ✅ |
 | `/Statistical/alarm` | 告警统计 | — | ⛔ 500 |
 | `/Statistical/workOrder` | 工单统计 | — | ⛔ 500 |

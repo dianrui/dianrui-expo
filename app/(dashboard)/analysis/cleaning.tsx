@@ -10,7 +10,7 @@ import {
 import { useWindowDimensions } from 'react-native'
 import { Button, ScrollView, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
-import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
+import { DualAxisBarLineChart } from '@/components/charts/DualAxisBarLineChart'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { AppInput } from '@/components/form/Input'
 import { AppButton } from '@/components/ui/Button'
@@ -45,6 +45,7 @@ import {
   type CleaningSetting,
   type CleaningSiteReport,
 } from '@/lib/api/analysis'
+import { warning } from '@/theme/colors'
 
 /**
  * 电站清洗分析 —— 对照 aofeine-yz `oam/analysis/cleaning/index.vue`。
@@ -113,6 +114,12 @@ function formatFixed(value: unknown, digits = 2) {
 
 function formatMoney(value: unknown) {
   return asNumber(value).toFixed(2)
+}
+
+/** 图表坐标轴刻度：统一用 k 缩写，避免同一根轴里出现「5k / 1万」混排 */
+function formatAxisValue(value: number) {
+  if (Math.abs(value) >= 1000) return `${Math.round((value / 1000) * 10) / 10}k`
+  return String(Math.round(value * 10) / 10)
 }
 
 function splitParagraphs(text?: string) {
@@ -1170,7 +1177,8 @@ export default function CleaningAnalysisPage() {
       const nextTree = list ?? []
       setRawTree(nextTree)
       setRecommendedSites(suggested)
-      setExpandedKeys(new Set(collectExpandable(toRegionNodes(nextTree, suggested))))
+      // 电站树默认折叠，展开交给用户（搜索时临时展开命中的层级）
+      setExpandedKeys(new Set())
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -1894,33 +1902,25 @@ export default function CleaningAnalysisPage() {
             ) : chartRows.length === 0 ? (
               <EmptyState text="暂无数据" />
             ) : (
-              <>
-                <SimpleAreaChart
-                  categories={chartCategories}
-                  height={300}
-                  series={[
-                    {
-                      color: brandColor,
-                      data: chartData,
-                      name:
-                        detailChartMetric === 'loss'
-                          ? '当日损失电费 (元)'
-                          : '当日发电量 (kWh)',
-                    },
-                  ]}
-                />
-                <SimpleAreaChart
-                  categories={chartCategories}
-                  height={180}
-                  series={[
-                    {
-                      color: brandColor,
-                      data: pollutionData,
-                      name: '电站污染度 (%)',
-                    },
-                  ]}
-                />
-              </>
+              <DualAxisBarLineChart
+                bar={{
+                  color: brandColor,
+                  data: chartData,
+                  name:
+                    detailChartMetric === 'loss'
+                      ? '当日损失电费 (元)'
+                      : '当日发电量 (kWh)',
+                }}
+                categories={chartCategories}
+                height={320}
+                line={{
+                  color: warning[500],
+                  data: pollutionData,
+                  name: '电站污染度 (%)',
+                }}
+                barFormatter={formatAxisValue}
+                lineFormatter={(value) => `${Math.round(value * 10) / 10}%`}
+              />
             )}
           </YStack>
         ) : null}

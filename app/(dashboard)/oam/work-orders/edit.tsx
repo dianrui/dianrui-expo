@@ -11,6 +11,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { InspectionOrderCreateScreen } from '@/components/oam/InspectionOrderCreateScreen'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
 import { CardBox } from '@/components/kit/TableShell'
@@ -207,7 +208,39 @@ function fromDetail(row: WorkOrderDetail): WorkOrderFormState {
   }
 }
 
+/**
+ * 路由入口
+ *
+ * 源站把「新建巡检单」做成独立抽屉（`/DevOps/workOrder/INSPECTION_ORDER`
+ * 工具栏入口），入参与通用工单表单完全不同（电站 uuid / 省份 regionId /
+ * 人员 uuid / 巡检类型与巡检项目字典），因此新建巡检单单独渲染
+ * `InspectionOrderCreateScreen`；其余类型的新建 / 编辑继续走通用表单。
+ */
 export default function WorkOrderEditPage() {
+  const params = useLocalSearchParams<{
+    id?: string | string[]
+    mode?: string | string[]
+    type?: string | string[]
+    workOrderType?: string | string[]
+  }>()
+
+  const idParam = firstParam(params.id).trim()
+  const modeParam = firstParam(params.mode).trim()
+  const typeParam = (
+    firstParam(params.type) || firstParam(params.workOrderType)
+  ).trim()
+
+  const isCreate =
+    (idParam === '' || idParam === '0') && modeParam !== 'edit'
+
+  if (isCreate && typeParam === 'INSPECTION_ORDER') {
+    return <InspectionOrderCreateScreen />
+  }
+
+  return <WorkOrderFormScreen />
+}
+
+function WorkOrderFormScreen() {
   const router = useRouter()
   const params = useLocalSearchParams<{
     id?: string | string[]

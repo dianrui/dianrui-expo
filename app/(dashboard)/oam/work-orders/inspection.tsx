@@ -46,7 +46,8 @@ import {
  * 巡检工单 / 组串维护工单列表 —— 对照 aofeine-yz
  * `oam/devops/work-order/index.vue`（同一个页面按路由的工单类型区分）：
  *
- *   页头 → 筛选卡（名称 / 电站 / 巡检类型 / 工单状态 / 审核状态）
+ *   页头 → 筛选卡（名称 / 电站 / 巡检类型 / 工作负责人 / 接单人 /
+ *   工单状态 / 审核状态）
  *   → 表格卡（工具栏：新建巡检单 + 导出 / 刷新 / 密度 / 列设置）
  *   → 表格（名称 / 电站 / 工单类型 / 巡检类型 / 开始时间 / 完成时间 /
  *     工作负责人 / 接单人 / 工单状态 / 审核状态 / 创建时间 / 创建人 / 操作）
@@ -348,6 +349,8 @@ export default function InspectionWorkOrderRoute() {
 
 type Filters = {
   inspectionType: string
+  operationMan: string
+  responsiblePerson: string
   siteName: string
   workOrderAudit: string
   workOrderName: string
@@ -356,6 +359,8 @@ type Filters = {
 
 const EMPTY_FILTERS: Filters = {
   inspectionType: '',
+  operationMan: '',
+  responsiblePerson: '',
   siteName: '',
   workOrderAudit: '',
   workOrderName: '',
@@ -454,6 +459,9 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
             nextType === 'INSPECTION_ORDER'
               ? nextFilters.inspectionType || undefined
               : undefined,
+          operationMan: nextFilters.operationMan.trim() || undefined,
+          responsiblePerson:
+            nextFilters.responsiblePerson.trim() || undefined,
           siteName: nextFilters.siteName.trim() || undefined,
           workOrderAudit: nextFilters.workOrderAudit || undefined,
           workOrderName: nextFilters.workOrderName.trim() || undefined,
@@ -995,14 +1003,11 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
                 )
                 return
               }
+              // 源站 handleView：组串维护单跳 `stringDetail` → string-order.vue
               router.push(
                 {
-                  pathname: '/oam/work-orders/detail',
-                  params: {
-                    id: String(row.id),
-                    mode: 'view',
-                    type: 'STRING_UPHOLD_ORDER',
-                  },
+                  pathname: '/oam/work-orders/string-order',
+                  params: { id: String(row.id), mode: 'detail' },
                 } as any
               )
             }}
@@ -1177,6 +1182,24 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
               />
             </FilterRow>
           ) : null}
+          <FilterRow label="工作负责人">
+            <AppInput
+              value={filters.responsiblePerson}
+              onChangeText={(value) => updateFilter('responsiblePerson', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
+          <FilterRow label="接单人">
+            <AppInput
+              value={filters.operationMan}
+              onChangeText={(value) => updateFilter('operationMan', value)}
+              placeholder="请输入"
+              allowClear
+              onSubmitEditing={handleQuery}
+            />
+          </FilterRow>
           <FilterRow label="工单状态">
             <AppSelect
               options={STATE_OPTIONS}
@@ -1359,25 +1382,6 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
           </>
         }
       >
-        {transferRow ? (
-          <Descriptions
-            bordered
-            size="sm"
-            columns={2}
-            items={[
-              {
-                label: '工单名称',
-                span: 2,
-                value: display(transferRow.workOrderName),
-              },
-              { label: '电站', value: display(transferRow.siteName) },
-              {
-                label: '当前负责人',
-                value: display(transferRow.responsiblePerson),
-              },
-            ]}
-          />
-        ) : null}
         <FormItem label="工作负责人" required>
           <AppSelect
             options={personOptions.responsible}

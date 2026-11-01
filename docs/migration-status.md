@@ -74,7 +74,7 @@
 - 交互控件来源:Tamagui 官方组件（`Dialog`/`Sheet`/`Tabs`/`Select`/`Checkbox`/`Switch`/`RadioGroup`/`Progress`/`Avatar`/`Tooltip`/`Popover`）；页面里不再有 `react-native` 的 `Modal`、自绘 `Pressable` 下拉或 `window.confirm`
 - 首页 `/` 改为按平台重定向（OAM → `/oam/home`，营账 → `/charging/stations`），模板电商仪表盘已移除
 
-各页已知降级项（AntD 有、kit 暂缺）写在对应页面文件头注释里，主要是：分组表头、固定列、可搜索/多选 Select、Tree、RangePicker、ECharts 组合图、zoom 全屏。
+各页已知降级项（AntD 有、kit 暂缺）写在对应页面文件头注释里，主要是：分组表头、可搜索/多选 Select、Tree、RangePicker、ECharts 组合图、zoom 全屏。
 
 ## 验证
 

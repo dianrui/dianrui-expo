@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  X,
 } from 'lucide-react-native'
 import { Input as TInput, Popover, Text, XStack, YStack } from 'tamagui'
 
@@ -29,8 +30,22 @@ type DateFieldProps = {
 const ON_BRAND = '#fff'
 /** Monday-first, matching the AntD zh_CN locale used by the Vue reference. */
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-const PANEL_WIDTH = 264
-const DAY_HEIGHT = 26
+/**
+ * Panel metrics mirror the reference Ant Design date panel: 280 wide, a 40px
+ * header/footer, 36px day cells and a 26px selection chip. The old 264px panel
+ * with 26px rows looked cramped and its height jumped between 5- and 6-week
+ * months; the grid is now always six weeks tall, like the reference.
+ */
+const PANEL_WIDTH = 280
+const HEADER_HEIGHT = 40
+const FOOTER_HEIGHT = 42
+const WEEKDAY_HEIGHT = 30
+const DAY_CELL_HEIGHT = 36
+const DAY_CHIP_SIZE = 26
+const PICKER_CELL_HEIGHT = 40
+const WEEKS_IN_MONTH = 6
+
+type CalendarView = 'day' | 'month' | 'year'
 
 const fieldSizing = {
   sm: { height: 28, padX: 8 },
@@ -61,6 +76,11 @@ function isSameDay(a: Date, b: Date) {
 
 function daysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate()
+}
+
+/** `YYYY-MM-DD` label used for screen readers and web automation. */
+function isoDay(date: Date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
 type ParsedValue = {
@@ -117,7 +137,7 @@ function formatValue(
   return `${year}-${month}-${day}`
 }
 
-function NavButton({
+function HeaderButton({
   children,
   label,
   onPress,
@@ -128,8 +148,8 @@ function NavButton({
 }) {
   return (
     <XStack
-      width={22}
-      height={22}
+      width={24}
+      height={24}
       items="center"
       justify="center"
       rounded={4}
@@ -140,6 +160,36 @@ function NavButton({
       pressStyle={{ opacity: 0.6 }}
     >
       {children}
+    </XStack>
+  )
+}
+
+/** Clickable `2026年` / `10月` header label; opens the year or month panel. */
+function TitleButton({
+  children,
+  label,
+  onPress,
+}: {
+  children: ReactNode
+  label: string
+  onPress: () => void
+}) {
+  return (
+    <XStack
+      height={24}
+      px={3}
+      rounded={4}
+      items="center"
+      justify="center"
+      cursor="pointer"
+      aria-label={label}
+      onPress={onPress}
+      hoverStyle={{ bg: '$backgroundHover' }}
+      pressStyle={{ opacity: 0.6 }}
+    >
+      <Text fontSize={14} fontWeight="600" color="$color">
+        {children}
+      </Text>
     </XStack>
   )
 }
@@ -158,10 +208,10 @@ function TimeBox({
   return (
     <TInput
       unstyled
-      width={30}
-      height={24}
+      width={34}
+      height={26}
       px={0}
-      fontSize={12}
+      fontSize={13}
       textAlign="center"
       rounded={4}
       borderWidth={1}
@@ -196,9 +246,10 @@ export function DateField({
 }: DateFieldProps) {
   const { brandColor } = useTemplateConfig()
   const [open, setOpen] = useState(false)
+  const [view, setView] = useState<CalendarView>(mode === 'month' ? 'month' : 'day')
 
   const parsed = useMemo(() => parseValue(value), [value])
-  const today = useMemo(() => startOfDay(new Date()), [])
+  const today = startOfDay(new Date())
   const [cursor, setCursor] = useState(() => {
     const base = parsed.date ?? today
     return { year: base.getFullYear(), month: base.getMonth() }
@@ -210,7 +261,11 @@ export function DateField({
   })
 
   const dims = fieldSizing[size]
-  const text = value && value.trim() ? value.trim() : placeholder ?? DEFAULT_PLACEHOLDER[mode]
+  const trimmed = value ? value.trim() : ''
+  const filled = trimmed.length > 0
+  const text = filled ? trimmed : placeholder ?? DEFAULT_PLACEHOLDER[mode]
+  // The reference shows a clear icon instead of the chevron once a value is set.
+  const showClear = filled && !disabled
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next)
@@ -223,6 +278,7 @@ export function DateField({
       minute: nextParsed.minute,
       second: nextParsed.second,
     })
+    setView(mode === 'month' ? 'month' : 'day')
   }
 
   const shift = (months: number) => {
@@ -234,15 +290,36 @@ export function DateField({
 
   const commitDay = (day: Date) => {
     onChange(formatValue(day, mode, time.hour, time.minute, time.second))
-    // datetime keeps the panel open so 时分秒 can still be edited.
-    if (mode !== 'datetime') setOpen(false)
+    if (mode === 'datetime') {
+      // Keep the panel open for the time boxes; follow the clicked day when it
+      // belongs to an adjacent month so the selection stays visible.
+      setCursor((prev) => {
+        if (prev.year === day.getFullYear() && prev.month === day.getMonth()) {
+          return prev
+        }
+        return { year: day.getFullYear(), month: day.getMonth() }
+      })
+      return
+    }
+    setOpen(false)
   }
 
   const commitMonth = (month: number) => {
-    onChange(
-      formatValue(new Date(cursor.year, month, 1), mode, time.hour, time.minute, time.second)
-    )
-    setOpen(false)
+    if (mode === 'month') {
+      onChange(
+        formatValue(new Date(cursor.year, month, 1), mode, time.hour, time.minute, time.second)
+      )
+      setOpen(false)
+      return
+    }
+    // Day view drill-down: pick the month, then the day (same as AntD).
+    setCursor((prev) => ({ ...prev, month }))
+    setView('day')
+  }
+
+  const selectYear = (year: number) => {
+    setCursor((prev) => ({ ...prev, year }))
+    setView('month')
   }
 
   const commitToday = () => {
@@ -267,14 +344,11 @@ export function DateField({
 
   const weeks = useMemo(() => {
     const offset = (new Date(cursor.year, cursor.month, 1).getDay() + 6) % 7
-    const total = Math.ceil((offset + daysInMonth(cursor.year, cursor.month)) / 7) * 7
     const rows: Date[][] = []
-    for (let row = 0; row < total / 7; row += 1) {
+    for (let row = 0; row < WEEKS_IN_MONTH; row += 1) {
       const days: Date[] = []
       for (let col = 0; col < 7; col += 1) {
-        days.push(
-          new Date(cursor.year, cursor.month, 1 - offset + row * 7 + col)
-        )
+        days.push(new Date(cursor.year, cursor.month, 1 - offset + row * 7 + col))
       }
       rows.push(days)
     }
@@ -282,252 +356,388 @@ export function DateField({
   }, [cursor])
 
   const selectedDate = parsed.date ? startOfDay(parsed.date) : null
-  const title =
-    mode === 'month' ? `${cursor.year}年` : `${cursor.year}年${cursor.month + 1}月`
+  const decadeStart = Math.floor(cursor.year / 10) * 10
 
-  return (
-    <Popover open={open} onOpenChange={handleOpenChange} placement="bottom-start">
-      <Popover.Trigger
-        width="100%"
-        height={dims.height}
-        rounded={6}
-        borderWidth={1}
-        borderColor={((open && !disabled) ? brandColor : '$borderColor') as any}
-        bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
-        pl={dims.padX}
-        pr={dims.padX}
-        flexDirection="row"
-        items="center"
-        justify="space-between"
-        gap={6}
-        cursor={disabled ? 'not-allowed' : 'pointer'}
-        opacity={disabled ? 0.55 : 1}
-        pointerEvents={disabled ? 'none' : 'auto'}
-        aria-label={text}
-        hoverStyle={{
-          borderColor: ((open && !disabled) ? brandColor : '$borderColorHover') as any,
-        }}
-        focusStyle={{ borderColor: brandColor as any, outlineWidth: 0 }}
-      >
-        <Text
-          flex={1}
-          minW={0}
-          numberOfLines={1}
-          fontSize={14}
-          color={(value && value.trim() ? '$color' : '$placeholderColor') as any}
-        >
-          {text}
-        </Text>
-        <ChevronDown size={12} color={gray[600]} strokeWidth={1.75} />
-      </Popover.Trigger>
-
-      <Popover.Content
-        width={PANEL_WIDTH}
-        p={10}
-        rounded={8}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        elevation={8}
-        enterStyle={{ opacity: 0, y: -4 }}
-        exitStyle={{ opacity: 0, y: -4 }}
-      >
-        <XStack items="center" justify="space-between" mb={6}>
-          {mode === 'month' ? (
-            <NavButton label="上一年" onPress={() => shift(-12)}>
-              <ChevronsLeft size={14} color={gray[600]} strokeWidth={1.75} />
-            </NavButton>
-          ) : (
-            <XStack gap={2}>
-              <NavButton label="上一年" onPress={() => shift(-12)}>
-                <ChevronsLeft size={14} color={gray[600]} strokeWidth={1.75} />
-              </NavButton>
-              <NavButton label="上个月" onPress={() => shift(-1)}>
-                <ChevronLeft size={14} color={gray[600]} strokeWidth={1.75} />
-              </NavButton>
-            </XStack>
-          )}
-
-          <Text fontSize={13} fontWeight="600" color="$color">
-            {title}
-          </Text>
-
-          {mode === 'month' ? (
-            <NavButton label="下一年" onPress={() => shift(12)}>
-              <ChevronsRight size={14} color={gray[600]} strokeWidth={1.75} />
-            </NavButton>
-          ) : (
-            <XStack gap={2}>
-              <NavButton label="下个月" onPress={() => shift(1)}>
-                <ChevronRight size={14} color={gray[600]} strokeWidth={1.75} />
-              </NavButton>
-              <NavButton label="下一年" onPress={() => shift(12)}>
-                <ChevronsRight size={14} color={gray[600]} strokeWidth={1.75} />
-              </NavButton>
-            </XStack>
-          )}
-        </XStack>
-
-        {mode === 'month' ? (
-          <YStack>
-            {[0, 1, 2, 3].map((row) => (
-              <XStack key={row}>
-                {[0, 1, 2].map((col) => {
-                  const month = row * 3 + col
-                  const active =
-                    parsed.date != null &&
-                    parsed.date.getFullYear() === cursor.year &&
-                    parsed.date.getMonth() === month
-                  return (
-                    <YStack
-                      key={month}
-                      flex={1}
-                      height={30}
-                      mx={1}
-                      my={1}
-                      items="center"
-                      justify="center"
-                      rounded={4}
-                      cursor="pointer"
-                      bg={(active ? brandColor : 'transparent') as any}
-                      hoverStyle={{ bg: (active ? brandColor : '$backgroundHover') as any }}
-                      pressStyle={{ opacity: 0.7 }}
-                      onPress={() => commitMonth(month)}
-                    >
-                      <Text
-                        fontSize={12}
-                        color={(active ? ON_BRAND : '$color') as any}
-                      >
-                        {month + 1}月
-                      </Text>
-                    </YStack>
-                  )
-                })}
-              </XStack>
-            ))}
-          </YStack>
-        ) : (
-          <YStack>
-            <XStack>
-              {WEEKDAYS.map((weekday) => (
-                <YStack key={weekday} flex={1} items="center" py={4}>
-                  <Text fontSize={11} color="$gray10">
-                    {weekday}
-                  </Text>
-                </YStack>
-              ))}
-            </XStack>
-
-            {weeks.map((week, weekIndex) => (
-              <XStack key={weekIndex}>
-                {week.map((day) => {
-                  const inMonth = day.getMonth() === cursor.month
-                  const selected = selectedDate != null && isSameDay(day, selectedDate)
-                  const isToday = isSameDay(day, today)
-                  return (
-                    <YStack
-                      key={day.getTime()}
-                      flex={1}
-                      height={DAY_HEIGHT}
-                      m={1}
-                      items="center"
-                      justify="center"
-                      rounded={4}
-                      cursor="pointer"
-                      borderWidth={isToday && !selected ? 1 : 0}
-                      borderColor={brandColor as any}
-                      bg={(selected ? brandColor : 'transparent') as any}
-                      hoverStyle={{
-                        bg: (selected ? brandColor : '$backgroundHover') as any,
-                      }}
-                      pressStyle={{ opacity: 0.7 }}
-                      onPress={() => commitDay(day)}
-                    >
-                      <Text
-                        fontSize={12}
-                        color={
-                          (selected
-                            ? ON_BRAND
-                            : inMonth
-                              ? '$color'
-                              : '$gray9') as any
-                        }
-                      >
-                        {day.getDate()}
-                      </Text>
-                    </YStack>
-                  )
-                })}
-              </XStack>
-            ))}
-          </YStack>
-        )}
-
-        {mode === 'datetime' ? (
-          <XStack items="center" justify="center" gap={4} mt={6}>
-            <TimeBox
-              value={time.hour}
-              max={23}
-              onChange={(hour) => commitTime({ ...time, hour })}
-            />
-            <Text fontSize={12} color="$gray10">
-              :
-            </Text>
-            <TimeBox
-              value={time.minute}
-              max={59}
-              onChange={(minute) => commitTime({ ...time, minute })}
-            />
-            <Text fontSize={12} color="$gray10">
-              :
-            </Text>
-            <TimeBox
-              value={time.second}
-              max={59}
-              onChange={(second) => commitTime({ ...time, second })}
-            />
-          </XStack>
-        ) : null}
-
+  const header = (() => {
+    if (view === 'year') {
+      return (
         <XStack
+          width="100%"
+          height={HEADER_HEIGHT}
+          px={8}
           items="center"
           justify="space-between"
-          borderTopWidth={1}
+          borderBottomWidth={1}
           borderColor="$borderColor"
-          pt={6}
-          mt={8}
         >
-          <XStack
-            px={6}
-            py={3}
-            rounded={4}
-            cursor="pointer"
-            onPress={commitToday}
-            hoverStyle={{ bg: '$backgroundHover' }}
-            pressStyle={{ opacity: 0.6 }}
-          >
-            <Text fontSize={12} lineHeight={16} color={brandColor as any}>
-              今天
-            </Text>
-          </XStack>
-          <XStack
-            px={6}
-            py={3}
-            rounded={4}
-            cursor="pointer"
-            onPress={() => {
-              onChange('')
-              setOpen(false)
-            }}
-            hoverStyle={{ bg: '$backgroundHover' }}
-            pressStyle={{ opacity: 0.6 }}
-          >
-            <Text fontSize={12} lineHeight={16} color="$gray11">
-              清除
-            </Text>
-          </XStack>
+          <HeaderButton label="上个十年" onPress={() => shift(-120)}>
+            <ChevronsLeft size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+          <Text fontSize={14} fontWeight="600" color="$color">
+            {decadeStart}-{decadeStart + 9}
+          </Text>
+          <HeaderButton label="下个十年" onPress={() => shift(120)}>
+            <ChevronsRight size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
         </XStack>
-      </Popover.Content>
-    </Popover>
+      )
+    }
+
+    if (view === 'month') {
+      return (
+        <XStack
+          width="100%"
+          height={HEADER_HEIGHT}
+          px={8}
+          items="center"
+          justify="space-between"
+          borderBottomWidth={1}
+          borderColor="$borderColor"
+        >
+          <HeaderButton label="上一年" onPress={() => shift(-12)}>
+            <ChevronsLeft size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+          <TitleButton label="选择年份" onPress={() => setView('year')}>
+            {cursor.year}年
+          </TitleButton>
+          <HeaderButton label="下一年" onPress={() => shift(12)}>
+            <ChevronsRight size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+        </XStack>
+      )
+    }
+
+    return (
+      <XStack
+        width="100%"
+        height={HEADER_HEIGHT}
+        px={8}
+        items="center"
+        justify="space-between"
+        borderBottomWidth={1}
+        borderColor="$borderColor"
+      >
+        <XStack gap={2}>
+          <HeaderButton label="上一年" onPress={() => shift(-12)}>
+            <ChevronsLeft size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+          <HeaderButton label="上个月" onPress={() => shift(-1)}>
+            <ChevronLeft size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+        </XStack>
+
+        <XStack items="center">
+          <TitleButton label="选择年份" onPress={() => setView('year')}>
+            {cursor.year}年
+          </TitleButton>
+          <TitleButton label="选择月份" onPress={() => setView('month')}>
+            {cursor.month + 1}月
+          </TitleButton>
+        </XStack>
+
+        <XStack gap={2}>
+          <HeaderButton label="下个月" onPress={() => shift(1)}>
+            <ChevronRight size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+          <HeaderButton label="下一年" onPress={() => shift(12)}>
+            <ChevronsRight size={14} color={gray[500]} strokeWidth={1.75} />
+          </HeaderButton>
+        </XStack>
+      </XStack>
+    )
+  })()
+
+  return (
+    <YStack width="100%" position="relative">
+      <Popover open={open} onOpenChange={handleOpenChange} placement="bottom-start">
+        <Popover.Trigger
+          width="100%"
+          height={dims.height}
+          rounded={6}
+          borderWidth={1}
+          borderColor={((open && !disabled) ? brandColor : '$borderColor') as any}
+          bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
+          pl={dims.padX}
+          pr={dims.padX}
+          flexDirection="row"
+          items="center"
+          justify="space-between"
+          gap={6}
+          cursor={disabled ? 'not-allowed' : 'pointer'}
+          opacity={disabled ? 0.55 : 1}
+          pointerEvents={disabled ? 'none' : 'auto'}
+          aria-label={text}
+          hoverStyle={{
+            borderColor: ((open && !disabled) ? brandColor : '$borderColorHover') as any,
+          }}
+          focusStyle={{ borderColor: brandColor as any, outlineWidth: 0 }}
+        >
+          <Text
+            flex={1}
+            minW={0}
+            numberOfLines={1}
+            fontSize={14}
+            color={(filled ? '$color' : '$placeholderColor') as any}
+          >
+            {text}
+          </Text>
+          <ChevronDown
+            size={12}
+            color={gray[600]}
+            strokeWidth={1.75}
+            opacity={showClear ? 0 : 1}
+          />
+        </Popover.Trigger>
+
+        <Popover.Content
+          width={PANEL_WIDTH}
+          items="stretch"
+          p={0}
+          rounded={10}
+          borderWidth={1}
+          borderColor="$borderColor"
+          bg="$backgroundStrong"
+          shadowColor="$shadowColor"
+          shadowOpacity={0.14}
+          shadowRadius={20}
+          shadowOffset={{ width: 0, height: 8 }}
+          elevation={12}
+          enterStyle={{ opacity: 0, y: -4 }}
+          exitStyle={{ opacity: 0, y: -4 }}
+        >
+          {header}
+
+          {view === 'day' ? (
+            <YStack width="100%" px={12} pt={6} pb={8}>
+              <XStack height={WEEKDAY_HEIGHT} items="center">
+                {WEEKDAYS.map((weekday) => (
+                  <YStack key={weekday} flex={1} items="center">
+                    <Text fontSize={13} color={gray[500]}>
+                      {weekday}
+                    </Text>
+                  </YStack>
+                ))}
+              </XStack>
+
+              {weeks.map((week, weekIndex) => (
+                <XStack key={weekIndex}>
+                  {week.map((day) => {
+                    const inMonth =
+                      day.getMonth() === cursor.month && day.getFullYear() === cursor.year
+                    const selected = selectedDate != null && isSameDay(day, selectedDate)
+                    const isToday = isSameDay(day, today)
+                    return (
+                      <YStack
+                        key={day.getTime()}
+                        flex={1}
+                        height={DAY_CELL_HEIGHT}
+                        items="center"
+                        justify="center"
+                        cursor="pointer"
+                        aria-label={isoDay(day)}
+                        onPress={() => commitDay(day)}
+                        pressStyle={{ opacity: 0.7 }}
+                      >
+                        <YStack
+                          width={DAY_CHIP_SIZE}
+                          height={DAY_CHIP_SIZE}
+                          rounded={5}
+                          items="center"
+                          justify="center"
+                          borderWidth={isToday && !selected ? 1 : 0}
+                          borderColor={brandColor as any}
+                          bg={(selected ? brandColor : 'transparent') as any}
+                          hoverStyle={{
+                            bg: (selected ? brandColor : '$backgroundHover') as any,
+                          }}
+                        >
+                          <Text
+                            fontSize={14}
+                            color={
+                              (selected
+                                ? ON_BRAND
+                                : inMonth
+                                  ? '$color'
+                                  : gray[400]) as any
+                            }
+                          >
+                            {day.getDate()}
+                          </Text>
+                        </YStack>
+                      </YStack>
+                    )
+                  })}
+                </XStack>
+              ))}
+
+              {mode === 'datetime' ? (
+                <XStack items="center" justify="center" gap={6} pt={6}>
+                  <TimeBox
+                    value={time.hour}
+                    max={23}
+                    onChange={(hour) => commitTime({ ...time, hour })}
+                  />
+                  <Text fontSize={12} color={gray[500]}>
+                    :
+                  </Text>
+                  <TimeBox
+                    value={time.minute}
+                    max={59}
+                    onChange={(minute) => commitTime({ ...time, minute })}
+                  />
+                  <Text fontSize={12} color={gray[500]}>
+                    :
+                  </Text>
+                  <TimeBox
+                    value={time.second}
+                    max={59}
+                    onChange={(second) => commitTime({ ...time, second })}
+                  />
+                </XStack>
+              ) : null}
+            </YStack>
+          ) : view === 'month' ? (
+            <YStack width="100%" px={10} py={8}>
+              {[0, 1, 2, 3].map((row) => (
+                <XStack key={row}>
+                  {[0, 1, 2].map((col) => {
+                    const month = row * 3 + col
+                    const active =
+                      parsed.date != null &&
+                      parsed.date.getFullYear() === cursor.year &&
+                      parsed.date.getMonth() === month
+                    return (
+                      <YStack
+                        key={month}
+                        flex={1}
+                        height={PICKER_CELL_HEIGHT}
+                        mx={2}
+                        my={2}
+                        items="center"
+                        justify="center"
+                        cursor="pointer"
+                        pressStyle={{ opacity: 0.7 }}
+                        aria-label={`${cursor.year}-${pad2(month + 1)}`}
+                        onPress={() => commitMonth(month)}
+                      >
+                        <YStack
+                          width={64}
+                          height={30}
+                          rounded={6}
+                          items="center"
+                          justify="center"
+                          bg={(active ? brandColor : 'transparent') as any}
+                          hoverStyle={{
+                            bg: (active ? brandColor : '$backgroundHover') as any,
+                          }}
+                        >
+                          <Text fontSize={14} color={(active ? ON_BRAND : '$color') as any}>
+                            {month + 1}月
+                          </Text>
+                        </YStack>
+                      </YStack>
+                    )
+                  })}
+                </XStack>
+              ))}
+            </YStack>
+          ) : (
+            <YStack width="100%" px={10} py={8}>
+              {[0, 1, 2, 3].map((row) => (
+                <XStack key={row}>
+                  {[0, 1, 2].map((col) => {
+                    const year = decadeStart - 1 + row * 3 + col
+                    const active = parsed.date != null && parsed.date.getFullYear() === year
+                    const inDecade = year >= decadeStart && year <= decadeStart + 9
+                    return (
+                      <YStack
+                        key={year}
+                        flex={1}
+                        height={PICKER_CELL_HEIGHT}
+                        mx={2}
+                        my={2}
+                        items="center"
+                        justify="center"
+                        cursor="pointer"
+                        pressStyle={{ opacity: 0.7 }}
+                        aria-label={`${year}年`}
+                        onPress={() => selectYear(year)}
+                      >
+                        <YStack
+                          width={64}
+                          height={30}
+                          rounded={6}
+                          items="center"
+                          justify="center"
+                          bg={(active ? brandColor : 'transparent') as any}
+                          hoverStyle={{
+                            bg: (active ? brandColor : '$backgroundHover') as any,
+                          }}
+                        >
+                          <Text
+                            fontSize={14}
+                            color={
+                              (active ? ON_BRAND : inDecade ? '$color' : gray[400]) as any
+                            }
+                          >
+                            {year}
+                          </Text>
+                        </YStack>
+                      </YStack>
+                    )
+                  })}
+                </XStack>
+              ))}
+            </YStack>
+          )}
+
+          <XStack
+            width="100%"
+            height={FOOTER_HEIGHT}
+            items="center"
+            justify="center"
+            borderTopWidth={1}
+            borderColor="$borderColor"
+          >
+            <XStack
+              px={10}
+              py={4}
+              rounded={4}
+              cursor="pointer"
+              onPress={commitToday}
+              hoverStyle={{ bg: '$backgroundHover' }}
+              pressStyle={{ opacity: 0.6 }}
+            >
+              <Text fontSize={13} lineHeight={18} color={brandColor as any}>
+                今天
+              </Text>
+            </XStack>
+          </XStack>
+        </Popover.Content>
+      </Popover>
+
+      {showClear ? (
+        <XStack
+          position="absolute"
+          r={Math.max(dims.padX - 6, 2)}
+          t={0}
+          b={0}
+          width={24}
+          items="center"
+          justify="center"
+          rounded={4}
+          cursor="pointer"
+          aria-label="清除日期"
+          onPress={() => {
+            onChange('')
+            setOpen(false)
+          }}
+          hoverStyle={{ bg: '$backgroundHover' }}
+          pressStyle={{ opacity: 0.6 }}
+        >
+          <X size={13} color={gray[500]} strokeWidth={2} />
+        </XStack>
+      ) : null}
+    </YStack>
   )
 }

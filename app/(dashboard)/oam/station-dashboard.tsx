@@ -209,16 +209,6 @@ function buildTree(stations: DashboardStation[]): ProvinceNode[] {
     .sort((a, b) => a.province.localeCompare(b.province, 'zh-CN'))
 }
 
-/** 参考页 onMounted 会展开全部省/市节点 */
-function collectKeys(nodes: ProvinceNode[]) {
-  const keys: string[] = []
-  for (const province of nodes) {
-    keys.push(province.key)
-    for (const city of province.cities) keys.push(city.key)
-  }
-  return keys
-}
-
 /* -------------------------------------------------------------------------- */
 /* 图标（Lucide，统一描边）                                                     */
 /* -------------------------------------------------------------------------- */
@@ -513,11 +503,6 @@ export default function OamStationDashboardPage() {
   }, [loadStations])
 
   const tree = useMemo(() => buildTree(stations), [stations])
-
-  // 参考页 onMounted 展开全部省/市节点
-  useEffect(() => {
-    setExpanded(new Set(collectKeys(tree)))
-  }, [tree])
 
   const filteredTree = useMemo(() => {
     const query = keyword.trim().toLowerCase()

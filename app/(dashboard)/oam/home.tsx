@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Share, useWindowDimensions } from 'react-native'
+import { useRouter } from 'expo-router'
 import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { FunnelChart, type FunnelItem } from '@/components/FunnelChart'
+import { UiGlyph } from '@/components/icons'
 import { assetUri } from '@/components/kit/assetUri'
 import { KitAvatar } from '@/components/kit/Avatar'
 import { ChartCard } from '@/components/kit/ChartCard'
@@ -42,6 +44,7 @@ import {
  * └─ ChartCard 运维经理看板
  *     ├─ extra          月份 · 年/月（与左看板共用同一份状态）
  *     └─ 经理卡          头像 + 电站数量/装机容量标签 + 目标/达成三行 + 达成率 + FunnelChart
+ *                       （点击整卡 → 运维目标看板，参数为该经理姓名）
  * ```
  *
  * 数据逻辑沿用原实现：`getHomeStatistics` / `getHomeProvinceProgress` /
@@ -528,20 +531,31 @@ function ProvinceCard({
   )
 }
 
-/** 运维经理看板的一张经理卡（参考页 `.manager-card` + 右侧漏斗） */
+/**
+ * 运维经理看板的一张经理卡（参考页 `.manager-card` + 右侧漏斗）。
+ *
+ * 参考页的卡片本身不可点击；本项目在卡片上补了「查看该经理的运维目标看板」
+ * 入口（右上角箭头 + hover 抬升 + press 反馈），跳转地址沿用参考页
+ * `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName` 的语义：
+ * 经理姓名作为参数带到看板页，由看板页预选该经理。
+ */
 function ManagerCard({
   accuracy,
   manager,
+  onOpen,
   stacked,
 }: {
   accuracy: Accuracy
   manager: HomeManagerRow
+  /** 打开该经理的运维目标看板 */
+  onOpen: () => void
   /** 窄屏：漏斗换行到信息下方 */
   stacked: boolean
 }) {
   const { brandColor } = useTemplateConfig()
   const reached = Number(manager.progressAsOfToday) >= 1
   const percent = progressPercent(manager.progressAsOfToday)
+  const managerName = (manager.fullName ?? '').trim()
 
   return (
     <CardBox
@@ -551,8 +565,19 @@ function ManagerCard({
       flexDirection={stacked ? 'column' : 'row'}
       items={stacked ? 'stretch' : 'center'}
       flexWrap="wrap"
+      cursor={managerName ? 'pointer' : 'default'}
+      onPress={managerName ? onOpen : undefined}
+      hoverStyle={
+        managerName ? ({ borderColor: brandColor, shadowOpacity: 0.16 } as never) : undefined
+      }
+      pressStyle={managerName ? { opacity: 0.88 } : undefined}
+      aria-label={managerName ? `查看 ${managerName} 的运维目标看板` : undefined}
     >
-      <YStack flex={1} minW={stacked ? 0 : 220} gap={2}>
+      {/*
+        `stacked` 时是纵向布局：此时不能给信息块 `flex={1}`，否则在自动高度的
+        列容器里会被压成 0 高度（RN-Web 的 flex-basis: 0），漏斗会盖住文字。
+      */}
+      <YStack flex={stacked ? undefined : 1} minW={stacked ? 0 : 220} gap={2}>
         <XStack items="center" gap={10} mb={2}>
           <KitAvatar name={manager.fullName} size={56} />
           <YStack gap={3} flex={1} minW={0}>
@@ -565,6 +590,19 @@ function ManagerCard({
                 {`装机容量：${(Number(manager.installcapacity || 0) / 1000).toFixed(2)} MWp`}
               </Tag>
             </XStack>
+          </YStack>
+
+          {/* 跳转运维目标看板的入口提示 */}
+          <YStack
+            width={24}
+            height={24}
+            rounded={999}
+            bg="$gray3"
+            items="center"
+            justify="center"
+            shrink={0}
+          >
+            <UiGlyph name="chevron-right" color={brandColor} size={14} />
           </YStack>
         </XStack>
 
@@ -602,6 +640,7 @@ function ManagerCard({
 
 export default function OamHomePage() {
   const { width } = useWindowDimensions()
+  const router = useRouter()
   const wide = width >= PANEL_BREAKPOINT
   const [accuracy, setAccuracy] = useState<Accuracy>('MONTH')
   const [metricMode, setMetricMode] = useState<MetricMode>('serviceHours')
@@ -706,6 +745,26 @@ export default function OamHomePage() {
     void loadBoards()
     if (selectedProvince) void loadSites(selectedProvince)
   }, [loadBoards, loadSites, loadStatistics, selectedProvince])
+
+  /**
+   * 打开某位运维经理的运维目标看板。
+   *
+   * 参考页的入口是 `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName`，
+   * 本地按 app 既有约定走查询参数（同 `/oam/work-orders?type=...`），
+   * 由看板页 `chargeperson` 参数预选这位经理。
+   */
+  const openManagerPanel = useCallback(
+    (manager: HomeManagerRow) => {
+      const fullName = (manager.fullName ?? '').trim()
+      if (!fullName) return
+      setNotice(null)
+      router.push({
+        pathname: '/oam/statistics/objectives-panel',
+        params: { chargeperson: fullName },
+      } as never)
+    },
+    [router]
+  )
 
   useEffect(() => {
     void loadStatistics()
@@ -1050,7 +1109,7 @@ export default function OamHomePage() {
           <ChartCard
             title="全国省市发电看板"
             extra={
-              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end">
+              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end" minW={0} shrink={1}>
                 <Segmented
                   options={modeOptions}
                   value={metricMode}
@@ -1189,7 +1248,7 @@ export default function OamHomePage() {
           <ChartCard
             title="运维经理看板"
             extra={
-              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end">
+              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end" minW={0} shrink={1}>
                 {accuracy === 'MONTH' ? monthField : null}
                 <Segmented
                   options={accuracyOptions}
@@ -1226,6 +1285,7 @@ export default function OamHomePage() {
                       accuracy={accuracy}
                       manager={manager}
                       stacked={width < 900}
+                      onOpen={() => openManagerPanel(manager)}
                     />
                   ))}
                 </YStack>

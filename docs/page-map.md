@@ -35,6 +35,10 @@
 |工单统计|`oam/statistical/work-order/index.vue`|`/oam/statistics/work-order`|`oam/statistics/work-order.tsx`| done |
 |收益统计|`oam/statistical/earning/index.vue`|`/oam/statistics/earning`|`oam/statistics/earning.tsx`| done |
 
+> 运维目标看板支持按经理深链：`/oam/statistics/objectives-panel?chargeperson=倪耿秋`
+> （对应参考页 `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName`）。
+> 国内首页「运维经理看板」的经理卡点击后即带该参数进入。
+
 ## OAM · 运维（DevOps）
 
 | 参考页 | 参考文件 | 目标路由 | 目标文件 | 状态 |
@@ -47,7 +51,8 @@
 |一键派单|`oam/devops/work-order/alarm/dispatch.vue`|`/oam/work-orders/dispatch`|`oam/work-orders/dispatch.tsx`| done |
 |工单时间线|`oam/devops/work-order-timeline/index.vue`|`/oam/work-orders/timeline`|`oam/work-orders/timeline.tsx`| done |
 |巡检记录|`oam/devops/maintenance/index.vue`|`/oam/work-orders/maintenance`|`oam/work-orders/maintenance.tsx`| done |
-| 组串工单编辑 | `oam/devops/work-order/string-order.vue` | `/oam/work-orders/string-order` | `oam/work-orders/string-order.tsx` | done |
+| 组串工单编辑 | `oam/devops/work-order/string-order.vue` | `/oam/work-orders/string-order?mode=edit` | `oam/work-orders/string-order.tsx` | done |
+| 组串工单查看 | `oam/devops/work-order/string-order.vue` | `/oam/work-orders/string-order?id=..&mode=detail` | `oam/work-orders/string-order.tsx` | done |
 
 ## OAM · 系统管理
 

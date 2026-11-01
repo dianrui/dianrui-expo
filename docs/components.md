@@ -59,7 +59,7 @@ import { AppButton } from '@/components/ui/Button'
 <AppButton variant="outline" size="sm">Cancel</AppButton>
 ```
 
-Primary fill uses the active brand preset.
+Primary fill uses the active brand preset. Every size renders **32px tall** (`xs` / `sm` / `md` only differ in padding and font size), matching the 32px `AppInput` / `DateField`, so a button never towers over the fields beside it. Pass `height={28}` for rows built from `size="sm"` fields.
 
 ## Icons
 

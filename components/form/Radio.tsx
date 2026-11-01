@@ -113,7 +113,12 @@ export function RadioGroupField({
       >
         <YStack
           flexDirection={orientation === 'horizontal' ? 'row' : 'column'}
-          gap={8}
+          /** `horizontal` radios sit in a form row, so match the 32px input box
+           *  height and centre the options inside it — the label column aligns
+           *  its own 22px line box to that same centre (pt 5 + 11 = 16). */
+          minH={orientation === 'horizontal' ? 32 : undefined}
+          items={orientation === 'horizontal' ? 'center' : 'flex-start'}
+          gap={orientation === 'horizontal' ? 16 : 8}
           flexWrap="wrap"
           width="100%"
         >
@@ -131,7 +136,17 @@ export function RadioGroupField({
                 onPress={
                   itemDisabled
                     ? undefined
-                    : () => {
+                    : (event) => {
+                        // Tamagui mirrors every item into a hidden `<input>` and
+                        // re-dispatches a synthetic click on it whenever `checked`
+                        // flips. That click bubbles into this row handler and used
+                        // to re-select the *previous* option, cancelling every user
+                        // click (the radio could not be changed). Ignore it.
+                        const target =
+                          (event as any)?.target ?? (event as any)?.nativeEvent?.target
+                        if ((target as { tagName?: string } | undefined)?.tagName === 'INPUT') {
+                          return
+                        }
                         if (!active) onChange(option.value)
                       }
                 }
@@ -160,6 +175,7 @@ export function RadioGroupField({
                 </TRadioGroup.Item>
                 <Text
                   fontSize={14}
+                  lineHeight={20}
                   fontWeight="500"
                   color={itemDisabled ? '$gray8' : '$gray11'}
                 >

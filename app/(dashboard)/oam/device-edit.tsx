@@ -20,7 +20,6 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { AppModal } from '@/components/kit/Modal'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
-import { RadioGroupField } from '@/components/form/Radio'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppButton } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
@@ -774,40 +773,40 @@ export default function DeviceEditPage() {
                     />
                   </FormItem>
                   <FormItem label="设备是否直流" horizontal>
-                    <RadioGroupField
-                      value={basic.isdirectcurrent}
-                      onChange={(value) => updateBasic({ isdirectcurrent: value })}
-                      orientation="horizontal"
+                    <AppSelect
                       options={BOOLEAN_OPTIONS}
+                      value={basic.isdirectcurrent}
+                      placeholder="请选择"
+                      onChange={(value) => updateBasic({ isdirectcurrent: value })}
                     />
                   </FormItem>
                 </>
               ) : null}
 
               <FormItem label="设备是否通讯" horizontal>
-                <RadioGroupField
-                  value={basic.iscommunication}
-                  onChange={(value) => updateBasic({ iscommunication: value })}
-                  orientation="horizontal"
+                <AppSelect
                   options={BOOLEAN_OPTIONS}
+                  value={basic.iscommunication}
+                  placeholder="请选择"
+                  onChange={(value) => updateBasic({ iscommunication: value })}
                 />
               </FormItem>
 
               <FormItem label="使用状态" horizontal>
-                <RadioGroupField
-                  value={basic.usagestatus}
-                  onChange={(value) => updateBasic({ usagestatus: value })}
-                  orientation="horizontal"
+                <AppSelect
                   options={USAGE_OPTIONS}
+                  value={basic.usagestatus}
+                  placeholder="请选择"
+                  onChange={(value) => updateBasic({ usagestatus: value })}
                 />
               </FormItem>
 
               <FormItem label="状态" horizontal>
-                <RadioGroupField
-                  value={basic.alarmstate}
-                  onChange={(value) => updateBasic({ alarmstate: value })}
-                  orientation="horizontal"
+                <AppSelect
                   options={ALARM_OPTIONS}
+                  value={basic.alarmstate}
+                  placeholder="请选择"
+                  onChange={(value) => updateBasic({ alarmstate: value })}
                 />
               </FormItem>
             </FormGrid>

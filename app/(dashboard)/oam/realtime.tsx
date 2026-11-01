@@ -810,7 +810,6 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
               mode="date"
               onChange={setStart}
               placeholder="开始日期"
-              size="sm"
               value={start}
             />
           </YStack>
@@ -822,10 +821,10 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
               mode="date"
               onChange={setEnd}
               placeholder="结束日期"
-              size="sm"
               value={end}
             />
           </YStack>
+          {/* 按钮默认即 32px，与上方日期输入同高 */}
           <AppButton variant="default" onPress={() => void load()}>
             查询
           </AppButton>

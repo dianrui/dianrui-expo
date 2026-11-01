@@ -27,7 +27,7 @@ Page(title, description, extra=页头操作按钮)
 │   ├─ Toolbar?          // 批量操作按钮 + 已选择 N 项
 │   │   └─ 右侧图标：导出 / 刷新 / 密度 / 列设置
 │   └─ Body
-│      ├─ Table         // 表头浅色、行 hover、操作列靠右固定、空态「暂无数据」
+│      ├─ Table         // 表头浅色、行 hover、操作列靠左对齐并固定在右侧、空态「暂无数据」
 │      └─ Pagination    // 右对齐，第 x-y 条/总共 n 条，每页 10/20/50
 ```
 
@@ -91,6 +91,7 @@ Page(title, extra=周期切换)
 
 按钮：`<a-button type="primary|default|text|link" danger size="small|middle">` →
 `<AppButton variant="primary|default|text|link|danger" size="sm|md">`，顺序与参考页一致（重置在前，查询/保存在后，右侧对齐）。
+所有按钮统一高 **32px**（与 32px 输入框对齐）；`xs` 仅收窄内边距与字号，高度同为 32。
 
 ## 3. 栅格与间距
 
@@ -103,7 +104,8 @@ Page(title, extra=周期切换)
 
 - 表头：背景 `$gray2`，字重 600，字号 14，上下 padding 12、左右 8。
 - 行：上下 padding 12、左右 8，底部分隔线，`hover` 背景 `$backgroundHover`。
-- 列：`title / key / width / align / render`；最后一列为「操作」，靠右固定，链接式按钮（`variant="link"`），危险操作用红色。
+- 列：`title / key / width / align / render`；最后一列为「操作」，**内容靠左对齐**（`align` 固定为 `left`），**横向滚动时固定在表格右边缘**（`fixed: 'right'` 由 kit 默认开启，无需页面传递），链接式按钮（`variant="link"`），危险操作用红色。
+- 固定列：`fixed: 'right'` 的列钉在右边缘，滚动时始终可见；只有排在最后的连续固定列生效（操作列默认固定）。
 - 空态：居中「暂无数据」，保持表头。
 - 密度：`small`（默认）/ `middle`，影响行 padding。
 - 窄屏（<900）：退化为标签-值卡片列表（保持现有实现），不横向滚动。

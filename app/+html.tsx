@@ -41,6 +41,19 @@ a {
   text-decoration: none;
 }
 /*
+ * The document never scrolls on web: body is pinned to overflow:hidden by
+ * ScrollViewStyleReset and every page scrolls inside its own React Native
+ * ScrollView. Overlays (Select, Dialog, Sheet, Popover) still lock body scroll
+ * through @tamagui/remove-scroll, which writes scrollbar-gutter: stable onto
+ * <html> while open. That reserves a scrollbar-sized strip (~15px) on the right
+ * edge for as long as the overlay is open, so opening a dropdown shifted the
+ * whole page and left a visible margin on the right. Keep the document opted
+ * out of scrollbar-gutter so locking scroll cannot reflow the page.
+ */
+html {
+  scrollbar-gutter: auto !important;
+}
+/*
  * Webkit keeps painting its UA focus ring with outline-style: auto, which
  * ignores outline-width: 0. Styled text fields therefore showed a second,
  * black border inside their own border. Fields signal focus with borderColor

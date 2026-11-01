@@ -39,6 +39,8 @@ export type InspectionOrderDetail = {
   actualProcessingStartTime?: null | string
   /** 派单时间 */
   appointTime?: null | string
+  /** 摘要附件（相对地址，新建巡检单时上送，最多 3 张图） */
+  attachmentUrlList?: null | string[]
   /** 业主名 */
   contactOwner?: null | string
   /** 业主电话 */
@@ -66,6 +68,8 @@ export type InspectionOrderDetail = {
   /** 屋顶结构 */
   roofStructure?: null | string
   siteName?: null | string
+  /** 摘要附件预览地址（后端按相对地址换算后的完整链接） */
+  showUrlList?: null | string[]
   workOrderAudit?: null | string
   workOrderName?: null | string
   workOrderState?: null | string

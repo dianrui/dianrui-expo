@@ -14,6 +14,12 @@ export type ButtonVariant = 'primary' | 'outline' | 'default' | 'text' | 'link' 
 export type AppButtonProps = {
   children: ReactNode
   size?: ButtonSize
+  /**
+   * Exact control height in px, overriding the size token. The default is
+   * already 32px (matching 32px inputs); pass 28 to line up with the compact
+   * `size="sm"` inputs / date fields.
+   */
+  height?: number
   variant?: ButtonVariant
   /** Ant Design `danger` modifier: turns the active variant red. */
   danger?: boolean
@@ -27,10 +33,22 @@ export type AppButtonProps = {
   block?: boolean
 }
 
+/**
+ * Site-wide button metrics.
+ *
+ * Every size renders 32px tall — the same height as `AppInput` (md) and
+ * `DateField` — so a button sitting next to a form field lines up instead of
+ * towering over it. `md` is the default; `sm` is kept as an alias of the same
+ * middle size (the Vue pages that used `a-button size="small"` in filter cards
+ * and pagers were still 32px tall there), and `xs` keeps the tighter padding
+ * used by in-table text actions.
+ */
+const MIDDLE_BUTTON = { px: 16, height: 32, fontSize: 14, rounded: 8, gap: 8 } as const
+
 const sizeStyles = {
-  xs: { px: 10, py: 6, fontSize: 12, rounded: 6, gap: 6 },
-  sm: { px: 16, py: 12, fontSize: 14, rounded: 8, gap: 8 },
-  md: { px: 20, py: 14, fontSize: 14, rounded: 8, gap: 8 },
+  xs: { px: 10, height: 32, fontSize: 12, rounded: 6, gap: 6 },
+  sm: MIDDLE_BUTTON,
+  md: MIDDLE_BUTTON,
 } as const
 
 function resolvePalette(
@@ -112,6 +130,7 @@ function resolvePalette(
 export function AppButton({
   children,
   size = 'md',
+  height,
   variant = 'primary',
   danger = false,
   startIcon,
@@ -127,6 +146,9 @@ export function AppButton({
   const dark = resolvedTheme === 'dark'
   const palette = resolvePalette(variant, danger, dark, brandColor)
   const isDisabled = disabled || loading
+  // `sm` / `md` carry the site-wide 32px control height; `height` overrides it
+  // for rows built from smaller fields (e.g. 28px `size="sm"` inputs).
+  const controlHeight = height ?? sizing.height
   // `default` / `outline` have a light background, so a muted foreground is fine;
   // every other variant carries its own text color.
   const foreground = palette.text
@@ -137,6 +159,8 @@ export function AppButton({
       disabled={isDisabled}
       onPress={isDisabled ? undefined : onPress}
       width={block ? '100%' : undefined}
+      height={controlHeight}
+      minH={controlHeight}
       opacity={isDisabled ? 0.6 : 1}
       cursor={isDisabled ? 'not-allowed' : 'pointer'}
       flexDirection="row"
@@ -145,7 +169,7 @@ export function AppButton({
       gap={sizing.gap}
       rounded={sizing.rounded}
       px={sizing.px}
-      py={sizing.py}
+      py={0}
       bg={palette.bg as never}
       borderWidth={palette.borderWidth}
       borderColor={palette.borderColor as never}

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'expo-router'
+import { Search } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
 import { Button, ScrollView, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
@@ -15,7 +16,7 @@ import { AppSelect } from '@/components/form/Select'
 import { Checkbox } from '@/components/form/Checkbox'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
-import { UiGlyph } from '@/components/icons'
+import { RefreshIcon } from '@/components/kit/ToolbarIcons'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import {
   getPvTypeDict,
@@ -37,8 +38,9 @@ import {
  *
  * 参考页不是表格页，而是「左侧电站树 + 右侧组串看板」工作台：
  * Page(电站组串分析)
- * ├─ 左卡片(330)：运维可行性 Tabs → 选择批次 / 组串状态 / 电站名称 →
- * │   异常组串提示 + 刷新 → 省/市/电站树
+ * ├─ 左卡片(330)：运维可行性 Tabs → 选择批次 / 组串状态 →
+ * │   选择电站(标题 + 刷新 / 搜索 / 异常组串提示 / 默认折叠的单选省·市·电站树，
+ * │   与「电站清洗分析」左栏保持同一套 UI，同一时刻只能选中一个电站)
  * └─ 右内容：5 个指标卡 → 3 个运维可行性卡片 → 电站名 + 我要派单 →
  *     按「运维可行性 → 逆变器」分组的组串色块
  *
@@ -203,12 +205,13 @@ function filterTree(nodes: AnalysisTreeNode[], word: string): AnalysisTreeNode[]
   return result
 }
 
-function collectExpandedKeys(nodes: AnalysisTreeNode[]): string[] {
+/** 所有可展开（有子节点）分支的 key；树默认折叠，仅用于保留用户已展开的节点。 */
+function collectBranchKeys(nodes: AnalysisTreeNode[]): string[] {
   const keys: string[] = []
   for (const node of nodes) {
     if (node.children?.length) {
       keys.push(node.key)
-      keys.push(...collectExpandedKeys(node.children))
+      keys.push(...collectBranchKeys(node.children))
     }
   }
   return keys
@@ -242,7 +245,45 @@ function findStationByKey(
 }
 
 /* -------------------------------------------------------------------------- */
-/* 左侧电站树（参考页 AntD Tree；kit 无 Tree，用 Tamagui Button 行渲染）        */
+/* 轻量图标 / 图标按钮（与电站清洗分析左栏保持同一套）                          */
+/* -------------------------------------------------------------------------- */
+
+function SearchIcon({ color, size = 14 }: { color: string; size?: number }) {
+  return <Search color={color} size={size} strokeWidth={1.75} />
+}
+
+function IconAction({
+  children,
+  label,
+  onPress,
+}: {
+  children: ReactNode
+  label: string
+  onPress: () => void
+}) {
+  return (
+    <Tooltip label={label}>
+      <Button
+        unstyled
+        width={24}
+        height={24}
+        items="center"
+        justify="center"
+        rounded={4}
+        cursor="pointer"
+        aria-label={label}
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.6 }}
+        onPress={onPress}
+      >
+        {children}
+      </Button>
+    </Tooltip>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* 左侧电站树（与电站清洗分析一致：复选外观 + 单选，kit 无 Tree 故手写递归行）   */
 /* -------------------------------------------------------------------------- */
 
 function TreeBranch({
@@ -270,45 +311,64 @@ function TreeBranch({
         const selected = selectedUuid === node.uuid
         return (
           <YStack key={node.key} width="100%">
-            <Button
-              unstyled
-              width="100%"
-              flexDirection="row"
+            <XStack
               items="center"
               gap={6}
-              py={6}
+              py={5}
               pr={8}
               pl={8 + depth * 14}
               rounded={6}
               bg={selected ? '$accentBackground' : 'transparent'}
               hoverStyle={{ bg: '$backgroundHover' }}
-              pressStyle={{ opacity: 0.75 }}
               cursor="pointer"
-              aria-label={node.regionname || '未命名电站'}
               onPress={() => {
+                // 只有电站（叶子节点）可选；省市节点仅负责展开/收起，
+                // 保证同一时刻最多一个电站处于选中态。
                 if (branch) onToggle(node.key)
                 else onSelect(node)
               }}
             >
-              <Text width={12} fontSize={11} color="$gray9">
-                {branch ? (open ? '▾' : '▸') : ''}
-              </Text>
+              <XStack width={12} items="center" justify="center">
+                <Text fontSize={10} lineHeight={14} color="$gray9">
+                  {branch ? (open ? '▾' : '▸') : '·'}
+                </Text>
+              </XStack>
+
+              {/* 单选态用复选外观呈现（与清洗分析一致），点击行即切换选中电站 */}
+              <XStack pointerEvents="none">
+                <Checkbox checked={selected} onChange={() => undefined} />
+              </XStack>
+
               <Text
                 flex={1}
                 minW={0}
                 fontSize={13}
+                lineHeight={20}
                 color="$color"
-                numberOfLines={1}
+                numberOfLines={2}
                 fontWeight={selected ? '600' : '400'}
               >
                 {node.regionname || '未命名电站'}
               </Text>
+
               {node.count > 0 ? (
-                <Text fontSize={11} color="$red10">
-                  {node.count}
-                </Text>
+                <XStack
+                  minW={20}
+                  height={18}
+                  px={5}
+                  items="center"
+                  justify="center"
+                  rounded={4}
+                  bg="$red5"
+                  borderWidth={1}
+                  borderColor="$red9"
+                >
+                  <Text fontSize={12} lineHeight={16} color="$red10">
+                    {node.count}
+                  </Text>
+                </XStack>
               ) : null}
-            </Button>
+            </XStack>
 
             {branch && open ? (
               <TreeBranch
@@ -486,7 +546,10 @@ export default function StringAnalysisPage() {
         setTree(nodes)
         setTreeTotal(num(body.total))
         const treeNodes = toTreeNodes(nodes)
-        setExpanded(new Set(collectExpandedKeys(treeNodes)))
+        // 默认折叠：首次加载不展开任何省/市；重新查询时只保留仍然存在的展开项，
+        // 避免切批次/组串状态后把用户手动展开的层级重置掉。
+        const branchKeys = new Set(collectBranchKeys(treeNodes))
+        setExpanded((prev) => new Set([...prev].filter((key) => branchKeys.has(key))))
         const next =
           (input.preferredUuid ? findStationByKey(treeNodes, input.preferredUuid) : undefined) ??
           findStation(treeNodes, false)
@@ -789,15 +852,15 @@ export default function StringAnalysisPage() {
         items="flex-start"
         gap={16}
       >
-        {/* 左侧：运维可行性页签 + 筛选 + 电站树（参考页 330px 固定卡片） */}
-        <CardBox width={wide ? 330 : '100%'} p={16} gap={12} shrink={0}>
+        {/* 左侧：运维可行性页签 + 筛选 + 电站选择（与电站清洗分析同一套左栏） */}
+        <CardBox width={wide ? 330 : '100%'} p={12} gap={10} shrink={0}>
           <TableTabs
             tabs={pvTypeTabs}
             value={activeType}
             onChange={(value) => handleTypeChange(value as PvTypeKey)}
           />
 
-          <YStack width="100%" gap={14}>
+          <YStack width="100%" gap={10}>
             <FormItem label="选择批次">
               <AppSelect
                 value={batchId}
@@ -820,59 +883,71 @@ export default function StringAnalysisPage() {
                 ))}
               </XStack>
             </FormItem>
-
-            <FormItem label="电站名称">
-              <AppInput
-                value={stationKeyword}
-                onChangeText={setStationKeyword}
-                placeholder="请输入电站名称或省市地区"
-                allowClear
-              />
-            </FormItem>
           </YStack>
 
-          <XStack width="100%" items="center" justify="space-between" gap={8}>
-            <Text flex={1} minW={0} fontSize={12} color="$gray10" numberOfLines={2}>
-              {treeTip}
-            </Text>
-            <Tooltip label="刷新">
-              <Button
-                unstyled
-                width={24}
-                height={24}
-                items="center"
-                justify="center"
-                rounded={4}
-                cursor="pointer"
-                aria-label="刷新"
-                hoverStyle={{ bg: '$backgroundHover' }}
-                pressStyle={{ opacity: 0.6 }}
-                onPress={() => reloadWith({})}
-              >
-                <UiGlyph name="refresh" color={iconColor} size={14} />
-              </Button>
-            </Tooltip>
-          </XStack>
+          {/* 电站选择：对齐电站清洗分析左栏（标题 + 刷新 / 搜索 / 数量提示 / 单选树） */}
+          <YStack
+            width="100%"
+            gap={10}
+            pt={10}
+            borderTopWidth={1}
+            borderColor="$borderColor"
+          >
+            <XStack width="100%" items="center" justify="space-between" gap={8}>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                选择电站
+              </Text>
+              <IconAction label="刷新" onPress={() => reloadWith({})}>
+                <RefreshIcon color={iconColor} size={16} />
+              </IconAction>
+            </XStack>
 
-          <ScrollView width="100%" maxH={wide ? 520 : 320} showsVerticalScrollIndicator>
-            {treeLoading ? (
-              <XStack width="100%" items="center" justify="center" py={24}>
-                <Spinner size="small" color="$gray9" />
-              </XStack>
-            ) : visibleTree.length === 0 ? (
-              <EmptyState text="暂无电站数据" compact />
-            ) : (
-              <TreeBranch
-                depth={0}
-                expanded={expanded}
-                forceOpen={Boolean(stationKeyword.trim())}
-                nodes={visibleTree}
-                onSelect={handleSelectStation}
-                onToggle={handleToggleNode}
-                selectedUuid={selectedSite?.uuid}
-              />
-            )}
-          </ScrollView>
+            <AppInput
+              value={stationKeyword}
+              onChangeText={setStationKeyword}
+              placeholder="请输入查询"
+              allowClear
+              prefix={<SearchIcon color={iconColor} />}
+            />
+
+            <XStack
+              px={10}
+              py={5}
+              rounded={4}
+              bg="$yellow5"
+              borderWidth={1}
+              borderColor="$yellow9"
+            >
+              <Text flex={1} minW={0} fontSize={13} lineHeight={20} color="$yellow10">
+                {treeTip}
+              </Text>
+            </XStack>
+
+            <ScrollView
+              width="100%"
+              maxH={wide ? 520 : 320}
+              showsVerticalScrollIndicator
+              nestedScrollEnabled
+            >
+              {treeLoading ? (
+                <XStack width="100%" items="center" justify="center" py={24}>
+                  <Spinner size="small" color="$gray9" />
+                </XStack>
+              ) : visibleTree.length === 0 ? (
+                <EmptyState text="暂无电站数据" compact />
+              ) : (
+                <TreeBranch
+                  depth={0}
+                  expanded={expanded}
+                  forceOpen={Boolean(stationKeyword.trim())}
+                  nodes={visibleTree}
+                  onSelect={handleSelectStation}
+                  onToggle={handleToggleNode}
+                  selectedUuid={selectedSite?.uuid}
+                />
+              )}
+            </ScrollView>
+          </YStack>
         </CardBox>
 
         {/* 右侧：指标卡 -> 运维可行性卡片 -> 电站标题/派单 -> 组串色块 */}

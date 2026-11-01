@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Platform, Share, useWindowDimensions } from 'react-native'
-import { Popover, ScrollView, Text, XStack, YStack } from 'tamagui'
+import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
-import { Checkbox } from '@/components/form/Checkbox'
-import { AppInput } from '@/components/form/Input'
 import { RadioGroupField } from '@/components/form/Radio'
 import { DateField, type DateFieldMode } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
-import { Tag } from '@/components/kit/Tag'
+import { StationPicker, type StationOption } from '@/components/oam/StationPicker'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -31,7 +29,6 @@ import {
   type GenerationGranularity,
   type PowerGenerationGroup,
 } from '@/lib/api/power-generation'
-import { getStationPage } from '@/lib/api/station'
 
 /**
  * 发电量统计 —— 对照 aofeine-yz `views/oam/statistical/power-generation/index.vue`：
@@ -48,12 +45,6 @@ type Notice = { text: string; tone: NoticeTone }
 
 type RangeResult = { error: string } | { range: [string, string] }
 
-/** 电站下拉选项（电站分页接口，取 name / uuid） */
-type StationOption = {
-  name: string
-  uuid: string
-}
-
 /** 表格一行 = 一个电站的一个统计周期（日 / 月 / 年） */
 type GenerationRow = {
   /** 时段发电量，key 为后端 time（日：0-23 时，月：1-31 日，年：1-12 月） */
@@ -69,8 +60,6 @@ type GenerationRow = {
 /** 一次最多统计的电站数：后端按电站逐个算，uuid 走查询串，过多会 414 */
 const MAX_STATIONS = 10
 const PAGE_SIZE = 10
-/** 电站下拉一次最多渲染多少项，避免 500 个电站把面板撑爆 */
-const STATION_LIMIT = 80
 
 const UNITS: ReadonlyArray<{ label: string; value: GenerationGranularity }> = [
   { label: '日', value: 'day' },
@@ -284,170 +273,6 @@ function buildRows(groups: PowerGenerationGroup[]) {
   return { bucketKeys: [...keys].sort(sortTimes), rows }
 }
 
-/** AntD `Select mode="multiple"` 的 Tamagui 版：Popover + Checkbox（kit 暂无多选组件） */
-function StationMultiSelect({
-  disabled,
-  max,
-  onChange,
-  onLimit,
-  options,
-  values,
-}: {
-  disabled?: boolean
-  max: number
-  onChange: (values: string[]) => void
-  /** 超过上限时的提示（与参考页 `message.warning` 一致） */
-  onLimit?: () => void
-  options: StationOption[]
-  values: string[]
-}) {
-  const { width } = useWindowDimensions()
-  const [open, setOpen] = useState(false)
-  const [keyword, setKeyword] = useState('')
-
-  const filtered = useMemo(() => {
-    const query = keyword.trim()
-    if (!query) return options
-    return options.filter((option) => option.name.includes(query))
-  }, [keyword, options])
-
-  const visible = filtered.slice(0, STATION_LIMIT)
-  const selectedOptions = values
-    .map((uuid) => options.find((option) => option.uuid === uuid))
-    .filter((option): option is StationOption => Boolean(option))
-  const tags = selectedOptions.slice(0, 2)
-  const rest = selectedOptions.length - tags.length
-  const panelWidth = Math.min(Math.max(width - 32, 240), 380)
-
-  const toggle = (uuid: string) => {
-    if (values.includes(uuid)) {
-      onChange(values.filter((item) => item !== uuid))
-      return
-    }
-    if (values.length >= max) {
-      onLimit?.()
-      return
-    }
-    onChange([...values, uuid])
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen} placement="bottom-start">
-      <Popover.Trigger
-        width="100%"
-        height={32}
-        rounded={6}
-        borderWidth={1}
-        borderColor={(open ? '$borderColorHover' : '$borderColor') as never}
-        bg="$backgroundStrong"
-        pl={8}
-        pr={8}
-        flexDirection="row"
-        items="center"
-        justify="space-between"
-        gap={6}
-        cursor="pointer"
-        disabled={disabled}
-        opacity={disabled ? 0.55 : 1}
-        hoverStyle={{ borderColor: '$borderColorHover' }}
-        focusStyle={{ outlineWidth: 0 }}
-        aria-label={values.length > 0 ? `已选择 ${values.length} 个电站` : '请选择电站'}
-      >
-        <XStack flex={1} minW={0} gap={4} items="center" overflow="hidden">
-          {tags.length === 0 ? (
-            <Text fontSize={14} color="$placeholderColor" numberOfLines={1}>
-              请选择电站（最多 {max} 个）
-            </Text>
-          ) : (
-            <>
-              {tags.map((option) => (
-                <XStack key={option.uuid} maxW={140} shrink={1} minW={0} overflow="hidden">
-                  <Tag size="sm" variant="processing">
-                    {option.name || option.uuid}
-                  </Tag>
-                </XStack>
-              ))}
-              {rest > 0 ? (
-                <Text fontSize={12} color="$gray10">
-                  +{rest}
-                </Text>
-              ) : null}
-            </>
-          )}
-        </XStack>
-        <Text fontSize={10} lineHeight={12} color="$gray10">
-          ▾
-        </Text>
-      </Popover.Trigger>
-
-      <Popover.Content
-        width={panelWidth}
-        p={10}
-        rounded={8}
-        borderWidth={1}
-        borderColor="$borderColor"
-        bg="$backgroundStrong"
-        elevation={8}
-        enterStyle={{ opacity: 0, y: -4 }}
-        exitStyle={{ opacity: 0, y: -4 }}
-      >
-        <YStack gap={8}>
-          <AppInput
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder="搜索电站名称"
-            allowClear
-            disabled={disabled}
-          />
-
-          <ScrollView maxH={240} showsVerticalScrollIndicator>
-            <YStack gap={2}>
-              {visible.length === 0 ? (
-                <Text fontSize={12} color="$gray10" px={6} py={10}>
-                  {keyword.trim() ? '没有匹配的电站' : '当前账号没有可用电站'}
-                </Text>
-              ) : (
-                visible.map((option) => {
-                  const checked = values.includes(option.uuid)
-                  return (
-                    <XStack key={option.uuid} px={6} py={6} rounded={4} hoverStyle={{ bg: '$backgroundHover' }}>
-                      <Checkbox
-                        label={option.name || option.uuid}
-                        checked={checked}
-                        disabled={disabled}
-                        onChange={() => toggle(option.uuid)}
-                      />
-                    </XStack>
-                  )
-                })
-              )}
-            </YStack>
-          </ScrollView>
-
-          <XStack
-            items="center"
-            justify="space-between"
-            gap={8}
-            borderTopWidth={1}
-            borderColor="$borderColor"
-            pt={8}
-          >
-            <Text fontSize={12} color="$gray10">
-              已选 {values.length}/{max}
-              {filtered.length > STATION_LIMIT
-                ? ` · 匹配 ${filtered.length} 个，请搜索缩小范围`
-                : ''}
-            </Text>
-            <AppButton size="xs" variant="link" disabled={values.length === 0} onPress={() => onChange([])}>
-              清空
-            </AppButton>
-          </XStack>
-        </YStack>
-      </Popover.Content>
-    </Popover>
-  )
-}
-
 function StationCell({ text }: { text: string }) {
   return (
     <Text fontSize={14} color="$color" numberOfLines={2}>
@@ -473,10 +298,12 @@ export default function PowerGenerationStatisticsPage() {
   const [startDate, setStartDate] = useState(() => defaultDate('day'))
   const [endDate, setEndDate] = useState(() => defaultDate('day'))
 
-  const [stations, setStations] = useState<StationOption[]>([])
-  const [stationsLoading, setStationsLoading] = useState(true)
-  const [stationError, setStationError] = useState<null | string>(null)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  /** 已选电站（含名称/地址）：弹窗确定后由 StationPicker 交回 */
+  const [selectedStations, setSelectedStations] = useState<StationOption[]>([])
+  const selectedIds = useMemo(
+    () => selectedStations.map((station) => station.uuid),
+    [selectedStations]
+  )
 
   const [rows, setRows] = useState<GenerationRow[]>([])
   const [bucketKeys, setBucketKeys] = useState<string[]>([])
@@ -487,38 +314,6 @@ export default function PowerGenerationStatisticsPage() {
 
   const unitLabel = unit === 'day' ? '时' : unit === 'month' ? '日' : '月'
   const mode = dateMode(unit)
-
-  const loadStations = useCallback(async () => {
-    setStationsLoading(true)
-    setStationError(null)
-    try {
-      const body = await getStationPage({ current: 1, pageSize: 500 })
-      const list = Array.isArray(body.data) ? body.data : []
-      setStations(
-        list
-          .map((row) => ({
-            name: String(row.name ?? '').trim(),
-            uuid: String(row.uuid ?? '').trim(),
-          }))
-          .filter((option) => option.uuid !== '')
-      )
-      if (list.length === 0) {
-        setNotice({
-          text: '当前账号没有可用电站，发电量统计需要先有电站权限',
-          tone: 'warning',
-        })
-      }
-    } catch (err) {
-      setStations([])
-      setStationError(statisticErrorMessage(err, '电站列表加载失败，请刷新页面重试'))
-    } finally {
-      setStationsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadStations()
-  }, [loadStations])
 
   const runQuery = useCallback(
     async (
@@ -589,7 +384,7 @@ export default function PowerGenerationStatisticsPage() {
   }
 
   const handleReset = () => {
-    setSelectedIds([])
+    setSelectedStations([])
     setUnit('day')
     setStartDate(defaultDate('day'))
     setEndDate(defaultDate('day'))
@@ -802,10 +597,6 @@ export default function PowerGenerationStatisticsPage() {
 
   return (
     <PageShell title="发电量统计">
-      {stationError ? (
-        <Alert variant="error" title="电站列表加载失败" message={stationError} />
-      ) : null}
-
       <FilterCard
         actions={
           <>
@@ -820,15 +611,10 @@ export default function PowerGenerationStatisticsPage() {
       >
         <FilterGrid>
           <FilterRow label="电站" span={2}>
-            <StationMultiSelect
-              disabled={stationsLoading}
+            <StationPicker
               max={MAX_STATIONS}
-              options={stations}
-              values={selectedIds}
-              onChange={setSelectedIds}
-              onLimit={() =>
-                setNotice({ text: `最多同时统计 ${MAX_STATIONS} 个电站`, tone: 'warning' })
-              }
+              value={selectedStations}
+              onChange={setSelectedStations}
             />
           </FilterRow>
 

@@ -10,9 +10,10 @@ import {
   type ReactNode,
 } from 'react'
 import { Platform, useWindowDimensions } from 'react-native'
-import { Dialog, ScrollView, Text, XStack, YStack } from 'tamagui'
+import { Dialog, Image, ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { AppModal } from '@/components/kit/Modal'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
 import { AppButton } from '@/components/ui/Button'
@@ -41,6 +42,10 @@ import {
  * 页面参数（源站是弹窗 props，页面化后用 query 承载）：
  *  - id   巡检单 id（必填）
  *  - mode view / edit / audit（默认 view）
+ *
+ * 除源站弹窗的字段外，「基础信息」在摘要下方补充「摘要附件」：新建巡检单时
+ * 上送的 3 张以内图片按缩略图展示，点击打开预览弹窗（源站查看弹窗漏了这一项，
+ * 导致摘要配图无处可看）。
  */
 
 type Mode = 'audit' | 'edit' | 'view'
@@ -192,6 +197,56 @@ function extensionText(row: InspectionOrderDetail | null) {
 
 function summaryText(row: InspectionOrderDetail | null) {
   return display(row?.remarkPrompt || row?.description)
+}
+
+/**
+ * 摘要附件：新建巡检单时上送 order 级 `attachmentUrlList`，详情接口按同一
+ * 结构回显；预览地址优先取 `showUrlList`。个别环境只回相对地址，统一经
+ * `resolveAttachmentUrl` 补网关前缀。
+ */
+const SUMMARY_ATTACHMENT_KEYS = [
+  'showUrlList',
+  'attachmentUrlList',
+  'attachmentList',
+  'fileList',
+]
+
+/** 后端可能回字符串数组 / `{ url, showUrl }` 对象数组 / 逗号分隔字符串，都兼容 */
+function attachmentEntries(value: unknown): string[] {
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
+  if (!Array.isArray(value)) return []
+  const urls: string[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      if (entry.trim() !== '') urls.push(entry)
+      continue
+    }
+    if (entry && typeof entry === 'object') {
+      const record = entry as Record<string, unknown>
+      const candidate =
+        record.showUrl ?? record.url ?? record.fileUrl ?? record.path
+      if (typeof candidate === 'string' && candidate.trim() !== '') {
+        urls.push(candidate)
+      }
+    }
+  }
+  return urls
+}
+
+function summaryAttachmentUrls(row: InspectionOrderDetail | null) {
+  if (!row) return []
+  for (const key of SUMMARY_ATTACHMENT_KEYS) {
+    const urls = attachmentEntries(row[key])
+      .map(resolveAttachmentUrl)
+      .filter(Boolean)
+    if (urls.length > 0) return urls
+  }
+  return []
 }
 
 function auditText(code?: null | string) {
@@ -572,6 +627,54 @@ function AttachmentLinks({
   )
 }
 
+/** 源站新建巡检单的「摘要附件」：最多 3 张图，详情页只读显示缩略图 */
+function SummaryAttachments({
+  onPreview,
+  urls,
+}: {
+  onPreview: (url: string) => void
+  urls: string[]
+}) {
+  if (urls.length === 0) {
+    return (
+      <Text fontSize={14} lineHeight={22} color="$gray10">
+        -
+      </Text>
+    )
+  }
+  return (
+    <XStack flexWrap="wrap" gap={8}>
+      {urls.map((url, index) => (
+        <XStack
+          key={`${url}-${index}`}
+          width={100}
+          height={100}
+          p={8}
+          borderWidth={1}
+          borderColor="$borderColor"
+          rounded={8}
+          items="center"
+          justify="center"
+          cursor="pointer"
+          aria-label={`查看摘要附件 ${index + 1}`}
+          onPress={() => onPreview(url)}
+          hoverStyle={{ borderColor: '#1677ff' }}
+          pressStyle={{ opacity: 0.7 }}
+        >
+          <Image
+            src={url}
+            alt={`摘要附件 ${index + 1}`}
+            width={82}
+            height={82}
+            objectFit="cover"
+            rounded={4}
+          />
+        </XStack>
+      ))}
+    </XStack>
+  )
+}
+
 function ResultCell({
   mode,
   onChangeRemark,
@@ -928,6 +1031,7 @@ export default function InspectionOrderPage() {
   const [auditing, setAuditing] = useState(false)
   const [auditRemark, setAuditRemark] = useState('')
   const [pickerItemId, setPickerItemId] = useState<null | string>(null)
+  const [previewUrl, setPreviewUrl] = useState<null | string>(null)
   const optionsRef = useRef(options)
 
   useEffect(() => {
@@ -1204,6 +1308,10 @@ export default function InspectionOrderPage() {
   }, [detail, editItems, effectiveMode, options])
 
   const pickerRow = rows.find((row) => row.id === pickerItemId) ?? null
+  const summaryAttachments = useMemo(
+    () => summaryAttachmentUrls(detail),
+    [detail]
+  )
   const modeMeta = MODE_META[effectiveMode]
 
   return (
@@ -1402,6 +1510,17 @@ export default function InspectionOrderPage() {
             <YStack mt={14}>
               <MetaField label="摘要：" value={summaryText(detail)} />
             </YStack>
+
+            {effectiveMode === 'edit' ? null : (
+              <YStack mt={14}>
+                <MetaField label="摘要附件：">
+                  <SummaryAttachments
+                    urls={summaryAttachments}
+                    onPreview={setPreviewUrl}
+                  />
+                </MetaField>
+              </YStack>
+            )}
           </Panel>
 
           <Panel
@@ -1609,6 +1728,39 @@ export default function InspectionOrderPage() {
         暂未实现：巡检单导出（源站依赖浏览器打印生成 PDF/CSV）与附件新增上传；
         页面仅通过详情接口展示、保存已有数据，不做本地假数据兜底。
       </Text>
+
+      <AppModal
+        open={previewUrl !== null}
+        onClose={() => setPreviewUrl(null)}
+        title="摘要附件预览"
+        width={720}
+        footer={
+          <AppButton variant="default" onPress={() => setPreviewUrl(null)}>
+            关闭
+          </AppButton>
+        }
+      >
+        <YStack
+          width="100%"
+          items="center"
+          justify="center"
+          bg="$background"
+          rounded={8}
+          p={8}
+        >
+          {previewUrl ? (
+            <Image
+              src={previewUrl}
+              alt="摘要附件预览"
+              width="100%"
+              height={compact ? 220 : 360}
+              maxW={640}
+              objectFit="contain"
+              rounded={4}
+            />
+          ) : null}
+        </YStack>
+      </AppModal>
 
       <ResultPickerModal
         open={Boolean(pickerRow)}

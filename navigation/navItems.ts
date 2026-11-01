@@ -1,7 +1,7 @@
 export type NavSubItem = {
   name: string
   href: string
-  /** Extra query params for routes that reuse a shared page (e.g. /migration). */
+  /** Extra query params for routes that reuse a shared page (e.g. work-order tabs). */
   params?: Record<string, string>
 }
 
@@ -27,14 +27,15 @@ export type NavIconName =
   | 'dots'
   | 'chevron'
 
-function pending(title: string, source: string): NavSubItem {
-  return { name: title, href: '/migration', params: { source, title } }
-}
-
 /**
- * OAM (光伏运维平台) menu, mirroring aofeine's router modules and order.
- * Migrated pages link to their Expo Router equivalent; the rest open the
- * shared migration placeholder until they are ported.
+ * OAM (光伏运维平台) menu, mirroring aofeine-yz `src/router/routes/modules/oam/*`
+ * and its `hideInMenu` markers.
+ *
+ * Only entries the source actually renders in the sidebar are listed. Routes the
+ * source hides from the menu (获取电站/获取设备, 设备监测, 巡检记录, 新建巡检单,
+ * 电站分析, 区域分析, 逆变器分析, 异常组串分析, 告警/工单/收益/减排统计,
+ * 字典管理, 登录/操作日志 and the whole 告警管理 group) stay routable by URL but
+ * are intentionally absent from the navigation, matching the reference menu.
  */
 export const mainNav: NavItem[] = [
   {
@@ -47,9 +48,6 @@ export const mainNav: NavItem[] = [
       { name: '设备列表', href: '/oam/device' },
       { name: '组串信息', href: '/oam/string' },
       { name: '实时监测', href: '/oam/realtime' },
-      { name: '设备监测', href: '/oam/device-monitor' },
-      { name: '获取电站', href: '/oam/huawei/powerstation' },
-      { name: '获取设备', href: '/oam/huawei/device' },
     ],
   },
   {
@@ -61,12 +59,6 @@ export const mainNav: NavItem[] = [
       { name: '巡检工单', href: '/oam/work-orders', params: { type: 'INSPECTION_ORDER' } },
       { name: '组串维护工单', href: '/oam/work-orders', params: { type: 'STRING_UPHOLD_ORDER' } },
       { name: '工单时间线', href: '/oam/work-orders/timeline' },
-      { name: '巡检记录', href: '/oam/work-orders/maintenance' },
-      {
-        name: '新建巡检单',
-        href: '/oam/work-orders/edit',
-        params: { type: 'INSPECTION_ORDER', mode: 'create' },
-      },
     ],
   },
   {
@@ -75,12 +67,8 @@ export const mainNav: NavItem[] = [
     platform: 'oam',
     subItems: [
       { name: '电站清洗分析', href: '/analysis/cleaning' },
-      { name: '电站分析', href: '/oam/analysis/power-station' },
       { name: '电站组串分析', href: '/oam/analysis/string-analysis' },
       { name: '异常组串派单', href: '/oam/analysis/string-health' },
-      { name: '区域分析', href: '/oam/analysis/area' },
-      { name: '逆变器分析', href: '/oam/analysis/inverter' },
-      { name: '异常组串分析', href: '/oam/analysis/unusual-string' },
     ],
   },
   {
@@ -92,10 +80,6 @@ export const mainNav: NavItem[] = [
       { name: '发电曲线', href: '/oam/statistics/curve' },
       { name: '运维目标报表', href: '/oam/statistics/objectives-report' },
       { name: '运维目标看板', href: '/oam/statistics/objectives-panel' },
-      { name: '减排统计', href: '/oam/statistics/emission' },
-      { name: '告警统计', href: '/oam/statistics/alarm' },
-      { name: '工单统计', href: '/oam/statistics/work-order' },
-      { name: '收益统计', href: '/oam/statistics/earning' },
     ],
   },
   {
@@ -106,26 +90,15 @@ export const mainNav: NavItem[] = [
       { name: '结算组织', href: '/oam/system/settlement-organ' },
       { name: '账号管理', href: '/oam/system/account' },
       { name: '角色管理', href: '/oam/system/role' },
-      { name: '字典管理', href: '/oam/system/dictionary' },
-      { name: '登录日志', href: '/oam/system/login-log' },
-      { name: '操作日志', href: '/oam/system/action-log' },
-    ],
-  },
-  {
-    name: '告警管理',
-    icon: 'plug',
-    platform: 'oam',
-    subItems: [
-      { name: '告警分类', href: '/oam/alarm/classification' },
-      { name: '分类映射', href: '/oam/alarm/mapping' },
     ],
   },
 ]
 
 /**
  * 光伏营账平台菜单 —— 对照 aofeine-yz `src/router/routes/modules/power-station.ts`：
- * 电站管理 / 电费管理 / 统计报表 / 系统配置 / 系统管理，只登记已迁移到 Expo Router
- * 的页面，未迁移的路由不占位（避免菜单指向 404）。
+ * 电站管理 / 电费管理 / 统计报表 / 系统配置 / 系统管理，只登记源站菜单中可见的路由。
+ * 源站标记 `hideInMenu` 的页面（组串信息、实时监测、设备信息、上网电价、
+ * 告警/工单/收益/减排统计、登录/操作日志）不进入菜单，直接访问仍可用。
  */
 export const chargingNav: NavItem[] = [
   {
@@ -135,8 +108,6 @@ export const chargingNav: NavItem[] = [
     subItems: [
       { name: '电站列表', href: '/charging/stations' },
       { name: '设备列表', href: '/charging/devices' },
-      { name: '组串信息', href: '/charging/string' },
-      { name: '实时监测', href: '/charging/realtime' },
       { name: '设备监测', href: '/charging/device-monitor' },
     ],
   },
@@ -176,11 +147,6 @@ export const chargingNav: NavItem[] = [
       { name: '结算组织', href: '/charging/settlement-organ' },
       { name: '账号管理', href: '/charging/account' },
       { name: '角色管理', href: '/charging/role' },
-      { name: '操作日志', href: '/charging/action-log' },
-      { name: '登录日志', href: '/charging/login-log' },
     ],
   },
 ]
-
-/** The template's secondary demo menu was removed; OAM is the only menu now. */
-export const othersNav: NavItem[] = []

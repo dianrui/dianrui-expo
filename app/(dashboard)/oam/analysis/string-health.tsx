@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocalSearchParams } from 'expo-router'
+import { Search } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
-import { ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
+import {
+  Button,
+  ScrollView,
+  Spinner,
+  Text,
+  useTheme,
+  XStack,
+  YStack,
+} from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { PageShell } from '@/components/PageShell'
@@ -11,15 +21,27 @@ import { FormItem } from '@/components/kit/FormItem'
 import { KitProgress } from '@/components/kit/Progress'
 import { Statistic } from '@/components/kit/Statistic'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
-import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import {
+  CardBox,
+  FilterCard,
+  FilterGrid,
+  FilterRow,
+  TableCard,
+} from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
-import { ToolbarIcons } from '@/components/kit/ToolbarIcons'
+import { RefreshIcon } from '@/components/kit/ToolbarIcons'
+import { Tooltip } from '@/components/kit/Tooltip'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
 import { AppButton } from '@/components/ui/Button'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { getStationPage, type StationRow } from '@/lib/api/station'
+import {
+  getStringAnalysisAreaTree,
+  type StringAnalysisAreaNode,
+} from '@/lib/api/string-analysis'
 import {
   getStringHealthBatchList,
   getStringHealthPage,
@@ -27,13 +49,18 @@ import {
   type StringHealthOverview,
   type StringHealthRow,
 } from '@/lib/api/string-health'
+import { gray } from '@/theme/colors'
 
 /**
  * 异常组串派单（组串健康度）
  *
- * 结构对照 `aofeine-yz/src/views/oam/analysis/string-health/index.vue`：
- * 左侧电站树 + 右侧「等级统计 → 筛选卡 → 表格卡（工具栏 / 表格 / 分页）」，
- * 派单使用 `AppModal`。数据调用 / 参数 / 分页逻辑沿用原页面。
+ * 结构对照参考页 `Analysis/StringHealth/:defaultSiteId`（gfgj.aofeine.com）：
+ * 左侧「选择电站」区域树 + 右侧「等级统计 → 筛选卡 → 表格卡」，派单使用 `AppModal`。
+ *
+ * 左栏与「电站组串分析」共用同一个区域树接口：
+ * `GET /aofei-power-station/PowerStation/power_station/v3/getAreaTreePowerStationList`
+ * 未传 `stringHealthLevelList` 时，节点 `count` 与顶层 `total` 都是「异常组串数量」，
+ * 其中 `total` 即左栏提示条上的数字（随批次变化）。
  */
 
 const DEFAULT_PAGE_SIZE = 10
@@ -86,8 +113,67 @@ const LEVEL_TAG_VARIANT: Record<HealthLevel, TagVariant> = {
 /** 与参考页一致：派单人下拉的候选值 */
 const PERSON_NAMES = ['张伟', '王芳', '李强', '刘洋']
 
-type CityGroup = { city: string; key: string; stations: StationRow[] }
-type ProvinceGroup = { cities: CityGroup[]; count: number; province: string }
+/* -------------------------------------------------------------------------- */
+/* 区域树（与「电站组串分析」同一个 v3 接口）                                   */
+/* -------------------------------------------------------------------------- */
+
+/** children 为空即电站（叶子） */
+function isStationNode(node: StringAnalysisAreaNode) {
+  return !node.children || node.children.length === 0
+}
+
+function nodeName(node: StringAnalysisAreaNode) {
+  return String(node.regionname ?? '').trim() || '未命名电站'
+}
+
+/** 按名称过滤区域树：命中的节点保留整棵子树，否则按子节点命中保留父节点 */
+function filterAreaNodes(
+  nodes: StringAnalysisAreaNode[],
+  keyword: string
+): StringAnalysisAreaNode[] {
+  if (!keyword) return nodes
+  const result: StringAnalysisAreaNode[] = []
+  for (const node of nodes) {
+    const children = filterAreaNodes(node.children ?? [], keyword)
+    const selfMatch = nodeName(node).toLowerCase().includes(keyword)
+    if (selfMatch) result.push(node)
+    else if (children.length > 0) result.push({ ...node, children })
+  }
+  return result
+}
+
+/** 找到某座电站的祖先链（含自身），用于自动展开 */
+function findNodePath(
+  nodes: StringAnalysisAreaNode[],
+  uuid: string,
+  trail: StringAnalysisAreaNode[] = []
+): StringAnalysisAreaNode[] | null {
+  for (const node of nodes) {
+    const next = [...trail, node]
+    if (node.uuid === uuid && isStationNode(node)) return next
+    const found = findNodePath(node.children ?? [], uuid, next)
+    if (found) return found
+  }
+  return null
+}
+
+function findStationNode(
+  nodes: StringAnalysisAreaNode[],
+  uuid: string
+): StringAnalysisAreaNode | null {
+  const path = findNodePath(nodes, uuid)
+  return path ? path[path.length - 1] : null
+}
+
+/** 默认选中：参考页 `selectFirstLeaf` 的第一座电站 */
+function firstStationNode(nodes: StringAnalysisAreaNode[]): StringAnalysisAreaNode | null {
+  for (const node of nodes) {
+    if (isStationNode(node)) return node
+    const found = firstStationNode(node.children ?? [])
+    if (found) return found
+  }
+  return null
+}
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
@@ -144,14 +230,6 @@ function levelOf(row: StringHealthRow): HealthLevel {
   return '差'
 }
 
-/** 与电站列表一致：所在地区取自 provincecitydistrict（省-市-区） */
-function regionOf(station: StationRow) {
-  const [provincePart, cityPart] = String(station.provincecitydistrict ?? '').split('-')
-  const province = (provincePart ?? '').trim() || '其他'
-  const city = (cityPart ?? '').trim() || '其他'
-  return { city, cityKey: `${province}/${city}`, province }
-}
-
 /** 组串健康分数：进度条 + 「xx 分」 */
 function HealthScore({ score }: { score: unknown }) {
   const percent = Math.max(0, Math.min(100, asNumber(score)))
@@ -206,130 +284,172 @@ function SummaryCards({
   )
 }
 
-/** 左侧电站树：省 → 市 → 电站（对应参考页 a-tree，节点用 Tamagui 原语） */
+/* -------------------------------------------------------------------------- */
+/* 轻量图标 / 图标按钮（与电站清洗分析左栏同一套）                              */
+/* -------------------------------------------------------------------------- */
+
+function IconAction({
+  children,
+  label,
+  onPress,
+}: {
+  children: ReactNode
+  label: string
+  onPress: () => void
+}) {
+  return (
+    <Tooltip label={label}>
+      <Button
+        unstyled
+        width={24}
+        height={24}
+        items="center"
+        justify="center"
+        rounded={4}
+        cursor="pointer"
+        aria-label={label}
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.6 }}
+        onPress={onPress}
+      >
+        {children}
+      </Button>
+    </Tooltip>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* 左侧电站树                                                                  */
+/* 与「电站清洗分析」左栏同一套行样式：缩进 + 展开箭头 + 复选外观的单选行；      */
+/* kit 无 Tree，用递归行手写。只有电站（叶子）可选，同一时刻只能选中一座电站。    */
+/* 节点右侧红框数字为该区域 / 电站的异常组串数（接口 count 字段）。               */
+/* -------------------------------------------------------------------------- */
+
+function TreeRow({
+  branch,
+  count,
+  depth,
+  onPress,
+  open,
+  selected = false,
+  title,
+}: {
+  branch: boolean
+  count?: number
+  depth: number
+  onPress: () => void
+  open: boolean
+  selected?: boolean
+  title: string
+}) {
+  return (
+    <XStack
+      width="100%"
+      items="center"
+      gap={6}
+      py={5}
+      pr={8}
+      pl={8 + depth * 14}
+      rounded={6}
+      bg={(selected ? '$blue3' : 'transparent') as never}
+      hoverStyle={{ bg: (selected ? '$blue3' : '$backgroundHover') as never }}
+      cursor="pointer"
+      onPress={onPress}
+    >
+      <XStack width={12} items="center" justify="center">
+        <Text fontSize={10} lineHeight={14} color="$gray9">
+          {branch ? (open ? '▾' : '▸') : '·'}
+        </Text>
+      </XStack>
+
+      {/* 复选外观仅表示当前选中项；点击行即切换，不存在多选状态 */}
+      <XStack pointerEvents="none">
+        <Checkbox checked={selected} onChange={() => undefined} />
+      </XStack>
+
+      <Text
+        flex={1}
+        minW={0}
+        fontSize={13}
+        lineHeight={20}
+        fontWeight={selected ? '600' : '400'}
+        color={(selected ? '$blue10' : '$color') as never}
+        numberOfLines={2}
+      >
+        {title}
+      </Text>
+
+      {count && count > 0 ? (
+        <XStack
+          minW={20}
+          height={18}
+          px={5}
+          items="center"
+          justify="center"
+          rounded={4}
+          bg="$red5"
+          borderWidth={1}
+          borderColor="$red9"
+        >
+          <Text fontSize={12} lineHeight={16} color="$red10">
+            {count}
+          </Text>
+        </XStack>
+      ) : null}
+    </XStack>
+  )
+}
+
+/** 左侧电站树：省 → 市 → 电站（节点来自区域树接口，叶子为电站） */
 function StationTree({
-  expandedCities,
-  expandedProvinces,
+  depth = 0,
+  expanded,
   forceOpen,
-  groups,
-  onSelectCity,
-  onSelectProvince,
-  onSelectStation,
+  nodes,
+  onSelect,
+  onToggle,
   selectedUuid,
 }: {
-  expandedCities: Set<string>
-  expandedProvinces: Set<string>
+  depth?: number
+  expanded: Set<string>
   forceOpen: boolean
-  groups: ProvinceGroup[]
-  onSelectCity: (group: CityGroup, province: string) => void
-  onSelectProvince: (group: ProvinceGroup) => void
-  onSelectStation: (station: StationRow) => void
+  nodes: StringAnalysisAreaNode[]
+  onSelect: (node: StringAnalysisAreaNode) => void
+  onToggle: (key: string) => void
   selectedUuid: string
 }) {
   return (
-    <YStack width="100%" gap={2}>
-      {groups.map((group) => {
-        const provinceOpen = forceOpen || expandedProvinces.has(group.province)
+    <YStack width="100%">
+      {nodes.map((node) => {
+        const branch = !isStationNode(node)
+        const open = forceOpen || expanded.has(node.uuid)
+        const selected = isStationNode(node) && node.uuid === selectedUuid
         return (
-          <YStack key={group.province} width="100%">
-            <XStack
-              items="center"
-              gap={6}
-              px={8}
-              py={7}
-              rounded={6}
-              cursor="pointer"
-              hoverStyle={{ bg: '$backgroundHover' }}
-              onPress={() => onSelectProvince(group)}
-            >
-              <Text fontSize={10} color="$gray9" width={10}>
-                {provinceOpen ? '▾' : '▸'}
-              </Text>
-              <Text
-                flex={1}
-                minW={0}
-                fontSize={14}
-                fontWeight="600"
-                color="$color"
-                numberOfLines={1}
-              >
-                {group.province}
-              </Text>
-              <Text fontSize={11} color="$gray10">
-                {group.count} 座
-              </Text>
-            </XStack>
-
-            {provinceOpen
-              ? group.cities.map((cityGroup) => {
-                  const cityOpen = forceOpen || expandedCities.has(cityGroup.key)
-                  return (
-                    <YStack key={cityGroup.key} width="100%">
-                      <XStack
-                        items="center"
-                        gap={6}
-                        pl={24}
-                        pr={8}
-                        py={6}
-                        rounded={6}
-                        cursor="pointer"
-                        hoverStyle={{ bg: '$backgroundHover' }}
-                        onPress={() => onSelectCity(cityGroup, group.province)}
-                      >
-                        <Text fontSize={10} color="$gray9" width={10}>
-                          {cityOpen ? '▾' : '▸'}
-                        </Text>
-                        <Text
-                          flex={1}
-                          minW={0}
-                          fontSize={13}
-                          color="$gray11"
-                          numberOfLines={1}
-                        >
-                          {cityGroup.city}
-                        </Text>
-                        <Text fontSize={11} color="$gray10">
-                          {cityGroup.stations.length}
-                        </Text>
-                      </XStack>
-
-                      {cityOpen
-                        ? cityGroup.stations.map((station) => {
-                            const active = station.uuid === selectedUuid
-                            return (
-                              <XStack
-                                key={station.uuid}
-                                items="center"
-                                gap={6}
-                                pl={40}
-                                pr={8}
-                                py={6}
-                                rounded={6}
-                                cursor="pointer"
-                                bg={(active ? '$blue3' : 'transparent') as never}
-                                hoverStyle={{
-                                  bg: (active ? '$blue3' : '$backgroundHover') as never,
-                                }}
-                                onPress={() => onSelectStation(station)}
-                              >
-                                <Text
-                                  flex={1}
-                                  minW={0}
-                                  fontSize={13}
-                                  fontWeight={active ? '600' : '400'}
-                                  color={(active ? '$blue10' : '$color') as never}
-                                  numberOfLines={2}
-                                >
-                                  {station.name}
-                                </Text>
-                              </XStack>
-                            )
-                          })
-                        : null}
-                    </YStack>
-                  )
-                })
-              : null}
+          <YStack key={node.uuid} width="100%">
+            <TreeRow
+              branch={branch}
+              count={Number(node.count ?? 0)}
+              depth={depth}
+              onPress={() => {
+                // 省 / 市只展开收起；选中态只落在电站上
+                if (branch) onToggle(node.uuid)
+                else onSelect(node)
+              }}
+              open={open}
+              selected={selected}
+              title={nodeName(node)}
+            />
+            {branch && open ? (
+              <StationTree
+                depth={depth + 1}
+                expanded={expanded}
+                forceOpen={forceOpen}
+                nodes={node.children ?? []}
+                onSelect={onSelect}
+                onToggle={onToggle}
+                selectedUuid={selectedUuid}
+              />
+            ) : null}
           </YStack>
         )
       })}
@@ -340,16 +460,37 @@ function StationTree({
 export default function StringHealthPage() {
   const { height, width } = useWindowDimensions()
   const wide = width >= 900
+  /** 左栏宽度 / 树可视高度与「电站清洗分析」一致 */
+  const asideWidth = width < 1200 ? 250 : 280
+  const treeMaxHeight = Math.max(height - 340, 320)
+  const { brandColor } = useTemplateConfig()
+  const theme = useTheme()
+  const iconColor = (theme.gray9?.get?.() as string | undefined) ?? brandColor ?? gray[600]
 
   /* -------------------------------- 电站 -------------------------------- */
 
-  const [stations, setStations] = useState<StationRow[]>([])
-  const [stationsLoading, setStationsLoading] = useState(true)
-  const [stationError, setStationError] = useState<null | string>(null)
+  const params = useLocalSearchParams<{ defaultSiteId?: string | string[] }>()
+  const defaultSiteId = useMemo(() => {
+    const raw = params.defaultSiteId
+    const value = Array.isArray(raw) ? raw[0] : raw
+    return String(value ?? '').trim()
+  }, [params.defaultSiteId])
+
+  /** 区域电站树（省 / 市 / 电站，节点 count 为异常组串数） */
+  const [areaNodes, setAreaNodes] = useState<StringAnalysisAreaNode[]>([])
+  /** 顶层 total：左栏「异常组串数量」，与参考页同源 */
+  const [treeTotal, setTreeTotal] = useState(0)
+  const [treeLoading, setTreeLoading] = useState(true)
+  const [treeError, setTreeError] = useState<null | string>(null)
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
   const [stationKeyword, setStationKeyword] = useState('')
-  const [expandedProvinces, setExpandedProvinces] = useState<Set<string>>(() => new Set())
-  const [expandedCities, setExpandedCities] = useState<Set<string>>(() => new Set())
   const [stationUuid, setStationUuid] = useState('')
+
+  /** 电站列表仅用于派单弹窗回填「工作负责人」 */
+  const [stations, setStations] = useState<StationRow[]>([])
+
+  const treeSeq = useRef(0)
+  const stationUuidRef = useRef('')
 
   /* -------------------------------- 批次 / 筛选 -------------------------------- */
 
@@ -391,63 +532,12 @@ export default function StringHealthPage() {
     [stationUuid, stations]
   )
 
-  const stationGroups = useMemo<ProvinceGroup[]>(() => {
-    const provinceMap = new Map<string, Map<string, StationRow[]>>()
-    for (const station of stations) {
-      const { city, province } = regionOf(station)
-      const cityMap = provinceMap.get(province) ?? new Map<string, StationRow[]>()
-      const list = cityMap.get(city) ?? []
-      list.push(station)
-      cityMap.set(city, list)
-      provinceMap.set(province, cityMap)
-    }
-    return [...provinceMap.entries()]
-      .map(([province, cityMap]) => {
-        const cities = [...cityMap.entries()]
-          .map(([city, list]) => ({
-            city,
-            key: `${province}/${city}`,
-            stations: [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')),
-          }))
-          .sort((a, b) => a.city.localeCompare(b.city, 'zh-CN'))
-        return {
-          cities,
-          count: cities.reduce((sum, city) => sum + city.stations.length, 0),
-          province,
-        }
-      })
-      .sort((a, b) => a.province.localeCompare(b.province, 'zh-CN'))
-  }, [stations])
-
-  const filteredGroups = useMemo<ProvinceGroup[]>(() => {
-    const query = stationKeyword.trim().toLowerCase()
-    if (!query) return stationGroups
-    const result: ProvinceGroup[] = []
-    for (const group of stationGroups) {
-      const provinceMatch = group.province.toLowerCase().includes(query)
-      const cities: CityGroup[] = []
-      for (const city of group.cities) {
-        const cityMatch = city.city.toLowerCase().includes(query)
-        const matched =
-          provinceMatch || cityMatch
-            ? city.stations
-            : city.stations.filter((station) =>
-                station.name.toLowerCase().includes(query)
-              )
-        if (matched.length) cities.push({ ...city, stations: matched })
-      }
-      if (cities.length) {
-        result.push({
-          ...group,
-          cities,
-          count: cities.reduce((sum, city) => sum + city.stations.length, 0),
-        })
-      }
-    }
-    return result
-  }, [stationGroups, stationKeyword])
-
   const searching = stationKeyword.trim().length > 0
+
+  const visibleTree = useMemo(
+    () => filterAreaNodes(areaNodes, stationKeyword.trim().toLowerCase()),
+    [areaNodes, stationKeyword]
+  )
 
   const batchLabel = useMemo(() => {
     const batch = batches.find((item) => item.id === batchId)
@@ -465,7 +555,8 @@ export default function StringHealthPage() {
     [batches]
   )
 
-  const abnormalCount = Number(summary?.noPowerGenerationQuantity ?? 0)
+  /** 参考页 tip：区域树接口顶层 total（随批次变化） */
+  const abnormalCount = treeTotal
 
   const summaryCards = useMemo(
     () => [
@@ -511,23 +602,12 @@ export default function StringHealthPage() {
   }, [selectedStation])
 
   const loadStations = useCallback(async () => {
-    setStationsLoading(true)
-    setStationError(null)
     try {
       const body = await getStationPage({ current: 1, pageSize: 500 })
-      const list = body.data ?? []
-      setStations(list)
-      const first = list[0]
-      if (first) {
-        const region = regionOf(first)
-        setExpandedProvinces((prev) => new Set(prev).add(region.province))
-        setExpandedCities((prev) => new Set(prev).add(region.cityKey))
-        setStationUuid((prev) => prev || first.uuid)
-      }
-    } catch (err) {
-      setStationError(errorMessage(err))
-    } finally {
-      setStationsLoading(false)
+      setStations(body.data ?? [])
+    } catch {
+      // 仅用于「工作负责人」回填，失败不影响左侧电站树
+      setStations([])
     }
   }, [])
 
@@ -551,10 +631,79 @@ export default function StringHealthPage() {
     }
   }, [])
 
+  /**
+   * 左侧区域树 + 「异常组串数量」。
+   * 与参考页一致：`areaLevel=2&stringHealthBatchId=<批次>`，不传等级过滤，
+   * 接口顶层 `total` 即异常组串总数，节点 `count` 为该区域/电站的异常组串数。
+   */
+  const loadAreaTree = useCallback(
+    async (batch: string, preferredUuid?: string) => {
+      if (!batch) {
+        setTreeLoading(false)
+        return
+      }
+      const seq = treeSeq.current + 1
+      treeSeq.current = seq
+      setTreeLoading(true)
+      setTreeError(null)
+      try {
+        const body = await getStringAnalysisAreaTree({
+          areaLevel: 2,
+          stringHealthBatchId: batch,
+        })
+        if (treeSeq.current !== seq) return
+        const nodes = Array.isArray(body.data) ? body.data : []
+        setAreaNodes(nodes)
+        setTreeTotal(Number(body.total ?? 0))
+
+        // 默认选中：当前电站 > 路由参数 defaultSiteId > 第一座电站（参考页 selectFirstLeaf）
+        const current = preferredUuid || stationUuidRef.current
+        const keep = current ? findStationNode(nodes, current) : null
+        const target =
+          keep ??
+          (defaultSiteId ? findStationNode(nodes, defaultSiteId) : null) ??
+          firstStationNode(nodes)
+
+        if (target) {
+          const path = findNodePath(nodes, target.uuid) ?? [target]
+          setExpandedKeys((prev) => {
+            const next = new Set(prev)
+            for (const node of path.slice(0, -1)) next.add(node.uuid)
+            return next
+          })
+          stationUuidRef.current = target.uuid
+          setStationUuid(target.uuid)
+        } else {
+          stationUuidRef.current = ''
+          setStationUuid('')
+        }
+      } catch (err) {
+        if (treeSeq.current !== seq) return
+        setAreaNodes([])
+        setTreeTotal(0)
+        setTreeError(errorMessage(err))
+      } finally {
+        if (treeSeq.current === seq) setTreeLoading(false)
+      }
+    },
+    [defaultSiteId]
+  )
+
   useEffect(() => {
     void loadStations()
     void loadBatches()
   }, [loadBatches, loadStations])
+
+  /* 批次变化 → 重新拉区域树与异常组串数量（并保持当前电站，找不到则回退第一座） */
+  useEffect(() => {
+    if (!batchId) {
+      setTreeLoading(false)
+      setAreaNodes([])
+      setTreeTotal(0)
+      return
+    }
+    void loadAreaTree(batchId)
+  }, [batchId, loadAreaTree])
 
   const load = useCallback(
     async (
@@ -605,49 +754,22 @@ export default function StringHealthPage() {
     void load(1, stationUuid, batchId, appliedLevels, pageSize)
   }, [appliedLevels, batchId, load, pageSize, stationUuid])
 
-  const selectStation = useCallback((station: StationRow) => {
-    const region = regionOf(station)
-    setStationUuid(station.uuid)
-    setExpandedProvinces((prev) => new Set(prev).add(region.province))
-    setExpandedCities((prev) => new Set(prev).add(region.cityKey))
+  const selectStation = useCallback((node: StringAnalysisAreaNode) => {
+    if (!isStationNode(node)) return
+    stationUuidRef.current = node.uuid
+    setStationUuid(node.uuid)
     setPage(1)
   }, [])
 
-  /** 点击省：展开并选中其下第一座电站（明细必须按电站查询） */
-  const toggleProvince = (group: ProvinceGroup) => {
-    const opening = !expandedProvinces.has(group.province)
-    setExpandedProvinces((prev) => {
+  /** 省 / 市节点只负责展开、收起；选中态只落在电站上，同一时刻仅一座电站 */
+  const toggleNode = useCallback((key: string) => {
+    setExpandedKeys((prev) => {
       const next = new Set(prev)
-      if (opening) next.add(group.province)
-      else next.delete(group.province)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
-    if (!opening) return
-    const first = group.cities.flatMap((city) => city.stations)[0]
-    if (first) {
-      setExpandedCities((prev) => new Set(prev).add(regionOf(first).cityKey))
-      setStationUuid(first.uuid)
-      setPage(1)
-    }
-  }
-
-  /** 点击市：展开并选中其下第一座电站 */
-  const toggleCity = (cityGroup: CityGroup, province: string) => {
-    const opening = !expandedCities.has(cityGroup.key)
-    setExpandedCities((prev) => {
-      const next = new Set(prev)
-      if (opening) next.add(cityGroup.key)
-      else next.delete(cityGroup.key)
-      return next
-    })
-    if (!opening) return
-    const first = cityGroup.stations[0]
-    if (first) {
-      setExpandedProvinces((prev) => new Set(prev).add(province))
-      setStationUuid(first.uuid)
-      setPage(1)
-    }
-  }
+  }, [])
 
   const handleBatchChange = (id: string) => {
     setBatchId(id)
@@ -834,22 +956,28 @@ export default function StringHealthPage() {
         items="flex-start"
         gap={16}
       >
-        {/* 左侧：选择电站 */}
-        <YStack
-          width={wide ? 280 : '100%'}
-          shrink={0}
-          bg="$backgroundStrong"
-          borderWidth={1}
-          borderColor="$borderColor"
-          rounded={12}
+        {/* 左侧：选择电站（与「电站清洗分析」同一套左栏） */}
+        <CardBox
+          width={wide ? asideWidth : '100%'}
           p={12}
           gap={10}
+          shrink={0}
         >
           <XStack width="100%" items="center" justify="space-between" gap={8}>
             <Text fontSize={18} fontWeight="600" color="$color">
               选择电站
             </Text>
-            <ToolbarIcons onRefresh={() => void loadStations()} />
+            <XStack items="center" gap={2}>
+              <IconAction
+                label="刷新"
+                onPress={() => {
+                  void loadAreaTree(batchId, stationUuidRef.current)
+                  refreshRows()
+                }}
+              >
+                <RefreshIcon color={iconColor} size={16} />
+              </IconAction>
+            </XStack>
           </XStack>
 
           <AppInput
@@ -857,31 +985,36 @@ export default function StringHealthPage() {
             onChangeText={setStationKeyword}
             placeholder="请输入查询"
             allowClear
+            prefix={<Search color={iconColor} size={14} strokeWidth={1.75} />}
           />
 
           <XStack
-            bg="$orange2"
+            bg="$yellow5"
             borderWidth={1}
-            borderColor="$orange7"
+            borderColor="$yellow9"
             px={10}
-            py={6}
+            py={5}
             rounded={4}
           >
-            <Text fontSize={14} color="$orange10">
+            <Text fontSize={14} color="$yellow10">
               异常组串数量：
-              <Text fontSize={14} fontWeight="600" color="$orange10">
+              <Text fontSize={14} fontWeight="600" color="$yellow10">
                 {abnormalCount}
               </Text>{' '}
               个
             </Text>
           </XStack>
 
-          {stationError ? (
+          {treeError ? (
             <YStack gap={6}>
               <Text fontSize={12} color="$red10">
-                {stationError}
+                {treeError}
               </Text>
-              <AppButton size="sm" variant="outline" onPress={() => void loadStations()}>
+              <AppButton
+                size="sm"
+                variant="outline"
+                onPress={() => void loadAreaTree(batchId, stationUuidRef.current)}
+              >
                 重新加载电站
               </AppButton>
             </YStack>
@@ -889,29 +1022,28 @@ export default function StringHealthPage() {
 
           <ScrollView
             width="100%"
-            maxH={wide ? Math.max(360, height - 340) : 320}
-            showsVerticalScrollIndicator
+            maxH={wide ? treeMaxHeight : 320}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
           >
-            {stationsLoading ? (
+            {treeLoading ? (
               <YStack width="100%" items="center" py={24}>
                 <Spinner size="small" color="$gray9" />
               </YStack>
-            ) : filteredGroups.length === 0 ? (
+            ) : visibleTree.length === 0 ? (
               <EmptyState text="暂无电站" compact />
             ) : (
               <StationTree
-                expandedCities={expandedCities}
-                expandedProvinces={expandedProvinces}
+                expanded={expandedKeys}
                 forceOpen={searching}
-                groups={filteredGroups}
-                onSelectCity={toggleCity}
-                onSelectProvince={toggleProvince}
-                onSelectStation={selectStation}
+                nodes={visibleTree}
+                onSelect={selectStation}
+                onToggle={toggleNode}
                 selectedUuid={stationUuid}
               />
             )}
           </ScrollView>
-        </YStack>
+        </CardBox>
 
         {/* 右侧：统计 → 筛选 → 表格 */}
         <YStack

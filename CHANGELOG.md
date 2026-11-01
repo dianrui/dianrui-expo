@@ -49,10 +49,22 @@
 - OAM 国内首页 now reads the live dashboard APIs (`/statistics`, `/progress`, `/progress/operationManager`, `/progress/site`) with a 30-minute auto refresh, so 当年/当月发电量 track the original site instead of a frozen snapshot.
 - Navigation rebuilt from the OAM platform menu; unported pages open a shared migration placeholder.
 - Sign-in prefills optional dev credentials from gitignored `EXPO_PUBLIC_*` variables only.
+- 国内首页「运维经理看板」的经理卡可点击：跳转运维目标看板并预选该经理，对应参考页 `/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName` 深链（本地走 `?chargeperson=姓名`）。
+- 运维目标看板接受 `chargeperson` / `fullName` 查询参数；姓名不在「运维经理」下拉列表时仍按该姓名查询，并把它补进下拉选项。
+
+### Changed
+- 异常组串派单左栏改用参考站同一个区域树接口 `power_station/v3/getAreaTreePowerStationList`（`areaLevel=2` + 当前批次）：「异常组串数量」取接口顶层 `total`（随批次变化），省/市/电站节点显示各自的异常组串数 `count`，并支持 `defaultSiteId` 深链选中电站。
+- 异常组串派单左栏的电站选择区对齐「电站清洗分析」：标题 + 刷新、带搜索图标的查询框、「异常组串数量」提示条、复选外观的**单选**电站树（省/市节点只负责展开收起），同一时刻只能选中一个电站。
+- 电站组串分析左栏的电站选择区对齐「电站清洗分析」：标题 + 刷新、带搜索图标的查询框、「异常组串数量」提示条、复选外观的**单选**电站树（省/市节点只负责展开收起），同一时刻只能选中一个电站；树默认折叠，重新查询时保留用户已展开的层级。
+- 运维目标看板按参考页重做电站卡：柱状「发电完成」+ 虚线「发电目标」组合图、圆环达成率、概览四项指标右对齐（原来是指标卡栅格），情况说明备注带 Tooltip。
+- 运维目标看板「情况说明」弹窗改为参考页的多类型表格：问题类型 / 说明 / 一键清除，行取自 `abnormal_type` 字典（污染·故障·纠纷），已保存内容取 `siteExceptionFactor/list/{siteUuid}`，保存走 `siteExceptionFactor/save` 且只提交有内容的行；与电站看板的同名弹窗保持一致。
+- 新增 `components/charts/BarLineChart.tsx`（柱+折线）与 `components/charts/RingProgress.tsx`（圆环进度）。
 
 ### Fixed
 - Password inputs on web rendered as plain text because Tamagui ignores `secureTextEntry`; `AppInput` now sets `type="password"` so the 显示/隐藏 toggle works.
 - 运维经理看板 funnel: each layer's percentage was drawn on the layer's bottom edge (`centerY + 11`); it now uses the original chart's baseline (`centerY + 3`) and cone geometry, so the values sit in the vertical center of every layer.
+- 移动端国内首页：运维经理卡纵向堆叠时信息块被 `flex: 1` 压成 0 高度，漏斗盖住文字；图卡头部操作区（含「导出」）在窄屏溢出被裁掉。
+- 移动端运维目标看板：概览指标、省份汇总、电站三项目标在窄屏横向溢出。
 
 ## [1.0.0] — 2026-10-31
 
