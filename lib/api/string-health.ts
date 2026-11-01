@@ -95,3 +95,46 @@ export function getStringHealthPage(params: StringHealthParams) {
     { params }
   )
 }
+
+/**
+ * 由异常组串自动生成组串维护工单。
+ *
+ * 源接口：`POST /aofei-power-station/PowerStation/string_management/createWorkOrderStringHealth`
+ * （aofeine 后端存在但抓包时未取得请求体，字段按业务含义发送；后端返回错误时原样提示）。
+ *
+ * 一张工单包含多个组串任务（`stringHealthIdList`），即「多任务」。
+ */
+export type CreateStringHealthOrderPayload = {
+  /** 工单名称 */
+  workOrderName: string
+  /** 工作负责人姓名 */
+  responsiblePerson: string
+  /** 接单人姓名（可选） */
+  operationMan?: string
+  /** 备注 */
+  remark?: string
+  /** 统计批次 */
+  stringHealthBatchId?: string
+  /** 电站 uuid */
+  siteUuid?: string
+  /** 选中的组串健康度记录 id（一张工单的多个任务） */
+  stringHealthIdList: string[]
+  /** 兼容后端另一种命名的入参 */
+  stringHealthIds?: string[]
+  /** 工单类型（组串维护单） */
+  workOrderType?: string
+}
+
+export function createWorkOrderStringHealth(payload: CreateStringHealthOrderPayload) {
+  return request<unknown>(
+    '/api/aofei-power-station/PowerStation/string_management/createWorkOrderStringHealth',
+    {
+      method: 'POST',
+      body: {
+        ...payload,
+        stringHealthIds: payload.stringHealthIds ?? payload.stringHealthIdList,
+        workOrderType: payload.workOrderType ?? 'STRING_UPHOLD_ORDER',
+      },
+    }
+  )
+}

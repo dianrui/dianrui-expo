@@ -1,4 +1,4 @@
-# Dianrui Admin
+# 电睿智能平台（Dianrui）
 
 Cross-platform admin console for **web, iOS, and Android**, built with [Expo](https://expo.dev) SDK 57, [Expo Router](https://docs.expo.dev/router/introduction/), and [Tamagui](https://tamagui.dev).
 

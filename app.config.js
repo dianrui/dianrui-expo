@@ -3,9 +3,9 @@ const forGithubPages = process.env.GITHUB_PAGES === '1'
 
 /** @type {import('expo/config').ExpoConfig} */
 const expoConfig = {
-  name: '点瑞',
+  name: '电睿智能平台',
   slug: 'dianrui-expo',
-  description: '基于 Expo 与 Tamagui 构建的跨平台电站运维管理控制台。',
+  description: '电睿智能平台 —— 光伏电站运维与营账结算一体化控制台。',
   version: '1.0.2',
   orientation: 'default',
   icon: './assets/images/icon.png',

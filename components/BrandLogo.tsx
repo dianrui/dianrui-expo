@@ -1,43 +1,39 @@
 import { Link } from 'expo-router'
+import { Image } from 'expo-image'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { useSidebar } from '@/context/SidebarContext'
-import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
+
+/** 电睿品牌 logo（透明底 PNG），侧栏折叠时只保留图标。 */
+const LOGO = require('@/assets/images/logo.png')
 
 export function BrandLogo() {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar()
   const { resolvedTheme } = useThemeMode()
-  const { brandColor } = useTemplateConfig()
   const wide = isExpanded || isHovered || isMobileOpen
 
   return (
     <Link href="/" asChild>
       <XStack items="center" gap="$2" cursor="pointer" pressStyle={{ opacity: 0.85 }}>
-        <YStack
-          width={32}
-          height={32}
-          rounded={8}
-          items="center"
-          justify="center"
-          bg={brandColor as any}
-        >
-          <Text color="#fff" fontWeight="700" fontSize={14}>
-            点
-          </Text>
-        </YStack>
+        <Image
+          source={LOGO}
+          style={{ width: 36, height: 36 }}
+          contentFit="contain"
+          accessibilityLabel="电睿智能平台"
+        />
         {wide ? (
           <YStack>
             <Text
-              fontSize={20}
+              fontSize={19}
               fontWeight="700"
               color={resolvedTheme === 'dark' ? '#fff' : '#101828'}
               letterSpacing={-0.3}
             >
-              点瑞
+              电睿智能平台
             </Text>
             <Text fontSize={10} color="$gray10" mt={-2}>
-              电站运维管理平台
+              光伏电站运维与营账结算
             </Text>
           </YStack>
         ) : null}

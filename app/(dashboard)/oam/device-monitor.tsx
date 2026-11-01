@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useWindowDimensions } from 'react-native'
+import { Camera as CameraIcon, Maximize2, RefreshCw } from 'lucide-react-native'
+import { Platform, useWindowDimensions } from 'react-native'
 import Svg, { Line, Polygon, Rect, Text as SvgText } from 'react-native-svg'
 import { Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { useContainerWidth } from '@/components/useContainerWidth'
+import { Checkbox } from '@/components/form/Checkbox'
 import { AppSelect } from '@/components/form/Select'
 import { ChartCard } from '@/components/kit/ChartCard'
 import { DateField } from '@/components/kit/DateField'
 import { Descriptions } from '@/components/kit/Descriptions'
 import { EmptyState } from '@/components/kit/EmptyState'
+import { KitProgress } from '@/components/kit/Progress'
 import { Statistic } from '@/components/kit/Statistic'
 import { TableTabs } from '@/components/kit/TableTabs'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
@@ -20,6 +23,7 @@ import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
 import {
+  getDeviceByIot,
   getGaugeRealtime,
   getHistoryDev,
   getHistoryGaugeTable,
@@ -187,6 +191,34 @@ function statusOf(state?: string): { label: string; variant: TagVariant } {
     : { label: '正常', variant: 'success' }
 }
 
+type DeviceKind = 'camera' | 'gauge' | 'inverter' | 'municipal' | 'robot'
+
+/**
+ * 设备类型归一化：OAM 的 `getDeviceByStation` 只返回中文 `title`
+ * （计量表 / 逆变器 / 摄像头…），没有 `deviceType` 字段；营账接口则相反。
+ * 与参考页 `deviceTypeOf` 一致，按标题关键字兜底，避免整页落到「待接入」。
+ */
+function deviceKindOf(device: MonitorDevice | null): DeviceKind {
+  const raw = `${device?.deviceType ?? ''} ${device?.title ?? ''} ${device?.name ?? ''}`.toLowerCase()
+  if (raw.includes('逆变器') || raw.includes('inverter')) return 'inverter'
+  if (raw.includes('摄像头') || raw.includes('camera')) return 'camera'
+  if (raw.includes('市电') || raw.includes('municipal')) return 'municipal'
+  if (raw.includes('机器人') || raw.includes('robot')) return 'robot'
+  if (
+    raw.includes('计量表') ||
+    raw.includes('总表') ||
+    raw.includes('电表') ||
+    raw.includes('gauge')
+  ) {
+    return 'gauge'
+  }
+  const declared = String(device?.deviceType ?? '')
+  if (declared === 'camera' || declared === 'inverter' || declared === 'municipal' || declared === 'robot') {
+    return declared
+  }
+  return 'gauge'
+}
+
 /* -------------------------------------------------------------------------- */
 /* 设备概要                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -199,7 +231,8 @@ function DeviceHeader({
   info: MonitorDevice | null
 }) {
   const status = statusOf(info?.alarmstate ?? device.alarmstate)
-  const isInverter = device.deviceType === 'inverter'
+  const kind = deviceKindOf(device)
+  const isInverter = kind === 'inverter'
 
   return (
     <YStack width="100%" gap={10}>
@@ -211,24 +244,36 @@ function DeviceHeader({
       </XStack>
 
       {info ? (
-        <Descriptions
-          bordered
-          columns={3}
-          items={[
+        <XStack width="100%" flexWrap="wrap" gap={12}>
+          {[
             { label: '设备SN', value: display(info.sn) },
+            { label: '设备类型', value: DEVICE_TYPE_LABELS[kind] ?? display(kind) },
             { label: '设备型号', value: display(info.model) },
             ...(isInverter
               ? [
                   { label: '额定输出功率(W)', value: display(info.value) },
-                  {
-                    label: '并网后有效运行时长(h)',
-                    value: display(info.effective),
-                  },
+                  { label: '并网后有效运行时长(h)', value: display(info.effective) },
                 ]
               : []),
-          ]}
-          size="sm"
-        />
+          ].map((field) => (
+            <YStack
+              key={field.label}
+              flex={1}
+              minW={160}
+              gap={2}
+              p={10}
+              rounded={6}
+              bg="$gray2"
+            >
+              <Text fontSize={12} color="$gray10" numberOfLines={1}>
+                {field.label}
+              </Text>
+              <Text fontSize={14} color="$color" numberOfLines={1}>
+                {field.value}
+              </Text>
+            </YStack>
+          ))}
+        </XStack>
       ) : null}
     </YStack>
   )
@@ -315,6 +360,102 @@ function GaugeTableView({ data }: { data: GaugeRealtime | null }) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* 摄像头实时                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 摄像头实时画面 —— 对照 `device-monitor/modules/camera-realtime.vue`：
+ * 通过 `getDeviceByIot(device.id)` 取 `dynamicValueVOs[0].value` 作为流标识，
+ * 拼出源站 FLV 地址。Expo 端不做 FLV 播放，按源站占位画面展示 LIVE + 流地址。
+ */
+function CameraView({
+  device,
+  error,
+  loading,
+  onRefresh,
+  stream,
+}: {
+  device: MonitorDevice
+  error: null | string
+  loading: boolean
+  onRefresh: () => void
+  stream: string
+}) {
+  const streamUrl = stream
+    ? `https://hemurtmp.lanqie.cn:8083/live.flv?rtmpport=1935&app=live&stream=${stream}`
+    : ''
+
+  return (
+    <YStack width="100%" gap={12}>
+      <YStack
+        width="100%"
+        height={380}
+        rounded={8}
+        overflow="hidden"
+        bg="#18181b"
+        items="center"
+        justify="center"
+        position="relative"
+        px={16}
+      >
+        {loading ? (
+          <Spinner size="large" color="#a1a1aa" />
+        ) : streamUrl ? (
+          <>
+            <XStack position="absolute" t={12} l={12} items="center" gap={8} z={2}>
+              <YStack width={8} height={8} rounded={4} bg="#ef4444" />
+              <Tag variant="error">直播中</Tag>
+            </XStack>
+            <CameraIcon color="#a1a1aa" size={72} />
+            <Text fontSize={14} color="#a1a1aa" mt={12}>
+              实时画面
+            </Text>
+            <Text fontSize={12} color="#71717a" mt={4}>
+              {device.name}（{device.sn}）
+            </Text>
+            <Text
+              position="absolute"
+              b={0}
+              l={0}
+              r={0}
+              px={12}
+              py={8}
+              bg="rgba(0,0,0,0.4)"
+              fontSize={12}
+              color="#a1a1aa"
+              numberOfLines={1}
+            >
+              流地址：{streamUrl}
+            </Text>
+          </>
+        ) : (
+          <>
+            <CameraIcon color="#71717a" size={72} />
+            <Text fontSize={14} color="#a1a1aa" mt={12}>
+              摄像头离线
+            </Text>
+            <Text fontSize={12} color="#71717a" mt={4}>
+              {device.name}（{device.sn}）
+            </Text>
+          </>
+        )}
+      </YStack>
+
+      {error ? <Alert variant="error" title="摄像头流加载失败" message={error} /> : null}
+
+      <XStack items="center" justify="space-between" gap={12} flexWrap="wrap">
+        <Text fontSize={12} color="$gray10" flex={1} minW={200}>
+          源站使用视频流；本端暂以占位画面展示流信息，不播放视频。
+        </Text>
+        <AppButton size="sm" variant="default" onPress={onRefresh}>
+          重新获取流
+        </AppButton>
+      </XStack>
+    </YStack>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
 /* 逆变器实时                                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -368,6 +509,18 @@ function InverterView({ data, sn }: { data: InverterRealtime | null; sn: string 
     ],
     [data]
   )
+
+  /** 转化率：优先用接口下发的转换效率；缺失时按「交流输出 / 直流输入」计算。 */
+  const conversion = useMemo(() => {
+    const dcPowerW = num(data?.dcPower?.pdc)
+    const acPowerKw = num(data?.power?.p)
+    const raw = num(data?.transFactor?.tf ?? data?.tf)
+    const apiRate = raw > 0 && raw <= 1.5 ? raw * 100 : raw
+    const computedRate =
+      dcPowerW > 0 && acPowerKw > 0 ? (acPowerKw * 1000 * 100) / dcPowerW : 0
+    const rate = Math.max(0, Math.min(100, apiRate > 0 ? apiRate : computedRate))
+    return { acPowerKw, dcPowerW, rate }
+  }, [data])
 
   const dcRows = useMemo(
     () =>
@@ -474,6 +627,49 @@ function InverterView({ data, sn }: { data: InverterRealtime | null; sn: string 
 
   return (
     <YStack width="100%" gap={16}>
+      {/* 逆变器转化率 */}
+      <CardBox p={16} gap={14}>
+        <XStack width="100%" items="center" justify="space-between" gap={12} flexWrap="wrap">
+          <YStack gap={2}>
+            <Text fontSize={13} color="$gray10">
+              逆变器转化率
+            </Text>
+            <XStack items="flex-end" gap={6}>
+              <Text fontSize={30} fontWeight="700" lineHeight={36} color="$color">
+                {conversion.rate.toFixed(1)}
+              </Text>
+              <Text fontSize={14} color="$gray10" mb={5}>
+                %
+              </Text>
+            </XStack>
+          </YStack>
+
+          <XStack gap={24} flexWrap="wrap">
+            <YStack gap={2} minW={110}>
+              <Text fontSize={12} color="$gray10">
+                直流输入功率
+              </Text>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                {conversion.dcPowerW} W
+              </Text>
+            </YStack>
+            <YStack gap={2} minW={110}>
+              <Text fontSize={12} color="$gray10">
+                交流输出功率
+              </Text>
+              <Text fontSize={16} fontWeight="600" color="$color">
+                {conversion.acPowerKw} kW
+              </Text>
+            </YStack>
+          </XStack>
+        </XStack>
+
+        <KitProgress value={conversion.rate} showLabel />
+        <Text fontSize={12} color="$gray10">
+          转化率 = 交流输出功率 / 直流输入功率，目标区间 95% - 99%。
+        </Text>
+      </CardBox>
+
       {/* 示意图 + 运行指标 */}
       <XStack width="100%" flexDirection={stacked ? 'column' : 'row'} gap={16}>
         <CardBox flex={1} bg="$gray2" items="center" justify="center" p={16} minW={0}>
@@ -533,7 +729,7 @@ function InverterView({ data, sn }: { data: InverterRealtime | null; sn: string 
         bordered
         columns={3}
         items={[
-          { label: '转换效率(%)', value: `${num(data?.transFactor?.tf ?? data?.tf)} %` },
+          { label: '转换效率(%)', value: `${conversion.rate.toFixed(1)} %` },
           { label: '环境温度(℃)', value: `${num(data?.temp?.tcin)} ℃` },
           { label: '设备状态', value: statusLabel },
         ]}
@@ -703,6 +899,8 @@ function HistoryPanel({
 export default function DeviceMonitorPage() {
   const { width } = useWindowDimensions()
   const wide = width >= WIDE_BREAKPOINT
+  const theme = useTheme()
+  const iconColor = theme.gray11?.get?.() ?? gray[600]
 
   const [stations, setStations] = useState<Array<{ label: string; value: string }>>([])
   const [stationsLoading, setStationsLoading] = useState(true)
@@ -717,14 +915,18 @@ export default function DeviceMonitorPage() {
   const [info, setInfo] = useState<MonitorDevice | null>(null)
   const [gauge, setGauge] = useState<GaugeRealtime | null>(null)
   const [inverter, setInverter] = useState<InverterRealtime | null>(null)
+  const [cameraStream, setCameraStream] = useState('')
+  const [cameraLoading, setCameraLoading] = useState(false)
+  const [cameraError, setCameraError] = useState<null | string>(null)
+  const [autoRefresh, setAutoRefresh] = useState(true)
   const [dataLoading, setDataLoading] = useState(false)
   const [dataError, setDataError] = useState<null | string>(null)
   const [tab, setTab] = useState<'history' | 'real'>('real')
 
   const requestRef = useRef(0)
 
-  const supportsHistory = ['gauge', 'inverter'].includes(device?.deviceType ?? '')
-  const deviceType = device?.deviceType === 'inverter' ? 'inverter' : 'gauge'
+  const supportsHistory = ['gauge', 'inverter'].includes(deviceKindOf(device))
+  const deviceType = deviceKindOf(device) === 'inverter' ? 'inverter' : 'gauge'
 
   const loadStations = useCallback(async () => {
     setStationsLoading(true)
@@ -755,6 +957,8 @@ export default function DeviceMonitorPage() {
       setInfo(null)
       setGauge(null)
       setInverter(null)
+      setCameraStream('')
+      setCameraError(null)
     }
     try {
       let meta: MonitorDevice | null = null
@@ -767,16 +971,37 @@ export default function DeviceMonitorPage() {
       if (requestRef.current !== requestId) return
       setInfo(meta ?? null)
 
-      if (target.deviceType === 'inverter') {
+      const kind = deviceKindOf(target)
+      if (kind === 'inverter') {
         const data = await getInverterRealtime(target.sn)
         if (requestRef.current !== requestId) return
         setInverter(data)
         setGauge(null)
-      } else if (target.deviceType === 'gauge') {
+      } else if (kind === 'gauge') {
         const data = await getGaugeRealtime(target.sn)
         if (requestRef.current !== requestId) return
         setGauge(data)
         setInverter(null)
+      } else if (kind === 'camera') {
+        setCameraLoading(true)
+        setCameraError(null)
+        if (!target.id) {
+          setCameraStream('')
+          setCameraError('设备缺少 ID，无法获取摄像头流地址')
+          setCameraLoading(false)
+        } else {
+          try {
+            const data = await getDeviceByIot(target.id)
+            if (requestRef.current !== requestId) return
+            setCameraStream(String(data?.dynamicValueVOs?.[0]?.value ?? '').trim())
+          } catch (err) {
+            if (requestRef.current !== requestId) return
+            setCameraStream('')
+            setCameraError(errorMessage(err, '摄像头流地址加载失败'))
+          } finally {
+            if (requestRef.current === requestId) setCameraLoading(false)
+          }
+        }
       }
       setDataError(null)
     } catch (err) {
@@ -798,6 +1023,8 @@ export default function DeviceMonitorPage() {
       setInfo(null)
       setGauge(null)
       setInverter(null)
+      setCameraStream('')
+      setCameraError(null)
       setDataError(null)
       setTab('real')
       try {
@@ -826,15 +1053,15 @@ export default function DeviceMonitorPage() {
     void loadDevices(stationUuid)
   }, [loadDevices, stationUuid])
 
-  // 实时数据 5 分钟轮询（与参考页一致）
+  // 实时数据 5 分钟轮询（与参考页一致；可关闭）
   useEffect(() => {
-    if (!device) return
-    if (device.deviceType !== 'inverter' && device.deviceType !== 'gauge') return
+    if (!device || !autoRefresh) return
+    if (!['camera', 'gauge', 'inverter'].includes(deviceKindOf(device))) return
     const timer = setInterval(() => {
       void loadDeviceData(device, true)
     }, POLL_INTERVAL)
     return () => clearInterval(timer)
-  }, [device, loadDeviceData])
+  }, [autoRefresh, device, loadDeviceData])
 
   const selectDevice = (target: MonitorDevice) => {
     setDevice(target)
@@ -852,31 +1079,95 @@ export default function DeviceMonitorPage() {
   )
 
   const realtimeContent = () => {
-    if (device?.deviceType === 'inverter') {
+    const kind = deviceKindOf(device)
+    if (kind === 'inverter') {
       return inverter ? (
-        <InverterView data={inverter} sn={device.sn} />
+        <InverterView data={inverter} sn={device?.sn ?? ''} />
       ) : (
         <EmptyState text="暂无实时数据" />
       )
     }
-    if (device?.deviceType === 'gauge') {
+    if (kind === 'gauge') {
       return gauge ? <GaugeTableView data={gauge} /> : <EmptyState text="暂无实时数据" />
     }
-    const typeLabel = DEVICE_TYPE_LABELS[device?.deviceType ?? ''] ?? device?.deviceType ?? ''
+    if (kind === 'camera' && device) {
+      return (
+        <CameraView
+          device={device}
+          error={cameraError}
+          loading={cameraLoading}
+          onRefresh={() => void loadDeviceData(device)}
+          stream={cameraStream}
+        />
+      )
+    }
+    const typeLabel = DEVICE_TYPE_LABELS[kind] ?? kind
     return (
       <YStack width="100%" gap={12}>
         <Alert
           variant="info"
           title={`${typeLabel}实时数据待接入`}
-          message="该设备类型的实时数据接口尚未接入，接入后按参考页展示摄像头 / 市电监测 / 干刷机器人的实时数据。"
+          message="该设备类型的实时数据接口尚未接入，接入后按参考页展示市电监测 / 干刷机器人的实时数据。"
         />
         <EmptyState text="暂无数据" />
       </YStack>
     )
   }
 
+  const handleRefresh = () => {
+    if (device) {
+      void loadDeviceData(device)
+      return
+    }
+    if (stationUuid) {
+      void loadDevices(stationUuid)
+      return
+    }
+    void loadStations()
+  }
+
+  const toggleFullscreen = () => {
+    if (Platform.OS !== 'web') return
+    const doc = (globalThis as { document?: any }).document
+    if (!doc) return
+    if (doc.fullscreenElement) {
+      void doc.exitFullscreen?.()
+    } else {
+      void doc.documentElement?.requestFullscreen?.()
+    }
+  }
+
   return (
-    <PageShell title="设备监测">
+    <PageShell
+      title="设备监测"
+      extra={
+        <XStack items="center" gap={12} flexWrap="wrap" justify="flex-end">
+          <Checkbox
+            label="自动刷新（5 分钟）"
+            checked={autoRefresh}
+            onChange={setAutoRefresh}
+          />
+          <AppButton
+            size="sm"
+            variant="default"
+            startIcon={<RefreshCw color={iconColor} size={16} />}
+            onPress={handleRefresh}
+          >
+            刷新
+          </AppButton>
+          {Platform.OS === 'web' ? (
+            <AppButton
+              size="sm"
+              variant="default"
+              startIcon={<Maximize2 color={iconColor} size={16} />}
+              onPress={toggleFullscreen}
+            >
+              全屏
+            </AppButton>
+          ) : null}
+        </XStack>
+      }
+    >
       <CardBox p={wide ? 24 : 16} gap={16}>
         {/* 电站 / 设备选择 */}
         <XStack width="100%" items="center" gap={12} flexWrap="wrap">

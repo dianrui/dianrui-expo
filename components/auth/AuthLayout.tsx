@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'expo-router'
+import { Image } from 'expo-image'
 import { useWindowDimensions } from 'react-native'
 import { ScrollView, Text, XStack, YStack } from 'tamagui'
 
-import { NavIcon } from '@/components/icons'
 import { ThemeToggleButton } from '@/components/ThemeToggleButton'
-import { useTemplateConfig } from '@/context/TemplateConfigContext'
+
+/** 电睿品牌 logo（透明底 PNG） */
+const LOGO = require('@/assets/images/logo.png')
 
 /** Auth panel width matches the Vue reference `md:max-w-md` form column. */
 const FORM_MAX_WIDTH = 420
@@ -13,21 +15,13 @@ const FORM_MAX_WIDTH = 420
 const ASIDE_BREAKPOINT = 1024
 
 function BrandMark({ size }: { size: number }) {
-  const { brandColor } = useTemplateConfig()
-
   return (
-    <YStack
-      width={size}
-      height={size}
-      rounded={size / 4}
-      items="center"
-      justify="center"
-      bg={brandColor as never}
-    >
-      <Text color="#fff" fontWeight="700" fontSize={size * 0.45}>
-        点
-      </Text>
-    </YStack>
+    <Image
+      source={LOGO}
+      style={{ width: size, height: size }}
+      contentFit="contain"
+      accessibilityLabel="电睿智能平台"
+    />
   )
 }
 
@@ -39,7 +33,6 @@ function BrandMark({ size }: { size: number }) {
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions()
-  const { brandColor } = useTemplateConfig()
   const showAside = width >= ASIDE_BREAKPOINT
 
   return (
@@ -65,7 +58,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
                   >
                     <BrandMark size={36} />
                     <Text fontSize={18} fontWeight="600" color="$color">
-                      点瑞
+                      电睿智能平台
                     </Text>
                   </XStack>
                 </Link>
@@ -88,16 +81,12 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             py={40}
           >
             <YStack items="center" maxW={360}>
-              <YStack
-                width={160}
-                height={160}
-                rounded={32}
-                items="center"
-                justify="center"
-                bg={brandColor as never}
-              >
-                <NavIcon name="grid" color="#fff" size={72} />
-              </YStack>
+              <Image
+                source={LOGO}
+                style={{ width: 180, height: 180 }}
+                contentFit="contain"
+                accessibilityLabel="电睿智能平台"
+              />
               <XStack width="100%" justify="center" mt={24}>
                 <Text
                   fontSize={24}
@@ -133,7 +122,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           >
             <BrandMark size={40} />
             <Text fontSize={20} fontWeight="600" color="$color">
-              点瑞
+              电睿智能平台
             </Text>
           </XStack>
         </Link>

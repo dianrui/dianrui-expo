@@ -145,3 +145,112 @@ export async function request<T>(path: string, options?: RequestOptions): Promis
 export async function requestBody<T>(path: string, options?: RequestOptions) {
   return requestEnvelope<T>(path, options)
 }
+
+/* -------------------------------------------------------------------------- */
+/* 文件上传 / 下载                                                            */
+/* -------------------------------------------------------------------------- */
+
+/** 待上传的文件：Web 端带 `file`（File），原生端只有本地 `uri`。 */
+export type UploadAsset = {
+  file?: File
+  mimeType?: string
+  name: string
+  uri: string
+}
+
+function authHeaders(extra?: Record<string, string>) {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Accept-Language': 'zh-CN',
+    'x-aofei-platform': platform,
+    ...extra,
+  }
+  if (accessToken) headers.Authorization = accessToken
+  return headers
+}
+
+function envelopeData<T>(payload: unknown, status: number): T {
+  const envelope = payload as ApiEnvelope<T> | null
+  if (!envelope || typeof envelope !== 'object' || !('code' in envelope)) {
+    return payload as T
+  }
+  if (envelope.code === 401) {
+    unauthorizedHandler?.()
+    throw new ApiError(envelope.msg || '登录已过期，请重新登录', 401, 401)
+  }
+  if (envelope.code !== 0 && envelope.code !== 200) {
+    throw new ApiError(envelope.msg || '请求失败', envelope.code, status)
+  }
+  return envelope.data
+}
+
+/**
+ * 上传单张图片（multipart，字段名 `files`）。
+ * 返回 `{ [附件 id]: 访问地址 }`，与源站 `/aofei-system/system/attachment/upload/image` 一致。
+ */
+export async function uploadImageFile(
+  path: string,
+  asset: UploadAsset
+): Promise<Record<string, string>> {
+  const form = new FormData()
+  if (Platform.OS === 'web') {
+    const file = asset.file ?? (await (await fetch(asset.uri)).blob())
+    form.append('files', file, asset.name)
+  } else {
+    form.append(
+      'files',
+      {
+        name: asset.name,
+        type: asset.mimeType ?? 'image/jpeg',
+        uri: asset.uri,
+      } as unknown as Blob
+    )
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${getApiOrigin()}${path}`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: form,
+    })
+  } catch (error) {
+    throw new ApiError(
+      `上传失败，请检查网络：${error instanceof Error ? error.message : path}`,
+      -2
+    )
+  }
+
+  const text = await response.text()
+  let payload: unknown = null
+  try {
+    payload = text ? JSON.parse(text) : null
+  } catch {
+    throw new ApiError(`上传接口返回非 JSON（HTTP ${response.status}）`, -2, response.status)
+  }
+  if (!response.ok) {
+    const message =
+      (payload as { msg?: string } | null)?.msg ?? `上传失败（HTTP ${response.status}）`
+    throw new ApiError(message, response.status, response.status)
+  }
+  return envelopeData<Record<string, string>>(payload, response.status)
+}
+
+/** 下载二进制文件（用于导出 xlsx；Web 端使用）。 */
+export async function downloadFile(path: string, params?: Record<string, unknown>) {
+  let response: Response
+  try {
+    response = await fetch(`${getApiOrigin()}${path}${buildQuery(params)}`, {
+      headers: authHeaders(),
+    })
+  } catch (error) {
+    throw new ApiError(
+      `下载失败，请检查网络：${error instanceof Error ? error.message : path}`,
+      -2
+    )
+  }
+  if (!response.ok) {
+    throw new ApiError(`下载失败（HTTP ${response.status}）`, response.status, response.status)
+  }
+  return response.blob()
+}

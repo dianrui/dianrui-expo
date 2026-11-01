@@ -346,6 +346,14 @@ export default function StringWorkOrderPage() {
     [detail?.workOrderAudit]
   )
 
+  /** 一张组串维护单可以包含多个组串任务（多任务）；这里给出任务/逆变器汇总。 */
+  const taskSummary = useMemo(() => {
+    const inverters = new Set(
+      items.map((item) => text(item.inverterName).trim()).filter(Boolean)
+    )
+    return { count: items.length, inverters: inverters.size }
+  }, [items])
+
   const auditText = useMemo(() => {
     const desc = text(detail?.workOrderAuditDesc).trim()
     if (desc) return desc
@@ -697,7 +705,12 @@ export default function StringWorkOrderPage() {
           ) : null}
 
           <CardBox p={CARD_PADDING} gap={16}>
-            <SectionTitle>异常组串列表</SectionTitle>
+            <XStack width="100%" items="center" justify="space-between" gap={12} flexWrap="wrap">
+              <SectionTitle>异常组串列表</SectionTitle>
+              <Text fontSize={12} color="$gray10">
+                共 {taskSummary.count} 个组串任务，涉及 {taskSummary.inverters} 台逆变器
+              </Text>
+            </XStack>
             <DataTable
               columns={allColumns}
               rows={items}

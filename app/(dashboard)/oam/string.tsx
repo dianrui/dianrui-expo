@@ -10,6 +10,8 @@ import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/T
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { AppModal } from '@/components/kit/Modal'
 import { EmptyState } from '@/components/kit/EmptyState'
+import { StringConfigErrorModal } from '@/components/oam/StringConfigErrorModal'
+import { StringHistoryModal } from '@/components/oam/StringHistoryModal'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -17,6 +19,8 @@ import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { getAllSites } from '@/lib/api/work-order-timeline'
 import {
+  batchSyncStringConfig,
+  getResponsiblePersons,
   getStringDetailList,
   getStringDevicePage,
   type StringDetailItem,
@@ -33,6 +37,7 @@ const DEFAULT_PAGE_SIZE = 10
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 const DESKTOP_BREAKPOINT = 900
 const EXPAND_COLUMN_WIDTH = 50
+const SELECT_COLUMN_WIDTH = 44
 
 /** 参考页 BASE_COLUMNS（列名与顺序一致）。 */
 const BASE_COLUMNS = [
@@ -158,12 +163,16 @@ type ExpandableTableProps = {
   devices: StringDeviceRow[]
   expandedSn: null | string
   loading: boolean
+  onOpenDetail: (id: string) => void
+  onOpenHistory: (row: StringDetailItem, deviceSn: string) => void
   onToggle: (row: StringDeviceRow) => void
+  onToggleSelect: (sn: string) => void
+  onToggleSelectAll: (checked: boolean) => void
+  selectedSns: string[]
   stringLoading: null | string
   strings: Record<string, StringDetailItem[]>
   tableSize: 'middle' | 'small'
   visibleKeys: string[]
-  onOpenDetail: (id: string) => void
 }
 
 /**
@@ -175,21 +184,22 @@ function ExpandableDeviceTable({
   devices,
   expandedSn,
   loading,
+  onOpenDetail,
+  onOpenHistory,
   onToggle,
+  onToggleSelect,
+  onToggleSelectAll,
+  selectedSns,
   stringLoading,
   strings,
   tableSize,
   visibleKeys,
-  onOpenDetail,
 }: ExpandableTableProps) {
   const { width } = useWindowDimensions()
   const wide = width >= DESKTOP_BREAKPOINT
   const cellPy = tableSize === 'middle' ? 16 : 12
   const columns = BASE_COLUMNS.filter((column) => visibleKeys.includes(column.key))
-  const stringColumns = useMemo<DataTableColumn<StringDetailItem>[]>(
-    () => [...STRING_COLUMNS, operationColumn(onOpenDetail)],
-    [onOpenDetail]
-  )
+  const allSelected = devices.length > 0 && devices.every((row) => selectedSns.includes(row.sn))
 
   const expansion = (row: StringDeviceRow) => (
     <YStack
@@ -208,7 +218,10 @@ function ExpandableDeviceTable({
         </XStack>
       ) : (
         <DataTable
-          columns={stringColumns}
+          columns={[
+            ...STRING_COLUMNS,
+            operationColumn(onOpenDetail, (item) => onOpenHistory(item, row.sn)),
+          ]}
           rows={strings[row.sn] ?? []}
           size="small"
           emptyText="暂无数据"
@@ -243,6 +256,16 @@ function ExpandableDeviceTable({
               p={14}
               gap={8}
             >
+              <XStack width="100%" items="center" gap={8}>
+                <Checkbox
+                  label=""
+                  checked={selectedSns.includes(row.sn)}
+                  onChange={() => onToggleSelect(row.sn)}
+                />
+                <Text fontSize={12} color="$gray10">
+                  选择该设备
+                </Text>
+              </XStack>
               <XStack
                 items="flex-start"
                 gap={10}
@@ -275,11 +298,16 @@ function ExpandableDeviceTable({
   }
 
   const tableWidth =
-    EXPAND_COLUMN_WIDTH + columns.reduce((sum, column) => sum + column.width, 0)
+    SELECT_COLUMN_WIDTH +
+    EXPAND_COLUMN_WIDTH +
+    columns.reduce((sum, column) => sum + column.width, 0)
 
   return (
     <YStack width="100%" overflow="hidden" rounded={8} borderWidth={1} borderColor="$borderColor">
       <XStack width="100%" minW={tableWidth} bg="$gray2" borderBottomWidth={1} borderColor="$borderColor">
+        <XStack width={SELECT_COLUMN_WIDTH} px={8} py={12} items="center" justify="center">
+          <Checkbox label="" checked={allSelected} onChange={onToggleSelectAll} />
+        </XStack>
         <XStack width={EXPAND_COLUMN_WIDTH} px={8} py={12} />
         {columns.map((column) => (
           <XStack key={column.key} width={column.width} px={8} py={12} items="center">
@@ -304,6 +332,20 @@ function ExpandableDeviceTable({
               cursor="pointer"
               onPress={() => onToggle(row)}
             >
+              <YStack
+                width={SELECT_COLUMN_WIDTH}
+                px={8}
+                py={cellPy}
+                items="center"
+                justify="center"
+                onPress={(event) => event.stopPropagation?.()}
+              >
+                <Checkbox
+                  label=""
+                  checked={selectedSns.includes(row.sn)}
+                  onChange={() => onToggleSelect(row.sn)}
+                />
+              </YStack>
               <XStack width={EXPAND_COLUMN_WIDTH} px={8} py={cellPy} items="center" justify="center">
                 <Text fontSize={11} color="$gray10">
                   {open ? '▾' : '▸'}
@@ -338,17 +380,25 @@ function ExpandableDeviceTable({
   )
 }
 
-/** 子表「操作」列：编辑（跳转组串详情）。 */
-function operationColumn(onOpenDetail: (id: string) => void): DataTableColumn<StringDetailItem> {
+/** 子表「操作」列：编辑（跳转组串详情）+ 历史记录（发电量 / 直流电流曲线）。 */
+function operationColumn(
+  onOpenDetail: (id: string) => void,
+  onOpenHistory: (row: StringDetailItem) => void
+): DataTableColumn<StringDetailItem> {
   return {
     key: 'operation',
     title: '操作',
-    width: 120,
+    width: 170,
     align: 'center',
     render: (row) => (
-      <AppButton size="xs" variant="link" onPress={() => row.id && onOpenDetail(String(row.id))}>
-        编辑
-      </AppButton>
+      <XStack items="center" gap={4} justify="center">
+        <AppButton size="xs" variant="link" onPress={() => row.id && onOpenDetail(String(row.id))}>
+          编辑
+        </AppButton>
+        <AppButton size="xs" variant="link" onPress={() => onOpenHistory(row)}>
+          历史记录
+        </AppButton>
+      </XStack>
     ),
   }
 }
@@ -380,6 +430,21 @@ export default function StringInfoPage() {
   const [visibleKeys, setVisibleKeys] = useState<string[]>(
     OPTIONAL_COLUMNS.map((column) => column.key)
   )
+  const [selectedSns, setSelectedSns] = useState<string[]>([])
+  const [batchLoading, setBatchLoading] = useState(false)
+
+  // 疑似配置异常组串 / 组串历史
+  const [suspectOpen, setSuspectOpen] = useState(false)
+  const [managerOptions, setManagerOptions] = useState<
+    Array<{ label: string; value: string }>
+  >([])
+  const [historyTarget, setHistoryTarget] = useState<null | {
+    deviceName?: string
+    deviceSn: string
+    pvIndex: string
+    siteName?: string
+    stringName?: string
+  }>(null)
 
   // 列设置
   const [columnOpen, setColumnOpen] = useState(false)
@@ -440,9 +505,34 @@ export default function StringInfoPage() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const people = (await getResponsiblePersons()) ?? []
+        if (cancelled) return
+        const seen = new Set<string>()
+        const options: Array<{ label: string; value: string }> = []
+        for (const person of people) {
+          const name = String(person?.fullName ?? '').trim()
+          if (!name || seen.has(name)) continue
+          seen.add(name)
+          options.push({ label: name, value: name })
+        }
+        setManagerOptions(options)
+      } catch {
+        if (!cancelled) setManagerOptions([])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const handleQuery = () => {
     const next = { sn: snKeyword, uuid: stationUuid }
     setFilters(next)
+    setSelectedSns([])
     void load(1, pageSize, next)
   }
 
@@ -450,6 +540,7 @@ export default function StringInfoPage() {
     setSnKeyword('')
     setStationUuid('')
     setFilters({ sn: '', uuid: '' })
+    setSelectedSns([])
     void load(1, pageSize, { sn: '', uuid: '' })
   }
 
@@ -479,6 +570,45 @@ export default function StringInfoPage() {
     } finally {
       setStringLoading((prev) => (prev === row.sn ? null : prev))
     }
+  }
+
+  const toggleSelect = (sn: string) => {
+    setSelectedSns((prev) =>
+      prev.includes(sn) ? prev.filter((item) => item !== sn) : [...prev, sn]
+    )
+  }
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedSns(checked ? rows.map((row) => row.sn) : [])
+  }
+
+  const handleBatchSync = async () => {
+    if (selectedSns.length === 0 || batchLoading) return
+    setBatchLoading(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await batchSyncStringConfig(selectedSns)
+      setNotice(
+        '批量同步组串配置任务开始执行，由于逆变器接口限流限制，系统后台自动执行同步任务，请稍等一段时间后查看组串配置是否同步成功。'
+      )
+      setSelectedSns([])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '批量同步组串配置失败')
+    } finally {
+      setBatchLoading(false)
+    }
+  }
+
+  const openHistory = (row: StringDetailItem, deviceSn: string) => {
+    const device = rows.find((item) => item.sn === deviceSn)
+    setHistoryTarget({
+      deviceName: device?.deviceName,
+      deviceSn,
+      pvIndex: String(row.pvIndex ?? ''),
+      siteName: device?.siteName,
+      stringName: String(row.pvIndex ?? ''),
+    })
   }
 
   const applyColumns = () => {
@@ -545,7 +675,20 @@ export default function StringInfoPage() {
               setDraftKeys([...visibleKeys])
               setColumnOpen(true)
             }}
-          />
+          >
+            <AppButton
+              size="sm"
+              variant="default"
+              disabled={selectedSns.length === 0}
+              loading={batchLoading}
+              onPress={() => void handleBatchSync()}
+            >
+              批量同步组串配置
+            </AppButton>
+            <AppButton size="sm" variant="primary" onPress={() => setSuspectOpen(true)}>
+              疑似配置异常组串
+            </AppButton>
+          </TableToolbar>
         }
       >
         {notice ? (
@@ -564,12 +707,16 @@ export default function StringInfoPage() {
           devices={rows}
           expandedSn={expandedSn}
           loading={loading}
+          onOpenDetail={openDetail}
+          onOpenHistory={openHistory}
           onToggle={(row) => void toggleRow(row)}
+          onToggleSelect={toggleSelect}
+          onToggleSelectAll={toggleSelectAll}
+          selectedSns={selectedSns}
           stringLoading={stringLoading}
           strings={strings}
           tableSize={tableSize}
           visibleKeys={visibleKeys}
-          onOpenDetail={openDetail}
         />
 
         <TablePager
@@ -632,6 +779,27 @@ export default function StringInfoPage() {
           ))}
         </YStack>
       </AppModal>
+
+      {/* 疑似配置异常组串（组串预判问题） */}
+      <StringConfigErrorModal
+        open={suspectOpen}
+        initialStation={stationUuid}
+        onClose={() => setSuspectOpen(false)}
+        onNotice={(message) => setNotice(message)}
+        stationOptions={stationOptions}
+        managerOptions={managerOptions}
+      />
+
+      {/* 组串历史记录 */}
+      <StringHistoryModal
+        open={Boolean(historyTarget)}
+        onClose={() => setHistoryTarget(null)}
+        deviceName={historyTarget?.deviceName}
+        deviceSn={historyTarget?.deviceSn ?? ''}
+        pvIndex={historyTarget?.pvIndex ?? ''}
+        siteName={historyTarget?.siteName}
+        stringName={historyTarget?.stringName}
+      />
     </PageShell>
   )
 }

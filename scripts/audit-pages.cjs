@@ -67,8 +67,8 @@ const brandFiles = [
 let brandOk = true
 for (const f of brandFiles) {
   const src = fs.readFileSync(path.join(root, f), 'utf8')
-  if (!src.includes('点瑞')) {
-    console.log(`\n✗ Brand missing 点瑞 in ${f}`)
+  if (!src.includes('电睿')) {
+    console.log(`\n✗ Brand missing 电睿 in ${f}`)
     brandOk = false
   }
   if (/TailAdmin/i.test(src)) {

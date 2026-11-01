@@ -113,6 +113,17 @@ export function getMonitorDeviceBySn(sn: string) {
   )
 }
 
+/**
+ * 通过 Iot 平台 id 获取设备（摄像头实时流地址取 `dynamicValueVOs[0].value`）。
+ * 源站：`views/oam/powerstation/device-monitor/modules/camera-realtime.vue`。
+ */
+export function getDeviceByIot(id: string) {
+  return request<{
+    dynamicValueVOs?: Array<{ value?: string }> | null
+    [key: string]: unknown
+  } | null>(`/api/aofei-online-monitor/app/power_device/getDeviceByIot/${encodeURIComponent(id)}`)
+}
+
 export function getInverterRealtime(devSN: string) {
   return request<InverterRealtime>(
     '/api/aofei-online-monitor/app/power_device/getRealTimeDev',

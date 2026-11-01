@@ -3,6 +3,26 @@
 ## [Unreleased]
 
 ### Added
+- 电睿品牌：侧栏与登录页改用 `assets/images/logo.png`，站点名称统一为「电睿智能平台」，同步 Expo 配置、404 页脚与品牌守卫。
+- 组串信息：新增「疑似配置异常组串」预判弹窗（运维经理/电站/SN/电流阈值筛选、xlsx 导出、勾选生成工单）。
+- 组串信息：新增「批量同步组串配置」与设备行多选，行为与源站一致（后台限流异步同步）。
+- 组串信息：组串明细新增「历史记录」弹窗，按逆变器 SN 查询发电量 / 直流电流曲线并汇总最大/平均/最小值。
+- 组串信息：历史记录弹窗新增「工单历史」页签，按电站 + 逆变器 SN + 组串编号匹配组串维护单，展示状态、负责人、派单/完成时间、检查结果与审核状态。
+- 组串信息：预判结果可一键生成组串维护工单，一张工单包含多个组串任务（多任务）。
+- 异常组串派单：「一键派单」改为调用 `createWorkOrderStringHealth` 真正生成工单，并提示任务数量。
+- 组串维护单：异常组串列表增加任务/逆变器汇总。
+- 设备监测：摄像头页签展示实时流占位（LIVE / 流地址 / 离线态），并补充设备类型等硬件信息。
+- 设备监测：顶部工具栏（自动刷新 5 分钟开关、刷新、网页端全屏）。
+- 设备监测：逆变器实时页新增「逆变器转化率」卡片（直流输入、交流输出、转化率进度）。
+- 设备列表 · 组串配置：每个组串支持上传 JPG/PNG 图纸（≤10MB）、缩略图预览与删除，保存时回写 `attachmentIdList`。
+- 新增 `components/oam/StringConfigErrorModal.tsx`、`components/oam/StringHistoryModal.tsx`。
+- 新增附件上传 / 下载客户端（`uploadImageFile`、`downloadFile`）。
+
+### Changed
+- 设备监测按设备 `title` 归一化类型（OAM 接口只返回「计量表 / 逆变器 / 摄像头」等中文标题，没有 `deviceType`），修复整页误落「待接入」空态的问题。
+- 组串预判弹窗从组串信息页带入当前电站筛选，减少首屏全量数据等待。
+
+### Added
 - aofeine real login with OAM / charging platform switch, token persistence, and route guard.
 - API client (`lib/api`) matching aofeine's envelope and raw `Authorization` token semantics.
 - Local web API proxy (`scripts/dev-proxy.cjs`) for the backend's CORS preflight behaviour.

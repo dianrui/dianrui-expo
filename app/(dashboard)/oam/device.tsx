@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
+import * as DocumentPicker from 'expo-document-picker'
+import { Image } from 'expo-image'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
@@ -26,7 +28,8 @@ import {
 } from '@/lib/api/device'
 import { getPowerstationList } from '@/lib/api/device-edit'
 import { getDictByKey } from '@/lib/api/string-detail'
-import { request, requestBody } from '@/lib/api/client'
+import { uploadStringDrawing } from '@/lib/api/string'
+import { getApiOrigin, request, requestBody } from '@/lib/api/client'
 
 /**
  * 设备列表 —— 对照 aofeine-yz `oam/powerstation/device/index.vue`：
@@ -150,6 +153,15 @@ function batchSetInverterStringConfig(data: {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
+}
+
+/** 附件地址可能是相对路径，补上接口 origin 后再交给 Image / 预览。 */
+function resolveImageUrl(url?: string) {
+  const value = (url ?? '').trim()
+  if (!value) return ''
+  if (/^https?:\/\//i.test(value)) return value
+  if (value.startsWith('//')) return `https:${value}`
+  return `${getApiOrigin()}${value.startsWith('/') ? '' : '/'}${value}`
 }
 
 function display(value: unknown, fallback = '-') {
@@ -276,6 +288,8 @@ function StringConfigModal({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
+  const [uploadingKey, setUploadingKey] = useState<null | string>(null)
+  const [previewUrl, setPreviewUrl] = useState('')
 
   // 批量配置
   const [isBatch, setIsBatch] = useState(false)
@@ -415,6 +429,62 @@ function StringConfigModal({
   const saveRemark = () => {
     if (remarkKey) patchRow(remarkKey, { remark: remarkDraft })
     setRemarkKey(null)
+  }
+
+  /** 组串图纸上传：jpg/png，≤10MB，上传后把附件 id + 地址写回当前行。 */
+  const handleUploadDrawing = async (row: StringRow) => {
+    if (uploadingKey) return
+    setError(null)
+    setNotice(null)
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['image/jpeg', 'image/png'],
+        multiple: false,
+        copyToCacheDirectory: true,
+        base64: false,
+      })
+      if (result.canceled) return
+      const asset = result.assets?.[0]
+      if (!asset) return
+      if (asset.size && asset.size > 10 * 1024 * 1024) {
+        setError('图纸大小不能超过 10 兆')
+        return
+      }
+      const mimeType = asset.mimeType ?? 'image/jpeg'
+      if (
+        !['image/jpeg', 'image/png'].includes(mimeType) &&
+        !/\.(jpe?g|png)$/i.test(asset.name)
+      ) {
+        setError('仅支持 JPG / PNG 格式的图纸')
+        return
+      }
+
+      setUploadingKey(row.key)
+      const data = await uploadStringDrawing({
+        file: asset.file,
+        mimeType,
+        name: asset.name,
+        uri: asset.uri,
+      })
+      const id = Object.keys(data ?? {})[0]
+      if (!id) throw new Error('上传接口未返回附件 id')
+      patchRow(row.key, {
+        attachments: [...row.attachments, { id, url: data[id] }],
+      })
+      setNotice('图纸上传成功')
+    } catch (err) {
+      setError(`图纸上传失败：${errorMessage(err)}`)
+    } finally {
+      setUploadingKey(null)
+    }
+  }
+
+  const removeDrawing = (rowKeyValue: string, id: string) => {
+    const target = rows.find((row) => row.key === rowKeyValue)
+    if (!target) return
+    patchRow(rowKeyValue, {
+      attachments: target.attachments.filter((item) => item.id !== id),
+    })
   }
 
   const doSave = async () => {
@@ -624,12 +694,57 @@ function StringConfigModal({
     },
     {
       key: 'attachments',
-      title: '附图',
-      width: 120,
+      title: '图纸',
+      width: 190,
       render: (row) => (
-        <Text fontSize={14} color={row.attachments.length ? '$color' : '$gray10'}>
-          {row.attachments.length ? `${row.attachments.length} 张` : '-'}
-        </Text>
+        <YStack gap={6} width="100%">
+          {row.attachments.length > 0 ? (
+            <XStack gap={6} flexWrap="wrap" items="center">
+              {row.attachments.map((item) => (
+                <XStack key={item.id} items="center" gap={4}>
+                  <XStack
+                    onPress={() => setPreviewUrl(resolveImageUrl(item.url))}
+                    cursor="pointer"
+                    hoverStyle={{ opacity: 0.8 }}
+                  >
+                    <Image
+                      source={{ uri: resolveImageUrl(item.url) }}
+                      style={{ width: 36, height: 36, borderRadius: 4 }}
+                      contentFit="cover"
+                      accessibilityLabel="组串图纸"
+                    />
+                  </XStack>
+                  {row.editing ? (
+                    <AppButton
+                      size="xs"
+                      variant="link"
+                      danger
+                      onPress={() => removeDrawing(row.key, item.id)}
+                    >
+                      删
+                    </AppButton>
+                  ) : null}
+                </XStack>
+              ))}
+            </XStack>
+          ) : (
+            <Text fontSize={13} color="$gray10">
+              -
+            </Text>
+          )}
+
+          {row.editing && !isBatch ? (
+            <AppButton
+              size="xs"
+              variant="link"
+              loading={uploadingKey === row.key}
+              disabled={Boolean(uploadingKey)}
+              onPress={() => void handleUploadDrawing(row)}
+            >
+              上传图纸
+            </AppButton>
+          ) : null}
+        </YStack>
       ),
     },
     {
@@ -679,7 +794,8 @@ function StringConfigModal({
   )
 
   return (
-    <AppModal
+    <>
+      <AppModal
       open={open}
       onClose={onClose}
       title={isMulti ? '批量逆变器组串配置' : '组串配置'}
@@ -837,7 +953,31 @@ function StringConfigModal({
           </Text>
         </XStack>
       </YStack>
-    </AppModal>
+      </AppModal>
+
+      <AppModal
+        open={Boolean(previewUrl)}
+        onClose={() => setPreviewUrl('')}
+        title="图纸预览"
+        width={720}
+        footer={
+          <XStack justify="flex-end" width="100%">
+            <AppButton variant="default" onPress={() => setPreviewUrl('')}>
+              关闭
+            </AppButton>
+          </XStack>
+        }
+      >
+        {previewUrl ? (
+          <Image
+            source={{ uri: previewUrl }}
+            style={{ width: '100%', height: 480 }}
+            contentFit="contain"
+            accessibilityLabel="组串图纸预览"
+          />
+        ) : null}
+      </AppModal>
+    </>
   )
 }
 

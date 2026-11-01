@@ -35,6 +35,7 @@ import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { getStationPage, type StationRow } from '@/lib/api/station'
@@ -43,6 +44,7 @@ import {
   type StringAnalysisAreaNode,
 } from '@/lib/api/string-analysis'
 import {
+  createWorkOrderStringHealth,
   getStringHealthBatchList,
   getStringHealthPage,
   type StringHealthBatch,
@@ -524,6 +526,8 @@ export default function StringHealthPage() {
   const [dispatchReceiver, setDispatchReceiver] = useState('')
   const [dispatchRemark, setDispatchRemark] = useState('')
   const [ownerError, setOwnerError] = useState<null | string>(null)
+  const [dispatchError, setDispatchError] = useState<null | string>(null)
+  const [dispatching, setDispatching] = useState(false)
 
   const requestRef = useRef(0)
 
@@ -825,31 +829,64 @@ export default function StringHealthPage() {
     setDispatchReceiver('')
     setDispatchRemark('')
     setOwnerError(null)
+    setDispatchError(null)
     setDispatchOpen(true)
   }
 
   const closeDispatch = () => {
+    if (dispatching) return
     setDispatchOpen(false)
     setOwnerError(null)
+    setDispatchError(null)
   }
 
-  const submitDispatch = () => {
+  /** 自动单：把选中的异常组串合并成一张组串维护工单（多任务）。 */
+  const submitDispatch = async () => {
+    if (dispatching) return
     if (!dispatchOwner.trim()) {
       setOwnerError('请选择工作负责人')
       return
     }
-    const count = dispatchTargets.length
+    const ids = dispatchTargets
+      .map((row) => String(row.id ?? ''))
+      .filter((id) => id.length > 0)
+    if (ids.length === 0) {
+      setDispatchError('选中的异常组串缺少 id，无法生成工单')
+      return
+    }
+    const count = ids.length
     const title = dispatchTitle.trim() || '异常组串处理工单'
     const owner = dispatchOwner.trim()
     const receiver = dispatchReceiver.trim()
-    setDispatchOpen(false)
-    setOwnerError(null)
-    setSelectedIds(new Set())
-    setNotice(
-      `已生成派单草稿「${title}」：${count} 个异常组串，工作负责人 ${owner}${
-        receiver ? `，接单人 ${receiver}` : ''
-      }。工单接口尚未开放，暂未提交至后端。`
-    )
+    setDispatching(true)
+    setDispatchError(null)
+    try {
+      await createWorkOrderStringHealth({
+        operationMan: receiver || undefined,
+        remark: dispatchRemark.trim() || undefined,
+        responsiblePerson: owner,
+        siteUuid: stationUuid || undefined,
+        stringHealthBatchId: batchId || undefined,
+        stringHealthIdList: ids,
+        workOrderName: title,
+      })
+      setDispatchOpen(false)
+      setOwnerError(null)
+      setSelectedIds(new Set())
+      setNotice(
+        `已生成工单「${title}」：包含 ${count} 个组串任务，工作负责人 ${owner}${
+          receiver ? `，接单人 ${receiver}` : ''
+        }。`
+      )
+    } catch (err) {
+      setDispatchError(
+        err instanceof Error && err.message.trim()
+          ? `生成工单失败：${err.message}`
+          : '生成工单失败，请稍后重试'
+      )
+    } finally {
+      setDispatching(false)
+    }
   }
 
   const toggleDensity = () => {
@@ -1159,7 +1196,7 @@ export default function StringHealthPage() {
         </YStack>
       </YStack>
 
-      {/* 一键派单 */}
+      {/* 一键派单（自动生成工单） */}
       <AppModal
         open={dispatchOpen}
         onClose={closeDispatch}
@@ -1167,15 +1204,27 @@ export default function StringHealthPage() {
         width={520}
         footer={
           <XStack gap={8} justify="flex-end">
-            <AppButton variant="default" onPress={closeDispatch}>
+            <AppButton variant="default" disabled={dispatching} onPress={closeDispatch}>
               取消
             </AppButton>
-            <AppButton variant="primary" onPress={submitDispatch}>
-              确定
+            <AppButton
+              variant="primary"
+              loading={dispatching}
+              onPress={() => void submitDispatch()}
+            >
+              生成工单
             </AppButton>
           </XStack>
         }
       >
+        {dispatchError ? (
+          <Alert variant="error" title="生成失败" message={dispatchError} />
+        ) : null}
+
+        <Text fontSize={12} color="$gray10" mb={12}>
+          一张工单会包含选中的全部组串任务（多任务），生成后可在「组串维护工单」中查看。
+        </Text>
+
         <FormItem label="工单名称">
           <AppInput
             value={dispatchTitle}
@@ -1208,7 +1257,7 @@ export default function StringHealthPage() {
 
         <FormItem label="派单组串">
           <Text fontSize={14} color="$gray10">
-            {dispatchTargets.length} 个异常组串
+            {dispatchTargets.length} 个异常组串（{dispatchTargets.length} 个任务）
           </Text>
         </FormItem>
 
