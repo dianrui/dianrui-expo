@@ -6,7 +6,7 @@ const expoConfig = {
   name: '电睿智能平台',
   slug: 'dianrui-expo',
   description: '电睿智能平台 —— 光伏电站运维与营账结算一体化控制台。',
-  version: '1.0.2',
+  version: '1.0.3',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'dianrui',
@@ -16,7 +16,7 @@ const expoConfig = {
   },
   android: {
     package: 'com.dianrui.app',
-    versionCode: 3,
+    versionCode: 4,
     adaptiveIcon: {
       backgroundColor: '#E8F6EF',
       foregroundImage: './assets/images/android-icon-foreground.png',
