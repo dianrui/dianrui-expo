@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -12,6 +13,7 @@ import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -99,7 +101,7 @@ export default function AlarmPolicyPage() {
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
@@ -356,12 +358,8 @@ export default function AlarmPolicyPage() {
         message="白名单 / 最低告警级别用于前端告警列表过滤；后端告警服务接入后改为服务端配置，历史策略可继续沿用。"
       />
 
-      {notice ? (
-        <Text fontSize={12} color="$green10">
-          {notice}
-        </Text>
-      ) : null}
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       <FilterCard
         actions={

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { StationSelectField, type StationChoice } from '@/components/StationSelectModal'
 import { TablePager } from '@/components/TablePager'
@@ -17,6 +18,7 @@ import {
   TableCard,
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -112,8 +114,7 @@ function ChargeSettingContent() {
   const [station, setStation] = useState<StationChoice | null>(null)
   const [pageLoading, setPageLoading] = useState(true)
   const [loadError, setLoadError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [filters, setFilters] = useState<ChargeSettingFilters>(EMPTY_FILTERS)
+    const [filters, setFilters] = useState<ChargeSettingFilters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<ChargeSettingFilters>(EMPTY_FILTERS)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -131,7 +132,7 @@ function ChargeSettingContent() {
     try {
       const result = await fetchAllChargeSettings()
       setRows(result.items)
-      if (tips) setNotice({ text: '刷新成功', tone: 'success' })
+      if (tips) toast.success('刷新成功')
     } catch (err) {
       setRows([])
       setLoadError(err instanceof Error ? err.message : '加载失败')
@@ -168,12 +169,7 @@ function ChargeSettingContent() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 4000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
+  
   const organizationFilterOptions = useMemo(
     () => organizations.map((item) => ({ label: item.label, value: item.label })),
     [organizations]
@@ -241,10 +237,7 @@ function ChargeSettingContent() {
 
   function handleExport() {
     // 参考页把已加载行拼成 CSV 下载；Expo 端暂不提供 Blob 下载入口。
-    setNotice({
-      text: '导出功能暂未在 Expo 端开放，请在源站导出计费设置。',
-      tone: 'warning',
-    })
+    toast.warning('导出功能暂未在 Expo 端开放，请在源站导出计费设置。')
   }
 
   function toggleDensity() {
@@ -264,12 +257,12 @@ function ChargeSettingContent() {
 
   function applyColumns() {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列表格数据', tone: 'warning' })
+      toast.warning('请至少保留一列表格数据')
       return
     }
     setVisibleKeys([...draftKeys])
     setColumnsOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   function resetDraft() {
@@ -458,7 +451,7 @@ function ChargeSettingContent() {
       </FilterCard>
 
       {loadError ? (
-        <Alert variant="error" title="加载失败" message={loadError} />
+        <ErrorState title="加载失败" message={loadError} />
       ) : null}
 
       <TableCard
@@ -472,12 +465,7 @@ function ChargeSettingContent() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color={noticeColor(notice.tone) as never} mb={8}>
-            {notice.text}
-          </Text>
-        ) : null}
-
+        
         <DataTable
           columns={allColumns}
           rows={pagedRows}

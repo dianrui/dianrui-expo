@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { AppSelect } from '@/components/form/Select'
 import { DateField } from '@/components/kit/DateField'
@@ -381,8 +382,7 @@ export default function ChargingEnergyPage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-
+  
   // 卡片栅格：手机单列、平板两列；桌面按实测宽度放 1 / 2 / 3 列，
   // 保证每张卡片至少 CARD_MIN_WIDTH 宽，字段不会被压到只剩省略号。
   const [gridWidth, setGridWidth] = useState(0)
@@ -468,7 +468,6 @@ export default function ChargingEnergyPage() {
 
   const updateFilter = <K extends keyof EnergyFilters>(key: K, value: EnergyFilters[K]) => {
     setFilters((prev) => ({ ...prev, [key]: value }))
-    setNotice(null)
   }
 
   const handleSearch = () => {
@@ -480,12 +479,12 @@ export default function ChargingEnergyPage() {
     setFilters(EMPTY_FILTERS)
     setApplied(EMPTY_FILTERS)
     void load(1, pageSize, EMPTY_FILTERS)
-    setNotice({ text: '已重置查询条件', tone: 'success' })
+    toast.success('已重置查询条件')
   }
 
   const handleRefresh = async () => {
     const ok = await load(page, pageSize, applied)
-    if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+    if (ok) toast.success('刷新成功')
   }
 
   const openDetail = (row: EnergyRow) => {
@@ -501,19 +500,13 @@ export default function ChargingEnergyPage() {
   }
 
   const handleRemind = (row: EnergyRow) => {
-    setNotice({
-      text: `已提醒【${display(row.siteName || row.name, '')}】核对 ${formatMonth(
+    toast.success(`已提醒【${display(row.siteName || row.name, '')}】核对 ${formatMonth(
         row.statisticalTime
-      )} 用电量确认单`,
-      tone: 'success',
-    })
+      )} 用电量确认单`)
   }
 
   const handleUnavailable = (action: string) => {
-    setNotice({
-      text: UNAVAILABLE_HINT[action] ?? '该功能尚未接入当前客户端。',
-      tone: 'info',
-    })
+    toast.info(UNAVAILABLE_HINT[action] ?? '该功能尚未接入当前客户端。')
   }
 
   return (
@@ -648,14 +641,7 @@ export default function ChargingEnergyPage() {
         </FilterGrid>
       </FilterCard>
 
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'info'}
-          title={notice.tone === 'success' ? '操作成功' : '提示'}
-          message={notice.text}
-        />
-      ) : null}
-
+      
       {error ? <ErrorState message={error} onRetry={() => void load(page, pageSize, applied)} /> : null}
 
       {loading ? (

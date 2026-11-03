@@ -13,6 +13,7 @@ import {
 } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { AppModal } from '@/components/kit/Modal'
@@ -35,6 +36,7 @@ import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -513,7 +515,7 @@ export default function StringHealthPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
 
@@ -1161,11 +1163,7 @@ export default function StringHealthPage() {
               </TableToolbar>
             }
           >
-            {notice ? (
-              <Text fontSize={12} color="$green10" mb={8}>
-                {notice}
-              </Text>
-            ) : null}
+            
             {error ? (
               <Text fontSize={12} color="$red10" mb={8}>
                 {error}
@@ -1222,7 +1220,7 @@ export default function StringHealthPage() {
         }
       >
         {dispatchError ? (
-          <Alert variant="error" title="生成失败" message={dispatchError} />
+          <ErrorState title="生成失败" message={dispatchError} />
         ) : null}
 
         <Text fontSize={12} color="$gray10" mb={12}>

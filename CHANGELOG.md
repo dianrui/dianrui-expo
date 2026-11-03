@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Added
+- 手机端：「选择电站」改为**次级页** —— 新增 `/select-station` 与 `context/StationSelectContext.tsx`，`StationSelectField` / `StationPicker` 在手机上跳页选择、选完回填；`StationSelectModal` 增加 `embedded` 模式复用同一套搜索/表格/分页内容，桌面端保持原弹窗。
+- 手机端（第九批）：toast 迁移**全量完成**（63 个页面，内联 `notice` 归零）；设备编辑、账号编辑补「下一项」聚焦链（共 4 个表单 9 处 `inputRef`）。
+- 手机端（第九批）：toast 迁移扩大到 **60 个页面**（含 Notice 对象形式、自动消失 effect 一并清理）；电站编辑补「下一项」聚焦链（名称 → 负责人 → 手机号 → 业主电话），手机号/容量/经纬度改对应键盘。
+- 手机端（第九批）：**全局 toast** —— 新增 `context/ToastContext.tsx`（`toast.success/error/warning/info` + `useNotice()`），浮在底部导航之上，滚动到任何位置都能看到保存/删除结果。
+- 手机端（第九批）：**断网横幅** —— 接入 `@react-native-community/netinfo`，断网时顶部常驻提示「网络已断开，部分数据可能不是最新的」，恢复后自动消失。
+- 手机端（第九批）：**错误态全覆盖** —— `ErrorState` 支持复用页面注册的刷新回调（`usePageRefresh`），53 个页面的纯文案错误提示批量替换，现在 **59 个页面**的错误都带「重试」，剩余纯 Alert 错误为 0。
+- 手机端（第九批）：**表单体验** —— 登录页账号→密码「下一项」聚焦、手机号键盘、密码自动填充；设备编辑的面积/参数值改数字键盘；电站/账号编辑校验失败自动滚回顶部（`ScrollControlContext`）。
+- 手机端：按钮高度 44 → **38px**（`PHONE_BUTTON_HEIGHT`），左右内边距略收，配 hitSlop 保持 46px 可点区域。
+- 手机端：筛选改到**次级页** —— `FilterCard` 在手机上收敛为「筛选（n）+ 已选条件 + 查询」一条，点「筛选」进入 `/filters`，填完点「查询」返回并应用；`FilterGrid` 在次级页不折叠。48 个使用 `FilterCard` 的列表页零改动自动生效，桌面端保持原样。
 - Android 图标：用 `assets/images/logo.png` 重新生成启动图标 —— 传统方形 / 圆形 / 自适应前景 / 单色 / Expo 配置图标（五档密度），由 `scripts/generate-android-icons.py` 生成；替换掉原来的占位图。
 - 手机端（第八批）：角色编辑接入吸底操作栏（`FormActions` 共 5 页）；营账设备列表空态支持「重新加载」；设备监控之外的页面硬编码色清理为主题 token，剩余硬编码色确认只出现在大屏、摄像头占位与 AntD 语义色等刻意固定场景。
 - 手机端（第八批）：`ErrorState` 再覆盖 3 个列表（营账设备、用电量确认单、电费账单等，共 7 处）；`maxFontSizeMultiplier` 覆盖页面标题、指标栅格、列表卡片标签（共 6 处）。

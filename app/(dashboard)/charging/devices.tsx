@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
@@ -227,8 +228,7 @@ function ChargingDeviceList() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | { kind: 'info' | 'success'; text: string }>(null)
-
+  
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
 
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
@@ -289,26 +289,23 @@ function ChargingDeviceList() {
     setFilters((prev) => ({ ...prev, [key]: value }))
 
   const handleSearch = () => {
-    setNotice(null)
     void load(1, pageSize, filters, activeCategory)
   }
 
   const handleReset = () => {
     setFilters(EMPTY_FILTERS)
-    setNotice(null)
     void load(1, pageSize, EMPTY_FILTERS, activeCategory)
   }
 
   const handleCategoryChange = (value: string) => {
     const category = value as DeviceCategory
     setActiveCategory(category)
-    setNotice(null)
     void load(1, pageSize, filters, category)
   }
 
   const handleRefresh = async () => {
     await load(page, pageSize, filters, activeCategory)
-    setNotice({ kind: 'success', text: '刷新成功' })
+    toast.success('刷新成功')
   }
 
   const toggleDensity = () =>
@@ -338,7 +335,7 @@ function ChargingDeviceList() {
         return
       }
       setDeleteTarget(null)
-      setNotice({ kind: 'success', text: '删除成功' })
+      toast.success('删除成功')
       const nextPage = rows.length === 1 && page > 1 ? page - 1 : page
       await load(nextPage, pageSize, filters, activeCategory)
     } catch (err) {
@@ -355,17 +352,17 @@ function ChargingDeviceList() {
 
   const applyColumnSetting = () => {
     if (draftKeys.length === 0) {
-      setNotice({ kind: 'info', text: '请至少保留一列表格数据' })
+      toast.info('请至少保留一列表格数据')
       return
     }
     setVisibleKeys(draftKeys)
     setColumnOpen(false)
-    setNotice({ kind: 'success', text: '列设置已更新' })
+    toast.success('列设置已更新')
   }
 
   const exportCsv = async () => {
     if (Platform.OS !== 'web') {
-      setNotice({ kind: 'info', text: '当前平台不支持导出，请在 Web 端使用' })
+      toast.info('当前平台不支持导出，请在 Web 端使用')
       return
     }
 
@@ -390,7 +387,7 @@ function ChargingDeviceList() {
     }
 
     if (exported.length === 0) {
-      setNotice({ kind: 'info', text: '暂无可导出的数据' })
+      toast.info('暂无可导出的数据')
       return
     }
 
@@ -418,7 +415,7 @@ function ChargingDeviceList() {
     link.download = exportFileName()
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setNotice({ kind: 'success', text: `已导出 ${exported.length} 条设备数据` })
+    toast.success(`已导出 ${exported.length} 条设备数据`)
   }
 
   const columns = useMemo<DataTableColumn<DeviceListRow>[]>(() => {
@@ -599,16 +596,7 @@ function ChargingDeviceList() {
           />
         }
       >
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={notice.kind === 'success' ? '$green10' : '$orange10'}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-        {deleteError ? (
+                {deleteError ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {deleteError}
           </Text>

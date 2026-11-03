@@ -8,6 +8,7 @@ import { AppInput } from '@/components/form/Input'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppModal } from '@/components/kit/Modal'
 import { AppButton } from '@/components/ui/Button'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -292,7 +293,7 @@ export default function DictionaryPage() {
       >
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </YStack>
         ) : null}
 

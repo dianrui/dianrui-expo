@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { AuthTitle } from '@/components/auth/AuthTitle'
@@ -52,6 +52,7 @@ export function SignInForm() {
     charging: { ...DEFAULT_CREDENTIALS.charging },
   }))
   const [rememberMe, setRememberMe] = useState(false)
+  const passwordRef = useRef<{ focus: () => void }>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState<SignInErrors>({})
@@ -137,9 +138,13 @@ export function SignInForm() {
             value={username}
             onChangeText={(value) => updateCredential('username', value)}
             placeholder="请输入手机号"
-            keyboardType="default"
+            keyboardType="phone-pad"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            returnKeyType="next"
             error={Boolean(errors.username)}
-            onSubmitEditing={handleSubmit}
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
         </FormItem>
 
@@ -147,8 +152,13 @@ export function SignInForm() {
           <AppInput
             value={password}
             onChangeText={(value) => updateCredential('password', value)}
+            inputRef={passwordRef}
             secureTextEntry={!showPassword}
             placeholder="密码"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            returnKeyType="done"
             error={Boolean(errors.password)}
             onSubmitEditing={handleSubmit}
             suffix={

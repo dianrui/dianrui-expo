@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -21,6 +22,7 @@ import {
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { Tag } from '@/components/kit/Tag'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -211,8 +213,7 @@ function OngridContent() {
   const [pageSize, setPageSize] = useState(10)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
   const [reloadToken, setReloadToken] = useState(0)
 
   const [filters, setFilters] = useState<OngridFilters>(EMPTY_FILTERS)
@@ -333,7 +334,7 @@ function OngridContent() {
 
   const handleRefresh = () => {
     reload()
-    setNotice({ text: '刷新成功', tone: 'success' })
+    toast.success('刷新成功')
   }
 
   const stationNameOf = (stationUuid?: string) => {
@@ -485,11 +486,11 @@ function OngridContent() {
           ...payload,
           status: 'unconfirmed',
         })
-        setNotice({ text: '新建成功', tone: 'success' })
+        toast.success('新建成功')
         setPage(1)
       } else if (editingRow) {
         await updateOngridStatement(editingRow, payload)
-        setNotice({ text: '保存成功', tone: 'success' })
+        toast.success('保存成功')
       }
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : '保存失败')
@@ -506,7 +507,7 @@ function OngridContent() {
 
   const requestConfirm = (row: OngridRow) => {
     if (row.status === '已确认') {
-      setNotice({ text: '该记录已确认，无需重复确认', tone: 'warning' })
+      toast.warning('该记录已确认，无需重复确认')
       return
     }
     setConfirm({ mode: 'single', pendingCount: 1, rows: [row] })
@@ -514,12 +515,12 @@ function OngridContent() {
 
   const handleBatchConfirm = () => {
     if (selectedRows.length === 0) {
-      setNotice({ text: '请先勾选需要确认的记录', tone: 'warning' })
+      toast.warning('请先勾选需要确认的记录')
       return
     }
     const pending = selectedRows.filter((row) => row.status === '未确认')
     if (pending.length === 0) {
-      setNotice({ text: '选中的记录均为已确认状态', tone: 'warning' })
+      toast.warning('选中的记录均为已确认状态')
       return
     }
     setConfirm({
@@ -536,17 +537,14 @@ function OngridContent() {
     try {
       if (target.mode === 'single') {
         await confirmOngridStatement(target.rows[0]!)
-        setNotice({ text: '确认成功', tone: 'success' })
+        toast.success('确认成功')
       } else {
         await batchConfirmOngridStatement(
           target.rows
             .filter((row) => row.status === '未确认')
             .map((row) => row.id)
         )
-        setNotice({
-          text: `已确认 ${target.pendingCount} 条记录`,
-          tone: 'success',
-        })
+        toast.success(`已确认 ${target.pendingCount} 条记录`)
       }
       setSelectedIds([])
       reload()
@@ -564,17 +562,17 @@ function OngridContent() {
 
   const applyColumns = () => {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列', tone: 'warning' })
+      toast.warning('请至少保留一列')
       return
     }
     setVisibleKeys([...draftKeys])
     setColumnOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   const exportCsv = async () => {
     if (Platform.OS !== 'web') {
-      setNotice({ text: '当前平台不支持导出，请在 Web 端使用', tone: 'warning' })
+      toast.warning('当前平台不支持导出，请在 Web 端使用')
       return
     }
 
@@ -638,7 +636,7 @@ function OngridContent() {
     link.download = `上网电量结算统计-${timestamp()}.csv`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setNotice({ text: `已导出 ${exported.length} 条数据`, tone: 'success' })
+    toast.success(`已导出 ${exported.length} 条数据`)
   }
 
   /* ---------------------------------- 表格 ---------------------------------- */
@@ -938,18 +936,9 @@ function OngridContent() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={notice.tone === 'success' ? '$green10' : '$yellow10'}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-        {error ? (
+                {error ? (
           <XStack width="100%" mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </XStack>
         ) : null}
 

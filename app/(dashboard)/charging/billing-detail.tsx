@@ -3,9 +3,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner } from 'tamagui'
 
 import { ConfirmationSheet } from '@/components/charging/ConfirmationSheet'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
@@ -65,7 +67,7 @@ function BillDetailContent() {
   const [detail, setDetail] = useState<BillDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   const pdf = usePdfObjectUrl(String(id ?? ''), getBillPdf)
 
@@ -128,9 +130,8 @@ function BillDetailContent() {
         </AppButton>
       }
     >
-      {notice ? <Alert variant="info" title="提示" message={notice} /> : null}
-
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       {loading ? (
         <CardBox p={40} items="center">

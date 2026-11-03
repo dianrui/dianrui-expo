@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
@@ -16,6 +17,7 @@ import {
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { Tag } from '@/components/kit/Tag'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getAreaPage, type AreaRow } from '@/lib/api/area-analysis'
@@ -201,7 +203,7 @@ export default function AreaAnalysisPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   // 列设置（参考页 toolbarConfig.custom）
   const [columnOpen, setColumnOpen] = useState(false)
@@ -293,9 +295,8 @@ export default function AreaAnalysisPage() {
 
   return (
     <PageShell title="区域分析">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? <Alert variant="warning" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
       <FilterCard
         actions={
           <>

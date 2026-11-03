@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions } from 'react-native'
 import { ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -22,6 +23,7 @@ import {
   TableCard,
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -210,8 +212,7 @@ function PriceConfigContent() {
   const [pageSize, setPageSize] = useState(10)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
 
   const [activeCategory, setActiveCategory] = useState<PriceCategory>(BINARY)
   const [activeTypeId, setActiveTypeId] = useState('')
@@ -477,7 +478,7 @@ function PriceConfigContent() {
   const handleRefresh = () => {
     void reloadTypes()
     reload()
-    setNotice({ text: '刷新成功', tone: 'success' })
+    toast.success('刷新成功')
   }
 
   /* ------------------------------ 新建 / 编辑电价 ----------------------------- */
@@ -645,10 +646,10 @@ function PriceConfigContent() {
     try {
       if (editingId) {
         await updateElectricityPrice(editingId, payload)
-        setNotice({ text: '电价已更新', tone: 'success' })
+        toast.success('电价已更新')
       } else {
         await createElectricityPrice(payload)
-        setNotice({ text: '电价已创建', tone: 'success' })
+        toast.success('电价已创建')
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : '保存失败')
@@ -680,7 +681,7 @@ function PriceConfigContent() {
       setPage(nextPage)
       setSelectedIds([])
       reload()
-      setNotice({ text: '删除成功', tone: 'success' })
+      toast.success('删除成功')
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除失败')
     }
@@ -695,7 +696,7 @@ function PriceConfigContent() {
       setSelectedIds([])
       setPage(1)
       reload()
-      setNotice({ text: `已删除 ${ids.length} 条电价`, tone: 'success' })
+      toast.success(`已删除 ${ids.length} 条电价`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '批量删除失败')
     }
@@ -800,7 +801,7 @@ function PriceConfigContent() {
 
     cancelEdit()
     await reloadTypes()
-    setNotice({ text: '保存成功！', tone: 'success' })
+    toast.success('保存成功！')
   }
 
   const handleDeleteType = async () => {
@@ -811,7 +812,7 @@ function PriceConfigContent() {
       await deleteElectricityType(record.id)
       if (activeTypeId === record.uuid) selectCategory(activeCategory)
       await reloadTypes()
-      setNotice({ text: '删除成功！', tone: 'success' })
+      toast.success('删除成功！')
     } catch (err) {
       setTypeError(err instanceof Error ? err.message : '删除失败')
     }
@@ -840,12 +841,12 @@ function PriceConfigContent() {
 
   const applyColumns = () => {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列表格数据', tone: 'warning' })
+      toast.warning('请至少保留一列表格数据')
       return
     }
     setVisibleKeys([...draftKeys])
     setColumnOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   const typeName = (uuid: string) =>
@@ -853,7 +854,7 @@ function PriceConfigContent() {
 
   const exportCsv = async () => {
     if (Platform.OS !== 'web') {
-      setNotice({ text: '当前平台不支持导出，请在 Web 端使用', tone: 'warning' })
+      toast.warning('当前平台不支持导出，请在 Web 端使用')
       return
     }
 
@@ -913,7 +914,7 @@ function PriceConfigContent() {
     link.download = `电价维护-${timestamp()}.csv`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setNotice({ text: `已导出 ${exported.length} 条电价数据`, tone: 'success' })
+    toast.success(`已导出 ${exported.length} 条电价数据`)
   }
 
   /* ---------------------------------- 表格 ---------------------------------- */
@@ -1152,18 +1153,9 @@ function PriceConfigContent() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={notice.tone === 'success' ? '$green10' : '$yellow10'}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-        {error ? (
+                {error ? (
           <XStack width="100%" mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </XStack>
         ) : null}
 

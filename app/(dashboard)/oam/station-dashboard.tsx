@@ -14,6 +14,7 @@ import {
 } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { SimpleBarChart } from '@/components/charts/SimpleBarChart'
 import { EnergyFlowCard } from '@/components/dashboard/EnergyFlowCard'
@@ -28,6 +29,7 @@ import { AppModal, ConfirmModal } from '@/components/kit/Modal'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { ColumnSettingIcon, RefreshIcon } from '@/components/kit/ToolbarIcons'
 import { Tooltip } from '@/components/kit/Tooltip'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -422,8 +424,7 @@ export default function OamStationDashboardPage() {
   const [keyword, setKeyword] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [selectedUuid, setSelectedUuid] = useState('')
-  const [notice, setNotice] = useState<null | Notice>(null)
-
+  
   const [detail, setDetail] = useState<DashboardStationDetail | null>(null)
   const [detailError, setDetailError] = useState<null | string>(null)
   const [dayStat, setDayStat] = useState<DashboardDayStat | null>(null)
@@ -758,7 +759,7 @@ export default function OamStationDashboardPage() {
     async (look: boolean) => {
       const id = await resolveStationId()
       if (!id) {
-        setNotice({ text: '电站信息加载中，请稍后再试', tone: 'warning' })
+        toast.warning('电站信息加载中，请稍后再试')
         return
       }
       router.push(`/oam/station-edit?id=${id}${look ? '&mode=look' : ''}` as never)
@@ -767,11 +768,11 @@ export default function OamStationDashboardPage() {
   )
 
   const handleAddStation = () => {
-    setNotice({ text: '新增电站功能建设中', tone: 'info' })
+    toast.info('新增电站功能建设中')
   }
 
   const handlePinStation = () => {
-    setNotice({ text: '已固定当前电站', tone: 'success' })
+    toast.success('已固定当前电站')
   }
 
   const refreshAll = async () => {
@@ -780,7 +781,7 @@ export default function OamStationDashboardPage() {
     setHistoryNonce((value) => value + 1)
     setPowerNonce((value) => value + 1)
     await loadStations()
-    setNotice({ text: '刷新成功', tone: 'success' })
+    toast.success('刷新成功')
   }
 
   const openException = async () => {
@@ -806,7 +807,7 @@ export default function OamStationDashboardPage() {
       for (const item of factors) remarks[item.exceptionFactor] = item.remark ?? ''
       setExceptionRemarks(remarks)
     } catch (error) {
-      setNotice({ text: `加载情况说明失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`加载情况说明失败：${errorMessage(error)}`)
     } finally {
       setExceptionLoading(false)
     }
@@ -834,13 +835,13 @@ export default function OamStationDashboardPage() {
     try {
       const result = await saveDashboardExceptionFactors({ items, siteUuid: selectedUuid })
       if (result.code !== 200) {
-        setNotice({ text: result.msg || '保存失败', tone: 'error' })
+        toast.error(result.msg || '保存失败')
         return
       }
-      setNotice({ text: '保存成功', tone: 'success' })
+      toast.success('保存成功')
       setExceptionOpen(false)
     } catch (error) {
-      setNotice({ text: `保存失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`保存失败：${errorMessage(error)}`)
     } finally {
       setExceptionSaving(false)
     }
@@ -863,7 +864,7 @@ export default function OamStationDashboardPage() {
         siteUuid: selectedUuid,
         startTime,
       })
-      setNotice({ text: '保存成功', tone: 'success' })
+      toast.success('保存成功')
       setCleanOpen(false)
       const body = await getDashboardCleanLogs({
         current: 1,
@@ -872,7 +873,7 @@ export default function OamStationDashboardPage() {
       })
       setCleanRows(body.rows)
     } catch (error) {
-      setNotice({ text: `保存失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`保存失败：${errorMessage(error)}`)
     }
   }
 
@@ -887,12 +888,12 @@ export default function OamStationDashboardPage() {
     if (!startDate || !endDate) return
     try {
       await syncDashboardStationHistory({ endDate, siteUuids: [selectedUuid], startDate })
-      setNotice({ text: '保存成功', tone: 'success' })
+      toast.success('保存成功')
       setSyncOpen(false)
       setCoreNonce((value) => value + 1)
       setHistoryNonce((value) => value + 1)
     } catch (error) {
-      setNotice({ text: `同步失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`同步失败：${errorMessage(error)}`)
     }
   }
 
@@ -901,10 +902,10 @@ export default function OamStationDashboardPage() {
     if (!selectedUuid) return
     try {
       const result = await syncStationDeviceSn({ siteUuid: selectedUuid })
-      if (result.code === 200) setNotice({ text: '同步成功', tone: 'success' })
-      else setNotice({ text: result.msg || '同步失败', tone: 'error' })
+      if (result.code === 200) toast.success('同步成功')
+      else toast.error(result.msg || '同步失败')
     } catch (error) {
-      setNotice({ text: `同步失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`同步失败：${errorMessage(error)}`)
     }
   }
 
@@ -912,19 +913,19 @@ export default function OamStationDashboardPage() {
     setDeleteOpen(false)
     const id = await resolveStationId()
     if (!id) {
-      setNotice({ text: '电站信息加载中，请稍后再试', tone: 'warning' })
+      toast.warning('电站信息加载中，请稍后再试')
       return
     }
     try {
       const result = await deleteStation(id)
       if (result.code !== 200) {
-        setNotice({ text: result.msg || '删除失败', tone: 'error' })
+        toast.error(result.msg || '删除失败')
         return
       }
-      setNotice({ text: '删除成功', tone: 'success' })
+      toast.success('删除成功')
       await reloadStations()
     } catch (error) {
-      setNotice({ text: `删除失败：${errorMessage(error)}`, tone: 'error' })
+      toast.error(`删除失败：${errorMessage(error)}`)
     }
   }
 
@@ -1083,15 +1084,12 @@ export default function OamStationDashboardPage() {
   return (
     <PageShell title="电站看板">
       {loadError ? (
-        <Alert variant="error" title="电站列表加载失败" message={loadError} />
+        <ErrorState title="电站列表加载失败" message={loadError} />
       ) : null}
 
-      {notice ? (
-        <Alert variant={notice.tone} title="提示" message={notice.text} />
-      ) : null}
-
+      
       {coreErrorText ? (
-        <Alert variant="error" title="部分数据加载失败" message={coreErrorText} />
+        <ErrorState title="部分数据加载失败" message={coreErrorText} />
       ) : null}
 
       <XStack

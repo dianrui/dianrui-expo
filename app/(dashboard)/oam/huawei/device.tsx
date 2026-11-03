@@ -4,9 +4,11 @@ import { useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { CardBox, TableCard } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -136,7 +138,7 @@ export default function HuaweiDevicePage() {
   const [current, setCurrent] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   const [stations, setStations] = useState<HuaweiStationRow[]>([])
   const [stationKeys, setStationKeys] = useState<string[]>([])
@@ -397,9 +399,8 @@ export default function HuaweiDevicePage() {
         <StepsBar current={current} compact={!wide} />
       </CardBox>
 
-      {error ? <Alert variant="error" title="操作失败" message={error} /> : null}
-      {notice ? <Alert variant="info" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="操作失败" message={error} /> : null }
+      
       {current === 0 ? (
         <TableCard>
           <YStack width="100%" gap={12} pt={8}>

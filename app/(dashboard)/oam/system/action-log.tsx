@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Text, XStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -93,7 +94,7 @@ export default function ActionLogPage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   const [visibleKeys, setVisibleKeys] = useState<string[]>(DEFAULT_VISIBLE_KEYS)
   const [columnOpen, setColumnOpen] = useState(false)
@@ -313,11 +314,7 @@ export default function ActionLogPage() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {error ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {error}

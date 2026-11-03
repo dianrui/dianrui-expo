@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -112,7 +113,7 @@ export default function AccountListPage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   // 工具栏：密度 / 列设置
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
@@ -555,11 +556,7 @@ export default function AccountListPage() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {error ? (
           <XStack gap={12} items="center" flexWrap="wrap" mb={8}>
             <Text fontSize={12} color="$red10">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { TableCard } from '@/components/kit/TableShell'
@@ -9,6 +10,7 @@ import { TableToolbar } from '@/components/kit/TableToolbar'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { AppModal } from '@/components/kit/Modal'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getHuaweiStations, type HuaweiStation } from '@/lib/api/huawei'
@@ -70,7 +72,7 @@ export default function HuaweiPowerStationPage() {
   const [rows, setRows] = useState<HuaweiStation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [visibleKeys, setVisibleKeys] = useState<string[]>(ALL_COLUMN_KEYS)
@@ -204,15 +206,11 @@ export default function HuaweiPowerStationPage() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
 
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </YStack>
         ) : null}
 

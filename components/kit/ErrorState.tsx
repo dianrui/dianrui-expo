@@ -1,5 +1,6 @@
 import { Alert, type AlertVariant } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { usePageRefreshState } from '@/context/PageRefreshContext'
 import { Text, XStack, YStack } from 'tamagui'
 
 export type ErrorStateProps = {
@@ -7,7 +8,7 @@ export type ErrorStateProps = {
   message: string
   /** 标题，默认「加载失败」 */
   title?: string
-  /** 提供后显示「重试」按钮 */
+  /** 自定义重试；不传时会尝试用页面注册的下拉刷新回调 */
   onRetry?: () => void
   /** 额外操作（如「返回列表」） */
   extra?: React.ReactNode
@@ -18,7 +19,8 @@ export type ErrorStateProps = {
  * 统一错误态：错误卡片 + 重试按钮。
  *
  * 之前各页面直接渲染 `<Alert variant="error" message={error} />`，用户看到错误
- * 却没有下一步动作；这里把「重试」固定下来，避免每页各写一遍。
+ * 却没有下一步动作。这里默认复用页面通过 `usePageRefresh` 注册的加载函数，
+ * 所以列表页不用逐个改也能有可用的「重试」。
  */
 export function ErrorState({
   message,
@@ -27,16 +29,24 @@ export function ErrorState({
   extra,
   variant = 'error',
 }: ErrorStateProps) {
+  const refresh = usePageRefreshState()
+  const retry = onRetry ?? (refresh.enabled ? refresh.reload : undefined)
+
   if (!message) return null
 
   return (
     <YStack width="100%" gap={8}>
       <Alert variant={variant} title={title} message={message} />
-      {onRetry || extra ? (
+      {retry || extra ? (
         <XStack width="100%" items="center" justify="flex-end" gap={8} flexWrap="wrap">
           {extra}
-          {onRetry ? (
-            <AppButton size="sm" variant="default" onPress={onRetry}>
+          {retry ? (
+            <AppButton
+              size="sm"
+              variant="default"
+              loading={refresh.refreshing}
+              onPress={retry}
+            >
               重试
             </AppButton>
           ) : null}

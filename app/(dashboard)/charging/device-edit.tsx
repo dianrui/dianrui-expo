@@ -13,6 +13,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
@@ -20,6 +21,7 @@ import { StationSelectField, type StationChoice } from '@/components/StationSele
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { RadioGroupField } from '@/components/form/Radio'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -259,7 +261,7 @@ function DeviceEditView() {
   const [hardwareError, setHardwareError] = useState<null | string>(null)
   const [detailError, setDetailError] = useState<null | string>(null)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
   const [reloadToken, setReloadToken] = useState(0)
 
   const rawRef = useRef<null | Record<string, unknown>>(null)
@@ -573,9 +575,8 @@ function DeviceEditView() {
           </XStack>
         </YStack>
       ) : null}
-      {error ? <Alert variant="error" title="操作失败" message={error} /> : null}
-      {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="操作失败" message={error} /> : null }
+      
       {loading ? (
         <XStack width="100%" justify="center" py={60}>
           <Spinner size="large" color="$gray9" />

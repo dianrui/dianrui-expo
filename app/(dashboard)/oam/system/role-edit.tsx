@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { toast, useNotice } from '@/context/ToastContext'
 import { FormActions } from '@/components/kit/FormActions'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
@@ -512,7 +513,7 @@ export default function RoleEditPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [nameError, setNameError] = useState(false)
   const redirectTimer = useRef<null | ReturnType<typeof setTimeout>>(null)
 
@@ -760,21 +761,7 @@ export default function RoleEditPage() {
         </YStack>
       ) : null}
 
-      {notice ? (
-        <YStack
-          rounded={10}
-          borderWidth={1}
-          borderColor="$green7"
-          bg="$green2"
-          px={14}
-          py={10}
-        >
-          <Text fontSize={13} color="$green10">
-            {notice}
-          </Text>
-        </YStack>
-      ) : null}
-
+      
       {loadState === 'loading' ? (
         <YStack
           rounded={14}

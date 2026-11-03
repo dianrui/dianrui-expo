@@ -258,6 +258,31 @@ return <PageShell title="…">{dialog}…</PageShell>
 - 空态统一 `<EmptyState title text icon action />`，带一个「下一步」按钮；
 - 筛选折叠时 `FilterGrid` 会自动把已填写的条件渲染成 chips，**点 chip 上的 × 直接清除该项**。
 
+### 12.2.1 手机端筛选：改到次级页
+
+手机上 `FilterCard` 不再内联铺开筛选表单，而是收敛成一条：
+
+```
+[ 筛选（2） ]  已选条件 chips…                        [ 查询 ]
+```
+
+- 点「筛选」→ 打开 `/filters` 次级页（`app/(dashboard)/filters.tsx`），
+  表单完整展示（`FilterGrid` 在次级页里**不折叠**，通过 `FilterPageContext` 控制）；
+- 底部吸底「重置 / 查询」；点「查询」调用列表页自己的查询回调并返回；
+- 机制：`FilterCard` 把表单与从 `actions` 里解析出的「查询 / 重置」回调注册进
+  `context/FilterSessionContext.tsx`；列表页保持挂载，所以状态不会丢。
+- 页面侧零改动：48 个使用 `FilterCard` 的列表页自动生效；桌面端仍是内联筛选 + 右上角按钮。
+- 次级页没有会话时（例如直接访问 `/filters`）会显示空态与「返回」。
+
+### 12.2.2 手机端「选择电站」：改到次级页
+
+电站选择器同样从弹窗改成次级页 `/select-station`（`app/(dashboard)/select-station.tsx`）：
+
+- 页面侧仍是 `<StationSelectField>` / `<StationPicker>`，手机端点开跳页、选完回填；
+- 机制：`context/StationSelectContext.tsx` 保存候选列表与回调，
+  页面里用 `StationSelectModal embedded`（同一个组件，去掉弹窗外壳）渲染搜索 + 表格 + 分页；
+- 桌面端保持原弹窗（`StationSelectModal` 未传 `embedded`）。
+
 ### 12.3 反馈与格式化
 
 - 主按钮 / 危险按钮 / tab 切换带触感：`lib/haptics.ts`（`tapFeedback` / `successFeedback` / `warningFeedback`），Web 自动跳过；
@@ -354,14 +379,25 @@ const load = async (page, size, filters, options?: { append?: boolean }) => {
 已接入：设备列表（`oam.device.filters`）、工单列表（`oam.workOrders.filters`）。
 滚动位置另由外壳按路由记忆。
 
-## 16. 错误态与空态
+## 16. 错误态、空态与提示
 
-- 错误：统一用 `components/kit/ErrorState.tsx`（错误卡片 + 「重试」按钮），
-  已覆盖设备列表、电站列表（运维/营账）、电费账单、工单列表、营账设备、用电量确认单等 7 处；
-  表单内的小错误用 `InlineError`。
+- 错误：统一用 `components/kit/ErrorState.tsx`（错误卡片 + 「重试」按钮）。
+  不传 `onRetry` 时会自动复用页面通过 `usePageRefresh` 注册的加载函数，
+  所以列表页不用逐个接线；目前 **59 个页面**已替换，纯 `<Alert variant="error">` 为 0。
 - 空态：`EmptyState` 支持 `title / icon / action`；列表页的空态通过
   `DataTable emptyAction` 传入「重新加载」等操作（设备列表、工单列表、营账设备已接入）。
   内容型空态（如「暂无诊断概要」「请选择设备」）不需要操作按钮，保持纯文案。
+- 提示：结果反馈统一走全局 toast（`context/ToastContext.tsx`）：
+  - `toast.success('保存成功')` / `toast.error(...)` / `toast.warning(...)` / `toast.info(...)`，任意位置可调用；
+  - 页面里用 `const [, setNotice] = useNotice()` 即可让原来的 `setNotice('…')` 自动弹 toast（默认 success，可传 `'warning'`）；
+  - 已迁移 **全部 63 个页面**，内联 
+otice 归零；
+  - toast 浮在底部导航之上，滚动到列表中间也能看到（内联 notice 会随内容滚走）。
+- 断网：`components/kit/OfflineBanner.tsx`（NetInfo）常驻顶部提示，恢复后自动消失。
+- 校验失败：`context/ScrollControlContext.tsx` 提供 `scrollToTop()`，
+  表单提交失败时把页面滚回顶部，错误字段不会被滚出视野。
+- 键盘：登录页「账号 → 密码」、电站编辑「名称 → 负责人 → 手机号 → 业主电话」串了
+  `onSubmitEditing` 聚焦链；手机号用 `phone-pad`，容量/经纬度用 `decimal-pad`。
 
 ## 17. 字体缩放与颜色
 

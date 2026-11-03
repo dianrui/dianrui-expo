@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { Button, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
 import { Descriptions } from '@/components/kit/Descriptions'
@@ -155,7 +156,7 @@ export default function StationListPage() {
   const [keyword, setKeyword] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | { message: string; title: string }>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   /** 同步 / 删除二次确认（参考页 Popconfirm） */
   const [syncTarget, setSyncTarget] = useState<null | StationRow>(null)
   const [deleteTarget, setDeleteTarget] = useState<null | StationRow>(null)
@@ -291,11 +292,7 @@ export default function StationListPage() {
           </YStack>
         ) : null}
 
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
 
         <YStack
           width="100%"

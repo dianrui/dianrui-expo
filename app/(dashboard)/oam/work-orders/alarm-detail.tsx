@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { CardBox } from '@/components/kit/TableShell'
 import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
@@ -12,6 +13,7 @@ import { AppModal } from '@/components/kit/Modal'
 import { Tag } from '@/components/kit/Tag'
 import { RadioGroupField } from '@/components/form/Radio'
 import { AppTextArea } from '@/components/form/TextArea'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -274,7 +276,7 @@ export default function AlarmWorkOrderDetailPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   const [previewUrl, setPreviewUrl] = useState<null | string>(null)
 
@@ -397,13 +399,10 @@ export default function AlarmWorkOrderDetailPage() {
 
   return (
     <PageShell title={pageTitle} description={headerSubtitle}>
-      {notice ? (
-        <Alert variant="success" title="提交成功" message="正在返回工单列表…" />
-      ) : null}
-
+      
       {error ? (
         <YStack width="100%" gap={10} items="flex-start">
-          <Alert variant="error" title="工单加载失败" message={error} />
+          <ErrorState title="工单加载失败" message={error} />
           {routeId ? (
             <AppButton
               variant="default"
@@ -542,7 +541,7 @@ export default function AlarmWorkOrderDetailPage() {
           ) : null}
 
           {submitError ? (
-            <Alert variant="error" title="提交失败" message={submitError} />
+            <ErrorState title="提交失败" message={submitError} />
           ) : null}
 
           <XStack

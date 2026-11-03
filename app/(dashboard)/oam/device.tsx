@@ -23,6 +23,7 @@ import { Checkbox } from '@/components/form/Checkbox'
 import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
+import { useNotice } from '@/context/ToastContext'
 import { pickFromCamera, pickFromLibrary } from '@/lib/imagePicker'
 import {
   deleteDevice,
@@ -292,7 +293,7 @@ function StringConfigModal({
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [uploadingKey, setUploadingKey] = useState<null | string>(null)
   /** 待选择来源的上传目标行 */
   const [uploadTarget, setUploadTarget] = useState<null | StringRow>(null)
@@ -853,13 +854,8 @@ function StringConfigModal({
       }
     >
       <YStack gap={12} width="100%">
-        {error ? <Alert variant="error" title="提交失败" message={error} /> : null}
-        {notice ? (
-          <Text fontSize={12} color="$green10">
-            {notice}
-          </Text>
-        ) : null}
-
+        { error ? <ErrorState title="提交失败" message={error} /> : null }
+        
         <XStack items="center" gap={12} flexWrap="wrap" justify="space-between">
           <XStack items="center" gap={10} flexWrap="wrap">
             <Checkbox label="批量配置" checked={isBatch} onChange={setIsBatch} />
@@ -1040,7 +1036,7 @@ export default function DeviceListPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   const [filters, setFilters] = useSessionState<Filters>('oam.device.filters', EMPTY_FILTERS)
   const [checked, setChecked] = useState<string[]>([])
@@ -1532,12 +1528,7 @@ export default function DeviceListPage() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
-        {deleteError ? (
+                {deleteError ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {deleteError}
           </Text>

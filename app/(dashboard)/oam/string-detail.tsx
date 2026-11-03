@@ -4,11 +4,13 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { CardBox } from '@/components/kit/TableShell'
 import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { AppInput } from '@/components/form/Input'
@@ -310,7 +312,7 @@ export default function StringDetailPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [reloadToken, setReloadToken] = useState(0)
   const [pvTypeLabels, setPvTypeLabels] = useState<Record<string, string>>({})
 
@@ -560,11 +562,10 @@ export default function StringDetailPage() {
       extra={headerExtra}
     >
       {error ? (
-        <Alert variant="error" title={editing ? '保存失败' : '加载失败'} message={error} />
+        <ErrorState title={editing ? '保存失败' : '加载失败'} message={error} />
       ) : null}
 
-      {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
-
+      
       {loading ? (
         <CardsSkeleton rows={2} />
       ) : !detail ? (

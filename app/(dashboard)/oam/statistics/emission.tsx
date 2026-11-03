@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
 import { RadioGroupField } from '@/components/form/Radio'
@@ -10,6 +11,7 @@ import { DateField } from '@/components/kit/DateField'
 import { AppModal } from '@/components/kit/Modal'
 import { FilterCard, FilterGrid, FilterRow, PageShell, TableCard } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getStationNumberByProvince } from '@/lib/api/power-generation'
@@ -167,7 +169,7 @@ export default function EmissionStatisticsPage() {
   const [areaOptions, setAreaOptions] = useState<Array<{ label: string; value: string }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   // 列设置
   const [columnOpen, setColumnOpen] = useState(false)
@@ -285,9 +287,8 @@ export default function EmissionStatisticsPage() {
 
   return (
     <PageShell title="减排统计">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? <Alert variant="warning" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
       <FilterCard
         actions={
           <>

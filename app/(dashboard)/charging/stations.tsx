@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { Button, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
@@ -200,7 +201,7 @@ function ChargingStationListView() {
   const [appliedKeyword, setAppliedKeyword] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | { message: string; title: string }>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   /** 同步 / 删除二次确认（参考页 Popconfirm） */
   const [syncTarget, setSyncTarget] = useState<null | StationRow>(null)
@@ -339,11 +340,7 @@ function ChargingStationListView() {
       <YStack width="100%" gap={16}>
         {error ? <ErrorState title={error.title} message={error.message} onRetry={() => void load(page, pageSize, appliedKeyword)} /> : null}
 
-        {notice ? (
-          <Text fontSize={12} color="$green10">
-            {notice}
-          </Text>
-        ) : null}
+        
 
         <YStack
           width="100%"

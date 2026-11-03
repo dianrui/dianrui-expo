@@ -8,6 +8,7 @@ import {
 } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -31,6 +32,7 @@ import {
   TableCard,
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -200,8 +202,7 @@ function ChargeLiquidatedContent() {
   const [applied, setApplied] = useState<LiquidatedFilters>(EMPTY_FILTERS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
 
   const [organizationOptions, setOrganizationOptions] = useState<AgingOption[]>([])
   const [siteOptions, setSiteOptions] = useState<AgingOption[]>([])
@@ -311,12 +312,7 @@ function ChargeLiquidatedContent() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 4000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
+  
   useEffect(() => {
     if (!settingsNotice) return
     const timer = setTimeout(() => setSettingsNotice(null), 4000)
@@ -358,15 +354,12 @@ function ChargeLiquidatedContent() {
 
   async function handleRefresh() {
     const ok = await load(page, pageSize, applied)
-    if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+    if (ok) toast.success('刷新成功')
   }
 
   function handleExport() {
     // 参考页按当前筛选条件拉全量并导出 CSV；Expo 端暂不提供 Blob 下载入口。
-    setNotice({
-      text: '导出功能暂未在 Expo 端开放，请在源站导出违约金数据。',
-      tone: 'warning',
-    })
+    toast.warning('导出功能暂未在 Expo 端开放，请在源站导出违约金数据。')
   }
 
   function toggleDensity() {
@@ -386,12 +379,12 @@ function ChargeLiquidatedContent() {
 
   function applyColumns() {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列表格数据', tone: 'warning' })
+      toast.warning('请至少保留一列表格数据')
       return
     }
     setVisibleKeys([...draftKeys])
     setColumnsOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   function resetDraft() {
@@ -617,7 +610,7 @@ function ChargeLiquidatedContent() {
         liquidatedTime: generateForm.startDate,
       })
       setGenerateOpen(false)
-      setNotice({ text: '保存成功！', tone: 'success' })
+      toast.success('保存成功！')
       setPage(1)
       await load(1, pageSize, applied)
     } catch (err) {
@@ -684,7 +677,7 @@ function ChargeLiquidatedContent() {
           editForm.isLiquidated === '是' ? editForm.startDate : '',
       })
       setEditOpen(false)
-      setNotice({ text: '违约金信息已更新', tone: 'success' })
+      toast.success('违约金信息已更新')
       await load(page, pageSize, applied)
     } catch (err) {
       setEditError(err instanceof Error ? err.message : '更新失败')
@@ -998,7 +991,7 @@ function ChargeLiquidatedContent() {
       </FilterCard>
 
       {error ? (
-        <Alert variant="error" title="加载失败" message={error} />
+        <ErrorState title="加载失败" message={error} />
       ) : null}
 
       <TableCard
@@ -1019,12 +1012,7 @@ function ChargeLiquidatedContent() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color={noticeColor(notice.tone) as never} mb={8}>
-            {notice.text}
-          </Text>
-        ) : null}
-
+        
         <DataTable
           columns={columns}
           rows={rows}

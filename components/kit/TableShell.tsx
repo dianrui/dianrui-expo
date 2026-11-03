@@ -1,6 +1,8 @@
-import { X } from 'lucide-react-native'
+import { SlidersHorizontal, X } from 'lucide-react-native'
+import { useRouter } from 'expo-router'
 import {
   Children,
+  useEffect,
   createContext,
   isValidElement,
   useContext,
@@ -11,10 +13,12 @@ import {
 import { Text, XStack, YStack, type YStackProps } from 'tamagui'
 
 import { BreadcrumbTrail } from '@/components/PageBreadcrumb'
+import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
+import { useFilterSession, useInFilterPage } from '@/context/FilterSessionContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
-import { TOUCH_MIN } from '@/theme/layout'
+import { PHONE_BUTTON_HEIGHT, TOUCH_MIN } from '@/theme/layout'
 
 /**
  * Layout kit for the list/detail page skeletons described in
@@ -174,9 +178,49 @@ export type FilterCardProps = {
   actions?: ReactNode
 }
 
-/** Filter card: white card, 24 (16 mobile) padding, 24 (20 mobile) bottom gap. */
+/** 从页面传入的 actions（重置 / 查询按钮）里解析出回调，供次级筛选页使用。 */
+function readFilterActions(actions: ReactNode) {
+  const result: { query?: () => void; reset?: () => void } = {}
+
+  const walk = (node: ReactNode) => {
+    if (!isValidElement(node)) return
+    const props = node.props as { children?: ReactNode; onPress?: unknown }
+    const label = typeof props.children === 'string' ? props.children.trim() : ''
+    if (typeof props.onPress === 'function') {
+      if (label.includes('查询')) result.query = props.onPress as () => void
+      else if (label.includes('重置')) result.reset = props.onPress as () => void
+    }
+    Children.forEach(props.children, walk)
+  }
+
+  Children.forEach(actions, walk)
+  return result
+}
+
+/** 把 FilterCard 的 children（通常是 FilterGrid）展开成筛选行数组。 */
+function filterRowsOf(children: ReactNode) {
+  const list = Children.toArray(children)
+  const rows: ReactNode[] = []
+  for (const node of list) {
+    if (isValidElement(node) && node.type === FilterGrid) {
+      rows.push(...Children.toArray((node.props as { children?: ReactNode }).children))
+    } else {
+      rows.push(node)
+    }
+  }
+  return rows
+}
+
+/**
+ * Filter card: white card, 24 (16 mobile) padding, 24 (20 mobile) bottom gap.
+ *
+ * 手机端筛选不再内联：卡片收敛成「筛选（n）+ 已选条件 + 查询」一条，点「筛选」
+ * 跳到 `/filters` 次级页填写，查询后返回列表。桌面端保持原样。
+ */
 export function FilterCard({ children, actions }: FilterCardProps) {
   const { isPhone, isDesktop } = useBreakpoints()
+  const router = useRouter()
+  const filterSession = useFilterSession()
   const mobile = isPhone
   const wide = isDesktop
   const pad = mobile ? 16 : 24
@@ -184,6 +228,69 @@ export function FilterCard({ children, actions }: FilterCardProps) {
   // reference margin when the card is used outside a PageShell.
   const inPageContent = useContext(PageContentContext)
   const mb = inPageContent ? 0 : mobile ? 20 : 24
+  const handlers = useMemo(() => readFilterActions(actions), [actions])
+  const activeChips = useMemo(
+    () => (mobile ? collectActiveFilters(filterRowsOf(children)) : []),
+    [children, mobile]
+  )
+
+  // 手机：把筛选表单注册给 /filters 次级页（页面仍挂载，状态不回丢）
+  // 手机：把筛选表单注册给 /filters 次级页（页面仍挂载，状态不回丢）
+  // 注意依赖只取稳定的 setSession：把整个 context 当依赖会因 session 变化 -> 重注册 -> 死循环
+  const setFilterSession = filterSession?.setSession
+  useEffect(() => {
+    if (!mobile || !setFilterSession) return
+    setFilterSession({
+      content: children,
+      query: handlers.query,
+      reset: handlers.reset,
+    })
+  }, [children, handlers.query, handlers.reset, mobile, setFilterSession])
+
+  if (mobile) {
+    return (
+      <CardBox p={12} mb={mb}>
+        <XStack width="100%" items="center" gap={8} flexWrap="wrap">
+          <XStack
+            items="center"
+            gap={6}
+            px={12}
+            minH={PHONE_BUTTON_HEIGHT}
+            rounded={8}
+            borderWidth={1}
+            borderColor="$borderColor"
+            bg="$backgroundStrong"
+            cursor="pointer"
+            pressStyle={{ opacity: 0.7 }}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+            onPress={() => router.push('/filters' as never)}
+            aria-label="打开筛选"
+          >
+            <SlidersHorizontal size={15} color={gray[600]} strokeWidth={1.8} />
+            <Text fontSize={14} fontWeight="500" color="$color">
+              {activeChips.length > 0 ? `筛选（${activeChips.length}）` : '筛选'}
+            </Text>
+          </XStack>
+
+          <XStack flex={1} minW={0} gap={6} flexWrap="wrap">
+            {activeChips.map((item) => (
+              <XStack key={item.key} px={8} py={3} rounded={999} bg="$gray3" maxW="100%">
+                <Text fontSize={12} lineHeight={16} color="$gray11" numberOfLines={1}>
+                  {item.text}
+                </Text>
+              </XStack>
+            ))}
+          </XStack>
+
+          {handlers.query ? (
+            <AppButton size="sm" variant="primary" onPress={handlers.query}>
+              查询
+            </AppButton>
+          ) : null}
+        </XStack>
+      </CardBox>
+    )
+  }
 
   return (
     <CardBox p={pad} mb={mb} position="relative">
@@ -288,6 +395,7 @@ export function FilterGrid({
   primaryRows?: number
 }) {
   const { isPhone, isTablet } = useBreakpoints()
+  const inFilterPage = useInFilterPage()
   const { brandColor } = useTemplateConfig()
   const [measuredWidth, setMeasuredWidth] = useState(0)
   const [expanded, setExpanded] = useState(false)
@@ -303,7 +411,7 @@ export function FilterGrid({
         : 3
 
   const rows = Children.toArray(children)
-  const canCollapse = collapsible && isPhone && rows.length > primaryRows
+  const canCollapse = collapsible && isPhone && !inFilterPage && rows.length > primaryRows
   const visibleRows = canCollapse && !expanded ? rows.slice(0, primaryRows) : rows
   const hiddenCount = rows.length - primaryRows
   // 折叠后看不到被隐藏的筛选条件，这里把它们读出来做成 chips 展示
@@ -360,7 +468,7 @@ export function FilterGrid({
         {canCollapse ? (
           <XStack
             width="100%"
-            minH={TOUCH_MIN}
+            minH={40}
             items="center"
             justify="center"
             gap={4}

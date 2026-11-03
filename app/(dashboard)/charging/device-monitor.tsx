@@ -5,6 +5,7 @@ import Svg, { Line, Polygon, Rect, Text as SvgText } from 'react-native-svg'
 import { Button, ScrollView, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { AppInput } from '@/components/form/Input'
@@ -18,6 +19,7 @@ import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { Tooltip as KitTooltip } from '@/components/kit/Tooltip'
 import { PlatformGate } from '@/components/PlatformGate'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -729,7 +731,7 @@ function HistoryPanel({
   const [points, setPoints] = useState<HistoryPoint[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0] ?? 10)
   const requestRef = useRef(0)
@@ -913,15 +915,11 @@ function HistoryPanel({
         </XStack>
       </XStack>
 
-      {notice ? (
-        <Text fontSize={12} color="$gray10">
-          {notice}
-        </Text>
-      ) : null}
+      
 
       {error ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="历史数据加载失败" message={error} />
+          <ErrorState title="历史数据加载失败" message={error} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={() => void load()}>
               重试
@@ -1042,7 +1040,7 @@ function DevicePanel({
 
       {stationError ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="电站加载失败" message={stationError} />
+          <ErrorState title="电站加载失败" message={stationError} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={onRetryStations}>
               重新加载
@@ -1053,7 +1051,7 @@ function DevicePanel({
 
       {devicesError ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="设备加载失败" message={devicesError} />
+          <ErrorState title="设备加载失败" message={devicesError} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={onRetryDevices}>
               重新加载
@@ -1176,7 +1174,7 @@ function StationPicker({
 
       {error ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="电站加载失败" message={error} />
+          <ErrorState title="电站加载失败" message={error} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={onRetry}>
               重新加载
@@ -1575,7 +1573,7 @@ function DeviceMonitorView() {
 
               {dataError ? (
                 <YStack width="100%" gap={8}>
-                  <Alert variant="error" title="实时数据加载失败" message={dataError} />
+                  <ErrorState title="实时数据加载失败" message={dataError} />
                   <XStack>
                     <AppButton
                       size="sm"

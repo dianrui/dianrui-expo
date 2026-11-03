@@ -3,6 +3,7 @@ import { Platform, Share, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
@@ -13,6 +14,7 @@ import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/T
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { StationPicker, type StationOption } from '@/components/oam/StationPicker'
 import { getAllSites } from '@/lib/api/sites'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -340,8 +342,7 @@ export default function PowerGenerationStatisticsPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [queryError, setQueryError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-
+  
   const unitLabel = unit === 'day' ? '时' : unit === 'month' ? '日' : '月'
   const mode = dateMode(unit)
 
@@ -356,7 +357,7 @@ export default function PowerGenerationStatisticsPage() {
         setRows([])
         setBucketKeys([])
         setPage(1)
-        setNotice({ text: '请选择电站', tone: 'warning' })
+        toast.warning('请选择电站')
         return false
       }
 
@@ -368,7 +369,6 @@ export default function PowerGenerationStatisticsPage() {
 
       setLoading(true)
       setQueryError(null)
-      setNotice(null)
       try {
         const envelope = await getPowerGenerationEnvelope({
           endTime: resolved.range[1],
@@ -388,12 +388,9 @@ export default function PowerGenerationStatisticsPage() {
             typeof envelope.msg === 'string' ? envelope.msg.trim() : ''
           const usable =
             backendMessage !== '' && !/^(ok|success|操作成功|成功)$/i.test(backendMessage)
-          setNotice({
-            text: usable
+          toast.warning(usable
               ? `所选电站在该时段暂无发电量数据（后端说明：${backendMessage}）`
-              : '所选电站在该时段暂无发电量数据（常见于电站无逆变器，或所选日期尚未发电）',
-            tone: 'warning',
-          })
+              : '所选电站在该时段暂无发电量数据（常见于电站无逆变器，或所选日期尚未发电）')
         }
         return true
       } catch (err) {
@@ -422,7 +419,6 @@ export default function PowerGenerationStatisticsPage() {
     setBucketKeys([])
     setPage(1)
     setQueryError(null)
-    setNotice(null)
   }
 
   const handleUnitChange = (nextUnit: GenerationGranularity) => {
@@ -434,7 +430,6 @@ export default function PowerGenerationStatisticsPage() {
     setBucketKeys([])
     setPage(1)
     setQueryError(null)
-    setNotice(null)
     // 切换单位后按新粒度自动重查（与参考页一致），日期框已回填本期
     if (selectedIds.length > 0) {
       void runQuery(selectedIds, nextUnit, defaultDate(nextUnit), defaultDate(nextUnit))
@@ -443,13 +438,13 @@ export default function PowerGenerationStatisticsPage() {
 
   const handleRefresh = () => {
     void runQuery(selectedIds, unit, startDate, endDate).then((ok) => {
-      if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+      if (ok) toast.success('刷新成功')
     })
   }
 
   const handleExport = async () => {
     if (rows.length === 0) {
-      setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+      toast.warning('暂无可导出的数据')
       return
     }
     const header = [
@@ -479,16 +474,13 @@ export default function PowerGenerationStatisticsPage() {
       } else {
         const result = await Share.share({ message: csv, title: '发电量统计' })
         if (result.action !== Share.sharedAction) {
-          setNotice({ text: '已取消导出', tone: 'warning' })
+          toast.warning('已取消导出')
           return
         }
       }
-      setNotice({ text: `已导出 ${rows.length} 条数据`, tone: 'success' })
+      toast.success(`已导出 ${rows.length} 条数据`)
     } catch (err) {
-      setNotice({
-        text: `导出失败：${err instanceof Error ? err.message : '未知错误'}`,
-        tone: 'warning',
-      })
+      toast.warning(`导出失败：${err instanceof Error ? err.message : '未知错误'}`)
     }
   }
 
@@ -711,20 +703,11 @@ export default function PowerGenerationStatisticsPage() {
 
         {queryError ? (
           <YStack mb={12}>
-            <Alert variant="error" title="查询失败" message={queryError} />
+            <ErrorState title="查询失败" message={queryError} />
           </YStack>
         ) : null}
 
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={(notice.tone === 'success' ? '$green10' : '$yellow10') as never}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-
+        
         <DataTable
           columns={columns}
           rows={pageRows}

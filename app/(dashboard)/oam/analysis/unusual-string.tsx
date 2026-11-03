@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
@@ -17,6 +18,7 @@ import {
   TableCard,
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getStationPage, type StationRow } from '@/lib/api/station'
@@ -262,7 +264,7 @@ export default function UnusualStringPage() {
   const [applied, setApplied] = useState<QueryState>(DEFAULT_QUERY)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   /* -------------------------------- 列设置 -------------------------------- */
 
@@ -412,9 +414,8 @@ export default function UnusualStringPage() {
 
   return (
     <PageShell title="异常组串分析">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? <Alert variant="warning" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
       <FilterCard
         actions={
           <>

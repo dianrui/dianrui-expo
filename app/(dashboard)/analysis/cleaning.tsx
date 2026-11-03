@@ -11,6 +11,7 @@ import { useWindowDimensions } from 'react-native'
 import { Button, ScrollView, Spinner, Text, useTheme, XStack, YStack } from 'tamagui'
 
 import { DualAxisBarLineChart } from '@/components/charts/DualAxisBarLineChart'
+import { useNotice } from '@/context/ToastContext'
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { AppInput } from '@/components/form/Input'
 import { AppButton } from '@/components/ui/Button'
@@ -26,6 +27,7 @@ import { ExportIcon, RefreshIcon } from '@/components/kit/ToolbarIcons'
 import { Tooltip } from '@/components/kit/Tooltip'
 import { UiGlyph } from '@/components/icons'
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { request } from '@/lib/api/client'
@@ -845,7 +847,7 @@ export default function CleaningAnalysisPage() {
 
   /* ------------------------------------------------------------ 反馈 */
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   /* ------------------------------------------------------------ 度电单价配置 */
   const [priceOpen, setPriceOpen] = useState(false)
@@ -1958,12 +1960,8 @@ export default function CleaningAnalysisPage() {
     <YStack width="100%" gap={16}>
       <PageBreadcrumb pageTitle="电站清洗分析" />
 
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? (
-        <Text fontSize={12} color="$green10">
-          {notice}
-        </Text>
-      ) : null}
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
 
       <XStack
         width="100%"

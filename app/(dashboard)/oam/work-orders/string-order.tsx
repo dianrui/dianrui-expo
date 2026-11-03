@@ -5,12 +5,14 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
 import { FormItem } from '@/components/kit/FormItem'
 import { CardBox } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -213,8 +215,7 @@ export default function StringWorkOrderPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<null | string>(null)
   const [formError, setFormError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [saving, setSaving] = useState(false)
+    const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
     if (!orderId) {
@@ -293,14 +294,13 @@ export default function StringWorkOrderPage() {
     try {
       await openURL(target)
     } catch (err) {
-      setNotice({ text: `附件打开失败：${errorText(err)}`, tone: 'error' })
+      toast.error(`附件打开失败：${errorText(err)}`)
     }
   }, [])
 
   const submit = useCallback(async () => {
     if (saving || !detail?.id || mode !== 'edit') return
     setFormError(null)
-    setNotice(null)
 
     // 参考页校验：业主电话 11 位；检查结果选 E 时必须填写其他说明
     if (contactPhone && !/^\d{11}$/.test(contactPhone)) {
@@ -329,7 +329,7 @@ export default function StringWorkOrderPage() {
         })),
         remark,
       })
-      setNotice({ text: '保存成功！', tone: 'success' })
+      toast.success('保存成功！')
       await load()
     } catch (err) {
       setFormError(`保存失败：${errorText(err, '保存失败')}`)
@@ -614,7 +614,7 @@ export default function StringWorkOrderPage() {
     <PageShell title={pageTitle}>
       {loadError ? (
         <YStack width="100%" gap={10}>
-          <Alert variant="error" title="加载失败" message={loadError} />
+          <ErrorState title="加载失败" message={loadError} />
           <XStack gap={8} flexWrap="wrap" justify="flex-end">
             <AppButton
               size="sm"
@@ -632,17 +632,10 @@ export default function StringWorkOrderPage() {
       ) : null}
 
       {formError ? (
-        <Alert variant="error" title="请检查表单" message={formError} />
+        <ErrorState title="请检查表单" message={formError} />
       ) : null}
 
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'error'}
-          title={notice.tone === 'success' ? '操作成功' : '操作失败'}
-          message={notice.text}
-        />
-      ) : null}
-
+      
       {loading ? (
         <CardBox p={28} items="center">
           <Spinner size="large" color="$gray9" />

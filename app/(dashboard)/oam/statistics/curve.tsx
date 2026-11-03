@@ -3,6 +3,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
+import { toast, useNotice } from '@/context/ToastContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppSelect } from '@/components/form/Select'
@@ -10,6 +11,7 @@ import { DateField } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag } from '@/components/kit/Tag'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -98,7 +100,7 @@ export default function GenerationCurvePage() {
   const [emptyText, setEmptyText] = useState('请选择电站后点击查询')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   useEffect(() => {
     let cancelled = false
@@ -305,9 +307,8 @@ export default function GenerationCurvePage() {
 
   return (
     <PageShell title="发电曲线">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? <Alert variant="warning" title="提示" message={notice} /> : null}
-
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
       <CardBox p={0} overflow="hidden">
         <XStack width="100%" flexDirection={wide ? 'row' : 'column'}>
           <YStack

@@ -14,8 +14,16 @@ export const TABLET_MAX_WIDTH = 1024
 /** 手机端最小可点区域（iOS HIG 44 / Material 48，这里取 44） */
 export const TOUCH_MIN = 44
 
-/** 手机端输入框 / 选择器 / 日期控件 / 按钮的统一高度 */
+/** 手机端输入框 / 选择器 / 日期控件的统一高度 */
 export const PHONE_CONTROL_HEIGHT = 44
+
+/**
+ * 手机端按钮的视觉高度。
+ *
+ * 按钮比输入框矮一档（38 vs 44）：44 的按钮在列表工具栏里显得笨重，
+ * 视觉收到 38 再用 hitSlop 把可点区域补到 46，既轻一点也不会难点。
+ */
+export const PHONE_BUTTON_HEIGHT = 38
 
 /** 手机端正文、辅助文案字号 */
 export const PHONE_BODY_FONT = 15

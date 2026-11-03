@@ -4,6 +4,7 @@ import { Platform, type DimensionValue } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { AppSelect } from '@/components/form/Select'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { DateField } from '@/components/kit/DateField'
@@ -565,8 +566,7 @@ function BillingContent() {
   const [siteOptions, setSiteOptions] = useState<AgingOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-
+  
   const [viewRow, setViewRow] = useState<BillRow | null>(null)
   const [downloadingId, setDownloadingId] = useState<null | string>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -661,13 +661,12 @@ function BillingContent() {
   const resetFilters = () => {
     setFilters(EMPTY_FILTERS)
     setApplied(EMPTY_FILTERS)
-    setNotice(null)
     void load(1, pageSize, EMPTY_FILTERS)
   }
 
   const handleRefresh = async () => {
     const ok = await load(page, pageSize, applied)
-    if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+    if (ok) toast.success('刷新成功')
   }
 
   const openDetailPage = (row: BillRow) => {
@@ -682,7 +681,7 @@ function BillingContent() {
 
   const downloadBill = async (row: BillRow) => {
     if (Platform.OS !== 'web') {
-      setNotice({ text: UNAVAILABLE_DOWNLOAD, tone: 'warning' })
+      toast.warning(UNAVAILABLE_DOWNLOAD)
       return
     }
     if (downloadingId) return
@@ -693,15 +692,9 @@ function BillingContent() {
         blob,
         `${safeFilename(`${stationOf(row)}-${normalizeMonth(row.statisticalTime)}-节能电费账单`)}.pdf`
       )
-      setNotice({
-        text: `已开始下载【${stationOf(row)}】${formatMonth(row.statisticalTime)} 的电费账单`,
-        tone: 'success',
-      })
+      toast.success(`已开始下载【${stationOf(row)}】${formatMonth(row.statisticalTime)} 的电费账单`)
     } catch (err) {
-      setNotice({
-        text: err instanceof Error ? err.message : 'PDF 下载失败',
-        tone: 'error',
-      })
+      toast.error(err instanceof Error ? err.message : 'PDF 下载失败')
     } finally {
       setDownloadingId(null)
     }
@@ -712,23 +705,20 @@ function BillingContent() {
   const handleDownloadAll = async () => {
     if (downloadingAll) return
     if (Platform.OS !== 'web') {
-      setNotice({ text: UNAVAILABLE_DOWNLOAD, tone: 'warning' })
+      toast.warning(UNAVAILABLE_DOWNLOAD)
       return
     }
     setDownloadingAll(true)
-    setNotice({ text: '正在获取电费账单…', tone: 'info' })
+    toast.info('正在获取电费账单…')
     try {
       const bills = await queryAllBills(toQuery(applied))
       if (bills.length === 0) {
-        setNotice({ text: '当前筛选条件下没有可下载的电费账单', tone: 'warning' })
+        toast.warning('当前筛选条件下没有可下载的电费账单')
         return
       }
       const files: Array<{ blob: Blob; filename: string }> = []
       for (const [index, bill] of bills.entries()) {
-        setNotice({
-          text: `正在获取电费账单（${index + 1}/${bills.length}）…`,
-          tone: 'info',
-        })
+        toast.info(`正在获取电费账单（${index + 1}/${bills.length}）…`)
         try {
           const blob = await getBillPdf(bill.id)
           files.push({
@@ -742,17 +732,14 @@ function BillingContent() {
         }
       }
       if (files.length === 0) {
-        setNotice({ text: '电费账单 PDF 获取失败，请稍后重试', tone: 'error' })
+        toast.error('电费账单 PDF 获取失败，请稍后重试')
         return
       }
       const zip = await zipBlobs(files)
       saveBlob(zip, `节能电费账单-${timestamp()}.zip`)
-      setNotice({ text: `已下载 ${files.length} 份电费账单`, tone: 'success' })
+      toast.success(`已下载 ${files.length} 份电费账单`)
     } catch (err) {
-      setNotice({
-        text: err instanceof Error ? err.message : '一键下载失败',
-        tone: 'error',
-      })
+      toast.error(err instanceof Error ? err.message : '一键下载失败')
     } finally {
       setDownloadingAll(false)
     }
@@ -780,21 +767,14 @@ function BillingContent() {
           statisticalTime: normalizeMonth(row.statisticalTime),
         })
       }
-      setNotice({
-        text:
-          kind === 'remind'
+      toast.success(kind === 'remind'
             ? `已提醒【${stationOf(row)}】确认 ${formatMonth(row.statisticalTime)} 的电费账单`
-            : PENDING_SUCCESS[kind],
-        tone: 'success',
-      })
+            : PENDING_SUCCESS[kind])
       if (kind === 'systemConfirm') setViewRow(null)
       setPending(null)
       await load(page, pageSize, applied)
     } catch (err) {
-      setNotice({
-        text: err instanceof Error ? err.message : '操作失败',
-        tone: 'error',
-      })
+      toast.error(err instanceof Error ? err.message : '操作失败')
       setPending(null)
     } finally {
       setPendingBusy(false)
@@ -976,14 +956,7 @@ function BillingContent() {
         </FilterGrid>
       </FilterCard>
 
-      {notice ? (
-        <Alert
-          variant={notice.tone}
-          title={NOTICE_TITLES[notice.tone]}
-          message={notice.text}
-        />
-      ) : null}
-
+      
       {error ? <ErrorState message={error} onRetry={() => void load(page, pageSize, filters)} /> : null}
 
       {loading ? (

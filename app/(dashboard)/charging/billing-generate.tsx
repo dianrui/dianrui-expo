@@ -4,6 +4,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { PlatformGate } from '@/components/PlatformGate'
@@ -11,6 +12,7 @@ import { DateField } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { Steps } from '@/components/kit/Steps'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
@@ -389,8 +391,7 @@ function BillingGenerateContent() {
 
   /** 正在进行的请求：'energy'（步骤 1）/ 'price'（步骤 2）/ 'bills'（生成）/ `gen:${uuid}`（快速生成） */
   const [busy, setBusy] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [error, setError] = useState<null | string>(null)
+    const [error, setError] = useState<null | string>(null)
 
   const loadSites = useCallback(async (nextMonth: string) => {
     setSitesLoading(true)
@@ -473,7 +474,7 @@ function BillingGenerateContent() {
   const handleMonthChange = (next: string) => {
     if (!next) return
     if (next > currentMonthKey()) {
-      setNotice({ text: '统计月份不能超过当前月份', tone: 'warning' })
+      toast.warning('统计月份不能超过当前月份')
       return
     }
     // 原站切月份会清空已选电站并重新拉取列表
@@ -483,7 +484,6 @@ function BillingGenerateContent() {
     setRightChecked([])
     setLeftPage(1)
     setRightPage(1)
-    setNotice(null)
     void loadSites(next)
   }
 
@@ -491,12 +491,11 @@ function BillingGenerateContent() {
 
   const goEnergy = async () => {
     if (selected.length === 0) {
-      setNotice({ text: TIP_NOT_SELECT, tone: 'warning' })
+      toast.warning(TIP_NOT_SELECT)
       return
     }
     setBusy('energy')
     setError(null)
-    setNotice(null)
     try {
       const rows = await queryEnergySavingList({
         siteUuid: selected,
@@ -513,19 +512,18 @@ function BillingGenerateContent() {
 
   const goPrice = async () => {
     if (energyRows.length === 0) {
-      setNotice({ text: TIP_ENERGY_EMPTY, tone: 'warning' })
+      toast.warning(TIP_ENERGY_EMPTY)
       return
     }
     const allReady = energyRows.every(
       (row) => Boolean(row.energyId) && row.statue === 'Errorless'
     )
     if (!allReady) {
-      setNotice({ text: TIP_ENERGY_STATUS, tone: 'warning' })
+      toast.warning(TIP_ENERGY_STATUS)
       return
     }
     setBusy('price')
     setError(null)
-    setNotice(null)
     try {
       const rows = await queryBillPriceConfiguration({
         siteUuid: selected,
@@ -543,13 +541,12 @@ function BillingGenerateContent() {
   const submitGenerate = async () => {
     setBusy('bills')
     setError(null)
-    setNotice(null)
     try {
       const rows = await generateBills({ siteUuid: selected, statisticalTime: month })
       setGenerated(rows)
       setStep(3)
     } catch (err) {
-      setNotice({ text: errorMessage(err, '生成账单失败，请稍后重试'), tone: 'error' })
+      toast.error(errorMessage(err, '生成账单失败，请稍后重试'))
     } finally {
       setBusy(null)
     }
@@ -560,17 +557,16 @@ function BillingGenerateContent() {
     const siteUuid = String(row.siteUuid ?? '')
     if (!siteUuid) return
     setBusy(`gen:${siteUuid}`)
-    setNotice(null)
     try {
       await generateEnergyConfirmation({ siteUuid, statisticalMonth: month })
-      setNotice({ text: TIP_ENERGY_GENERATED, tone: 'success' })
+      toast.success(TIP_ENERGY_GENERATED)
       const rows = await queryEnergySavingList({
         siteUuid: selected,
         statisticalTime: month,
       })
       setEnergyRows(rows)
     } catch {
-      setNotice({ text: TIP_ENERGY_GENERATE_FAILED, tone: 'error' })
+      toast.error(TIP_ENERGY_GENERATE_FAILED)
     } finally {
       setBusy(null)
     }
@@ -586,7 +582,6 @@ function BillingGenerateContent() {
 
   const handlePrev = () => {
     if (busy) return
-    setNotice(null)
     setError(null)
     setStep((current) => Math.max(0, current - 1))
   }
@@ -1007,15 +1002,8 @@ function BillingGenerateContent() {
         <Steps items={STEP_TITLES} current={step} compact={isPhone} />
       </CardBox>
 
-      {notice ? (
-        <Alert
-          variant={notice.tone}
-          title={NOTICE_TITLES[notice.tone]}
-          message={notice.text}
-        />
-      ) : null}
-
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       <CardBox p={isPhone ? 16 : 20} gap={20}>
         {step === 0 ? stepTransfer : null}

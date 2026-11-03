@@ -11,6 +11,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import { FormActions } from '@/components/kit/FormActions'
 import { InspectionOrderCreateScreen } from '@/components/oam/InspectionOrderCreateScreen'
 import { FormItem } from '@/components/kit/FormItem'
@@ -19,6 +20,7 @@ import { CardBox } from '@/components/kit/TableShell'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError } from '@/lib/api/client'
@@ -281,7 +283,7 @@ function WorkOrderFormScreen() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<null | string>(null)
   const [formError, setFormError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -687,13 +689,10 @@ function WorkOrderFormScreen() {
       ) : null}
 
       {formError ? (
-        <Alert variant="error" title={formErrorTitle} message={formError} />
+        <ErrorState title={formErrorTitle} message={formError} />
       ) : null}
 
-      {notice ? (
-        <Alert variant="success" title="保存成功" message={notice} />
-      ) : null}
-
+      
       {loading ? (
         <CardBox p={28} items="center">
           <Spinner size="large" color="$gray9" />

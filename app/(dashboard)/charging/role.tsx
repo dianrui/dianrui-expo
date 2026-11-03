@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
@@ -13,6 +14,7 @@ import { FormItem } from '@/components/kit/FormItem'
 import { AppModal, ConfirmModal } from '@/components/kit/Modal'
 import { FilterCard, FilterRow, TableCard } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { request, requestBody } from '@/lib/api/client'
@@ -120,7 +122,7 @@ function RoleListView() {
   const [appliedName, setAppliedName] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | { message: string; title: string }>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   const [visibleKeys, setVisibleKeys] = useState<string[]>([...DEFAULT_VISIBLE_KEYS])
   const [columnOpen, setColumnOpen] = useState(false)
@@ -441,11 +443,7 @@ function RoleListView() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$gray10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {deleteError ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {deleteError}
@@ -453,7 +451,7 @@ function RoleListView() {
         ) : null}
         {error ? (
           <XStack width="100%" mb={12}>
-            <Alert variant="error" title={error.title} message={error.message} />
+            <ErrorState title={error.title} message={error.message} />
           </XStack>
         ) : null}
 

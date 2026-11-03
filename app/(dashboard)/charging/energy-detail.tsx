@@ -3,10 +3,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner } from 'tamagui'
 
 import { ConfirmationSheet } from '@/components/charging/ConfirmationSheet'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { ConfirmModal } from '@/components/kit/Modal'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
@@ -96,8 +98,7 @@ function EnergyDetailContent() {
   const [detail, setDetail] = useState<EnergyConfirmationDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+    const [confirmOpen, setConfirmOpen] = useState(false)
   const [checking, setChecking] = useState(false)
 
   const pdf = usePdfObjectUrl(String(id ?? ''), getEnergyConfirmationPdf)
@@ -151,32 +152,19 @@ function EnergyDetailContent() {
       } as any)
       return
     }
-    setNotice({
-      variant: 'info',
-      title: '电费账单',
-      message: '该确认单尚未生成电费账单，生成流程暂未在本客户端提供。',
-    })
+    toast.info('该确认单尚未生成电费账单，生成流程暂未在本客户端提供。')
   }
 
   const handleCheck = async () => {
     if (!id || checking) return
     setConfirmOpen(false)
     setChecking(true)
-    setNotice(null)
     try {
       await checkEnergyConfirmation(String(id))
-      setNotice({
-        variant: 'success',
-        title: '核对成功',
-        message: '确认单已核对，状态更新为「核对无误」。',
-      })
+      toast.success('确认单已核对，状态更新为「核对无误」。')
       await loadDetail()
     } catch (err) {
-      setNotice({
-        variant: 'error',
-        title: '核对失败',
-        message: err instanceof Error ? err.message : '核对失败，请稍后重试',
-      })
+      toast.error(err instanceof Error ? err.message : '核对失败，请稍后重试')
     } finally {
       setChecking(false)
     }
@@ -191,11 +179,8 @@ function EnergyDetailContent() {
         </AppButton>
       }
     >
-      {notice ? (
-        <Alert variant={notice.variant} title={notice.title} message={notice.message} />
-      ) : null}
-
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       {loading ? (
         <CardBox p={40} items="center">

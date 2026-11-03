@@ -4,6 +4,7 @@ import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { DateField } from '@/components/kit/DateField'
@@ -600,7 +601,7 @@ export default function WorkOrderTimelinePage() {
         </YStack>
       ) : null}
 
-      {error ? <Alert variant="error" title="查询失败" message={error} /> : null}
+      { error ? <ErrorState title="查询失败" message={error} /> : null }
 
       {loadingView ? (
         <CardBox p={compact ? 16 : 24} items="center" py={48} flatOnPhone>

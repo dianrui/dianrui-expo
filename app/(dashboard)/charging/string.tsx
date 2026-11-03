@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
@@ -13,6 +14,7 @@ import { Tag } from '@/components/kit/Tag'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { getAllSites } from '@/lib/api/work-order-timeline'
@@ -135,7 +137,7 @@ function StringInfoView() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   // 筛选：输入态 / 生效态
   const [snKeyword, setSnKeyword] = useState('')
@@ -389,15 +391,11 @@ function StringInfoView() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
 
         {error ? (
           <YStack width="100%" gap={8} mb={8}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
             <XStack>
               <AppButton size="sm" variant="outline" onPress={() => void load(page, pageSize, filters)}>
                 重试

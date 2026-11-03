@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native'
 import { Spinner, Text, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
@@ -20,6 +21,7 @@ import {
 } from '@/components/kit/TableShell'
 import { TableTabs } from '@/components/kit/TableTabs'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -192,8 +194,7 @@ export default function StationAnalysisPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-
+  
   /* ---------------------------------- 曲线 ---------------------------------- */
 
   const [chart, setChart] = useState<InverterChart | null>(null)
@@ -292,7 +293,6 @@ export default function StationAnalysisPage() {
   /* 参考页：电站 / 单位 / 日期变化都会立即重新查询 */
   const handleStationChange = (value: string) => {
     setStationName(value)
-    setNotice(null)
     void load(1, pageSize, filtersOf(unit, dateText, value))
   }
 
@@ -301,22 +301,19 @@ export default function StationAnalysisPage() {
     setUnit(next)
     // 原站切单位会清空日期并立即按电站重新查询。
     setDateText('')
-    setNotice(null)
     void load(1, pageSize, filtersOf(next, '', stationName))
   }
 
   const handleDateChange = (next: string) => {
     setDateText(next)
-    setNotice(null)
     void load(1, pageSize, filtersOf(unit, next, stationName))
   }
 
   const handleQuery = () => {
     if (!dateValid(unit, dateText)) {
-      setNotice({ text: DATE_HINTS[unit], tone: 'warning' })
+      toast.warning(DATE_HINTS[unit])
       return
     }
-    setNotice(null)
     void load(1, pageSize, filtersOf(unit, dateText, stationName))
   }
 
@@ -324,7 +321,6 @@ export default function StationAnalysisPage() {
     setUnit('day')
     setStationName('')
     setDateText('')
-    setNotice(null)
     void load(1, pageSize, {})
   }
 
@@ -334,7 +330,7 @@ export default function StationAnalysisPage() {
 
   const handleExport = async () => {
     if (rows.length === 0) {
-      setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+      toast.warning('暂无可导出的数据')
       return
     }
     try {
@@ -344,13 +340,13 @@ export default function StationAnalysisPage() {
       } else {
         const result = await Share.share({ message: csv, title: '电站分析' })
         if (result.action !== Share.sharedAction) {
-          setNotice({ text: '已取消导出', tone: 'warning' })
+          toast.warning('已取消导出')
           return
         }
       }
-      setNotice({ text: `已导出 ${rows.length} 条数据`, tone: 'success' })
+      toast.success(`已导出 ${rows.length} 条数据`)
     } catch (err) {
-      setNotice({ text: `导出失败：${errorMessage(err)}`, tone: 'warning' })
+      toast.warning(`导出失败：${errorMessage(err)}`)
     }
   }
 
@@ -427,19 +423,12 @@ export default function StationAnalysisPage() {
 
   return (
     <PageShell title="电站分析">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {chartError ? <Alert variant="error" title="曲线加载失败" message={chartError} /> : null}
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      { chartError ? <ErrorState title="曲线加载失败" message={chartError} /> : null }
       {stationError ? (
         <Alert variant="warning" title="电站列表加载失败" message={stationError} />
       ) : null}
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'warning'}
-          title="提示"
-          message={notice.text}
-        />
-      ) : null}
-
+      
       <FilterCard
         actions={
           <>

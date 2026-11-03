@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { StationSelectField, type StationChoice } from '@/components/StationSelectModal'
 import { TablePager } from '@/components/TablePager'
@@ -18,6 +19,7 @@ import {
   PageShell,
   TableCard,
 } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -188,8 +190,7 @@ function StationPowerGenerationView() {
   const [error, setError] = useState<null | string>(null)
   /** 空结果的原因说明（后端 msg / 常见原因），黄字显示在表格上方 */
   const [emptyMessage, setEmptyMessage] = useState('')
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [expanded, setExpanded] = useState(false)
+    const [expanded, setExpanded] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
 
   const hasData = rows.length > 0
@@ -263,10 +264,7 @@ function StationPowerGenerationView() {
       setStation(first)
       setAppliedStation(first)
       if (!first) {
-        setNotice({
-          text: '当前账号没有可用电站，发电量统计需要先有电站权限',
-          tone: 'error',
-        })
+        toast.error('当前账号没有可用电站，发电量统计需要先有电站权限')
       }
       return first
     } catch (err) {
@@ -305,7 +303,6 @@ function StationPowerGenerationView() {
     setAppliedUnit(nextUnit)
     setRange({ end: '', start: '' })
     setCurrentPage(1)
-    setNotice(null)
     if (appliedStation) {
       void fetchGeneration({
         range: { end: '', start: '' },
@@ -317,7 +314,7 @@ function StationPowerGenerationView() {
 
   const handleQuery = async () => {
     if (!station) {
-      setNotice({ text: '请选择电站', tone: 'error' })
+      toast.error('请选择电站')
       setRows([])
       setEmptyMessage('')
       return
@@ -326,7 +323,6 @@ function StationPowerGenerationView() {
     setAppliedStation(station)
     setAppliedUnit(nextUnit)
     setCurrentPage(1)
-    setNotice(null)
     const count = await fetchGeneration({
       range,
       station,
@@ -334,7 +330,7 @@ function StationPowerGenerationView() {
     })
     if (count === null) return
     // 空结果的原因由 emptyMessage 说明，这里只在有数据时给成功反馈
-    if (count > 0) setNotice({ text: `查询完成，共 ${count} 条`, tone: 'success' })
+    if (count > 0) toast.success(`查询完成，共 ${count} 条`)
   }
 
   const handleReset = async () => {
@@ -343,14 +339,13 @@ function StationPowerGenerationView() {
     setAppliedUnit('month')
     setRange({ end: '', start: '' })
     setCurrentPage(1)
-    setNotice(null)
     if (!first) return
     await fetchGeneration({
       range: { end: '', start: '' },
       station: first,
       unit: 'month',
     })
-    setNotice({ text: '已重置查询条件', tone: 'success' })
+    toast.success('已重置查询条件')
   }
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
@@ -424,7 +419,7 @@ function StationPowerGenerationView() {
   return (
     <PageShell title="发电量统计">
       {error ? (
-        <Alert variant="error" title="发电量统计加载失败" message={error} />
+        <ErrorState title="发电量统计加载失败" message={error} />
       ) : null}
 
       <FilterCard
@@ -508,16 +503,7 @@ function StationPowerGenerationView() {
           </XStack>
         }
       >
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={(notice.tone === 'success' ? '$green10' : '$red10') as never}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-
+        
         {emptyMessage ? (
           <Text fontSize={12} color="$yellow10" mb={8}>
             {emptyMessage}

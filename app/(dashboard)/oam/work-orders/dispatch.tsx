@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
 import { CardBox, FilterCard, FilterGrid, FilterRow } from '@/components/kit/TableShell'
@@ -12,6 +13,7 @@ import { AppModal } from '@/components/kit/Modal'
 import { Tag } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
@@ -252,7 +254,7 @@ export default function AlarmDispatchPage() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
 
   const requestSeq = useRef(0)
   const navigateTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -592,18 +594,7 @@ export default function AlarmDispatchPage() {
 
   return (
     <PageShell title="一键派单">
-      {notice ? (
-        <Alert
-          variant="success"
-          title={notice}
-          message={
-            notice === '派单成功'
-              ? '正在跳转告警消缺工单列表…'
-              : '告警列表已刷新。'
-          }
-        />
-      ) : null}
-
+      
       <FilterCard
         actions={
           <>
@@ -652,7 +643,7 @@ export default function AlarmDispatchPage() {
           </YStack>
         ) : error ? (
           <YStack px={16} py={20} gap={12} items="flex-start">
-            <Alert variant="error" title="获取告警派单数据失败" message={error} />
+            <ErrorState title="获取告警派单数据失败" message={error} />
             <AppButton
               variant="default"
               onPress={() => void load({ ...filters, page, pageSize })}
@@ -847,7 +838,7 @@ export default function AlarmDispatchPage() {
           </FormItem>
 
           {dispatchError ? (
-            <Alert variant="error" title="派单失败" message={dispatchError} />
+            <ErrorState title="派单失败" message={dispatchError} />
           ) : null}
         </YStack>
       </AppModal>
@@ -883,7 +874,7 @@ export default function AlarmDispatchPage() {
             {confirmContent}
           </Text>
           {confirmError ? (
-            <Alert variant="error" title="消除失败" message={confirmError} />
+            <ErrorState title="消除失败" message={confirmError} />
           ) : null}
         </YStack>
       </AppModal>

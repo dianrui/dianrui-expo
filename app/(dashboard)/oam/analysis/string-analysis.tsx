@@ -14,6 +14,7 @@ import { Tooltip } from '@/components/kit/Tooltip'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { RefreshIcon } from '@/components/kit/ToolbarIcons'
@@ -844,7 +845,7 @@ export default function StringAnalysisPage() {
 
   return (
     <PageShell title="电站组串分析">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       <XStack
         width="100%"

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { FunnelChart, type FunnelItem } from '@/components/FunnelChart'
 import { UiGlyph } from '@/components/icons'
@@ -15,6 +16,7 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { KitProgress } from '@/components/kit/Progress'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag } from '@/components/kit/Tag'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
@@ -792,8 +794,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
   const [selectedProvince, setSelectedProvince] = useState<null | string>(null)
   const [page, setPage] = useState(0)
   const [boardWidth, setBoardWidth] = useState(0)
-  const [notice, setNotice] = useState<Notice | null>(null)
-
+  
   const [statistics, setStatistics] = useState<HomeStatisticsRow | null>(null)
   const [provinceRows, setProvinceRows] = useState<HomeProvinceRow[]>([])
   const [managerRows, setManagerRows] = useState<HomeManagerRow[]>([])
@@ -904,7 +905,6 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
     (manager: HomeManagerRow) => {
       const fullName = (manager.fullName ?? '').trim()
       if (!fullName) return
-      setNotice(null)
       router.push({
         pathname: '/oam/statistics/objectives-panel',
         params: { chargeperson: fullName },
@@ -970,12 +970,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
   }, [isPhone, provincePages.length, selectedProvince])
 
   // 提示文案对齐原站 message：3s 后自动收起，不长期占位
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 3000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
+  
   /** 省市卡栅格：手机 1 列铺满；平板/桌面按容器实测宽度决定 1 / 2 / 3 列 */
   const boardColumnCount = isPhone
     ? 1
@@ -997,10 +992,9 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
     if (!MONTH_PATTERN.test(next)) return
     // 与原站一致：不允许查询未来月份
     if (next > currentMonth()) {
-      setNotice({ text: '不能查询未来月份，请选择当前月或更早的月份', tone: 'warning' })
+      toast.warning('不能查询未来月份，请选择当前月或更早的月份')
       return
     }
-    setNotice(null)
     setMonth(next)
   }
 
@@ -1112,7 +1106,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
     let rows: Array<Array<number | string | undefined>>
     if (selectedProvince) {
       if (tableSiteRows.length === 0) {
-        setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+        toast.warning('暂无可导出的数据')
         return
       }
       headers = [
@@ -1131,7 +1125,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
       ])
     } else {
       if (provinceRows.length === 0) {
-        setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+        toast.warning('暂无可导出的数据')
         return
       }
       headers = [
@@ -1164,7 +1158,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
     } else {
       await Share.share({ message: content })
     }
-    setNotice({ text: '已导出', tone: 'success' })
+    toast.success('已导出')
   }
 
   const modeOptions = [
@@ -1261,7 +1255,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
     >
       {error ? (
         <YStack gap={8}>
-          <Alert variant="error" title="加载失败" message={error} />
+          <ErrorState title="加载失败" message={error} />
           <XStack justify="flex-end">
             <AppButton size="xs" variant="default" onPress={refreshAll}>
               重试
@@ -1270,14 +1264,7 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
         </YStack>
       ) : null}
 
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'warning'}
-          title="提示"
-          message={notice.text}
-        />
-      ) : null}
-
+      
       {/* 指标卡行：次级页只展示单个看板，不需要指标卡 */}
       {pageView ? null : (
       <XStack
@@ -1492,7 +1479,6 @@ export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
                             row={province}
                             width={provinceCardWidth}
                             onPress={() => {
-                              setNotice(null)
                               setSelectedProvince(province.province ?? null)
                             }}
                           />

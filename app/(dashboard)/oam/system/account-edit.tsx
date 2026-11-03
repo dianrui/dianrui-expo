@@ -3,6 +3,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { useNotice } from '@/context/ToastContext'
+import { useScrollControl } from '@/context/ScrollControlContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { FormActions } from '@/components/kit/FormActions'
 import { CardBox } from '@/components/kit/TableShell'
@@ -433,6 +435,10 @@ export default function AccountEditPage() {
   const editing = routeId !== '0'
   const title = editing ? '编辑账号' : '新增账号'
 
+  const scrollControl = useScrollControl()
+  const fullNameRef = useRef<{ focus: () => void }>(null)
+  const phoneRef = useRef<{ focus: () => void }>(null)
+  const passwordRef = useRef<{ focus: () => void }>(null)
   const [form, setForm] = useState<AccountFormState>(EMPTY_FORM)
   const [roles, setRoles] = useState<AccountRoleOption[]>([])
   const [stations, setStations] = useState<AccountStationOption[]>([])
@@ -446,7 +452,7 @@ export default function AccountEditPage() {
   const [loadError, setLoadError] = useState<null | string>(null)
   const [optionsError, setOptionsError] = useState<null | string>(null)
   const [formError, setFormError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [outsideOpen, setOutsideOpen] = useState(false)
   const [blockedOpen, setBlockedOpen] = useState(false)
   const redirectTimer = useRef<null | ReturnType<typeof setTimeout>>(null)
@@ -583,6 +589,7 @@ export default function AccountEditPage() {
     setNotice(null)
     if (Object.keys(nextErrors).length > 0) {
       setFormError('请检查标红的必填项后再提交')
+      scrollControl?.scrollToTop()
       return
     }
 
@@ -634,11 +641,7 @@ export default function AccountEditPage() {
         </Text>
       ) : null}
 
-      {notice ? (
-        <Text fontSize={13} color="$green10">
-          {notice}
-        </Text>
-      ) : null}
+      
 
       {loading ? (
         <CardsSkeleton rows={2} />
@@ -672,6 +675,9 @@ export default function AccountEditPage() {
                     value={form.fullName}
                     onChangeText={(value) => update('fullName', value)}
                     placeholder="请输入"
+                    inputRef={fullNameRef}
+                    returnKeyType="next"
+                    onSubmitEditing={() => phoneRef.current?.focus()}
                     error={Boolean(errors.fullName)}
                   />
                 </FormItem>
@@ -725,6 +731,9 @@ export default function AccountEditPage() {
                       update('phone', value.replace(/\D/g, '').slice(0, 11))
                     }
                     placeholder="请输入"
+                    inputRef={phoneRef}
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
                     keyboardType="phone-pad"
                     error={Boolean(errors.phone)}
                   />
@@ -735,6 +744,8 @@ export default function AccountEditPage() {
                     value={form.password}
                     onChangeText={(value) => update('password', value)}
                     placeholder="请输入"
+                    inputRef={passwordRef}
+                    returnKeyType="done"
                     secureTextEntry
                   />
                 </FormItem>

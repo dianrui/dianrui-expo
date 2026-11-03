@@ -10,6 +10,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -23,6 +24,7 @@ import { AppInput } from '@/components/form/Input'
 import { AppSelect, type SelectOption } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError, request } from '@/lib/api/client'
@@ -381,8 +383,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<ActionNotice | null>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
   const [visibleKeys, setVisibleKeys] = useState<string[]>(
     OPTIONAL_COLUMNS.map((column) => column.key)
   )
@@ -492,7 +493,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
   // 工单类型由路由决定：切换类型时清空筛选并从第一页查询（源站切路由行为）
   useEffect(() => {
     setFilters(EMPTY_FILTERS)
-    setNotice(null)
+    
     void load(activeType, 1, DEFAULT_PAGE_SIZE, EMPTY_FILTERS)
   }, [activeType, load])
 
@@ -526,18 +527,18 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
   }, [])
 
   const handleQuery = () => {
-    setNotice(null)
+    
     void load(activeType, 1, pageSize, filters)
   }
 
   const handleReset = () => {
     setFilters(EMPTY_FILTERS)
-    setNotice(null)
+    
     void load(activeType, 1, pageSize, EMPTY_FILTERS)
   }
 
   const refresh = () => {
-    setNotice({ text: '刷新成功', tone: 'success' })
+    toast.success('刷新成功')
     void load(activeType, page, pageSize, filters)
   }
 
@@ -553,7 +554,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
 
   const applyColumnSetting = () => {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列表格数据', tone: 'error' })
+      toast.error('请至少保留一列表格数据')
       return
     }
     setVisibleKeys(
@@ -562,13 +563,13 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
       )
     )
     setColumnOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   /** 源站 `exportCsv`：按 OPTIONAL_COLUMNS 导出当前页数据 */
   const exportCsv = () => {
     if (rows.length === 0) {
-      setNotice({ text: '暂无可导出的数据', tone: 'error' })
+      toast.error('暂无可导出的数据')
       return
     }
     const header = OPTIONAL_COLUMNS.map((column) => column.label)
@@ -590,11 +591,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
       `${TYPE_LABELS[activeType] || '工单'}-${new Date().toISOString().slice(0, 10)}.csv`,
       [header, ...body]
     )
-    setNotice(
-      ok
-        ? { text: `已导出 ${rows.length} 条数据`, tone: 'success' }
-        : { text: '当前平台不支持导出，请在 Web 端使用', tone: 'error' }
-    )
+    ok ? toast.success(`已导出 ${rows.length} 条数据`) : toast.error('当前平台不支持导出，请在 Web 端使用')
   }
 
   /* ---------------------------------------------------------------- 完成 */
@@ -605,10 +602,10 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
     try {
       await completeWorkOrder(completeTarget.id)
       setCompleteTarget(null)
-      setNotice({ text: '工单已完成', tone: 'success' })
+      toast.success('工单已完成')
       await reloadCurrent()
     } catch (err) {
-      setNotice({ text: `完成失败：${errorText(err)}`, tone: 'error' })
+      toast.error(`完成失败：${errorText(err)}`)
       setCompleteTarget(null)
     } finally {
       setCompleteBusy(false)
@@ -623,10 +620,10 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
     try {
       await cancelWorkOrder(cancelTarget.id)
       setCancelTarget(null)
-      setNotice({ text: '工单已取消', tone: 'success' })
+      toast.success('工单已取消')
       await reloadCurrent()
     } catch (err) {
-      setNotice({ text: `取消失败：${errorText(err)}`, tone: 'error' })
+      toast.error(`取消失败：${errorText(err)}`)
       setCancelTarget(null)
     } finally {
       setCancelBusy(false)
@@ -711,7 +708,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
         userUuid: transferForm.responsiblePersonUuid,
       })
       setTransferRow(null)
-      setNotice({ text: '转派成功', tone: 'success' })
+      toast.success('转派成功')
       await reloadCurrent()
     } catch (err) {
       setTransferError(errorText(err))
@@ -754,7 +751,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
         id: String(extendRow.id),
       })
       setExtendRow(null)
-      setNotice({ text: '延期成功', tone: 'success' })
+      toast.success('延期成功')
       await reloadCurrent()
     } catch (err) {
       setExtendError(errorText(err))
@@ -787,7 +784,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
         type: 'INSPECTION_ORDER',
       })
       setAuditRow(null)
-      setNotice({ text: '审核完成', tone: 'success' })
+      toast.success('审核完成')
       await reloadCurrent()
     } catch (err) {
       setAuditError(errorText(err))
@@ -848,7 +845,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
     if (ok) {
       setExportRow(null)
       setExportDetail(null)
-      setNotice({ text: '导出成功', tone: 'success' })
+      toast.success('导出成功')
     } else {
       setExportError('当前平台不支持导出，请在 Web 端使用')
     }
@@ -1250,18 +1247,9 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text
-            fontSize={12}
-            color={notice.tone === 'error' ? '$red10' : '$green10'}
-            mb={8}
-          >
-            {notice.text}
-          </Text>
-        ) : null}
-        {error ? (
+                {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </YStack>
         ) : null}
 

@@ -18,6 +18,7 @@ import { Statistic } from '@/components/kit/Statistic'
 import { TableTabs } from '@/components/kit/TableTabs'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
@@ -447,7 +448,7 @@ function CameraView({
         )}
       </YStack>
 
-      {error ? <Alert variant="error" title="摄像头流加载失败" message={error} /> : null}
+      { error ? <ErrorState title="摄像头流加载失败" message={error} /> : null }
 
       <XStack items="center" justify="space-between" gap={12} flexWrap="wrap">
         <Text fontSize={12} color="$gray10" flex={1} minW={200}>
@@ -863,7 +864,7 @@ function HistoryPanel({
 
       {error ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="历史数据加载失败" message={error} />
+          <ErrorState title="历史数据加载失败" message={error} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={() => void load()}>
               重试
@@ -1209,7 +1210,7 @@ export default function DeviceMonitorPage() {
 
         {stationError ? (
           <YStack width="100%" gap={8}>
-            <Alert variant="error" title="电站加载失败" message={stationError} />
+            <ErrorState title="电站加载失败" message={stationError} />
             <XStack>
               <AppButton size="sm" variant="outline" onPress={() => void loadStations()}>
                 重新加载
@@ -1220,7 +1221,7 @@ export default function DeviceMonitorPage() {
 
         {devicesError ? (
           <YStack width="100%" gap={8}>
-            <Alert variant="error" title="设备加载失败" message={devicesError} />
+            <ErrorState title="设备加载失败" message={devicesError} />
             <XStack>
               <AppButton
                 size="sm"
@@ -1253,7 +1254,7 @@ export default function DeviceMonitorPage() {
 
               {dataError ? (
                 <YStack width="100%" gap={8}>
-                  <Alert variant="error" title="实时数据加载失败" message={dataError} />
+                  <ErrorState title="实时数据加载失败" message={dataError} />
                   <XStack>
                     <AppButton
                       size="sm"

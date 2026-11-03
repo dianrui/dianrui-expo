@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import {
   Descriptions,
   type DescriptionItem,
 } from '@/components/kit/Descriptions'
 import { CardBox } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError } from '@/lib/api/client'
@@ -199,7 +201,7 @@ export default function WorkOrderDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
   const [errorTitle, setErrorTitle] = useState('加载失败')
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [auditing, setAuditing] = useState(false)
   const requestSeq = useRef(0)
 
@@ -276,13 +278,10 @@ export default function WorkOrderDetailPage() {
 
   return (
     <PageShell title={pageTitle}>
-      {notice ? (
-        <Alert variant="success" title="操作成功" message={notice} />
-      ) : null}
-
+      
       {error ? (
         <YStack width="100%" gap={12}>
-          <Alert variant="error" title={errorTitle} message={error} />
+          <ErrorState title={errorTitle} message={error} />
           <XStack gap={8} flexWrap="wrap" justify="flex-end">
             {id && typeIsKnown ? (
               <AppButton

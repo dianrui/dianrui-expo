@@ -4,6 +4,7 @@ import Svg, { Line, Polygon, Rect, Text as SvgText } from 'react-native-svg'
 import { ScrollView, Spinner, Text, XStack, YStack, useTheme } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { useContainerWidth } from '@/components/useContainerWidth'
@@ -20,6 +21,7 @@ import { TableTabs } from '@/components/kit/TableTabs'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { ToolbarIcons } from '@/components/kit/ToolbarIcons'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -575,7 +577,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
   const [series, setSeries] = useState<HistorySeries[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [density, setDensity] = useState<'middle' | 'small'>('middle')
@@ -843,15 +845,11 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
         </XStack>
       </XStack>
 
-      {notice ? (
-        <Text fontSize={12} color="$green10">
-          {notice}
-        </Text>
-      ) : null}
+      
 
       {error ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="历史数据加载失败" message={error} />
+          <ErrorState title="历史数据加载失败" message={error} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={() => void load()}>
               重试
@@ -1252,7 +1250,7 @@ export default function RealtimeMonitorPage() {
 
           {treeError ? (
             <YStack width="100%" gap={8}>
-              <Alert variant="error" title="电站树加载失败" message={treeError} />
+              <ErrorState title="电站树加载失败" message={treeError} />
               <XStack>
                 <AppButton size="sm" variant="outline" onPress={handleRefresh}>
                   重新加载
@@ -1447,7 +1445,7 @@ export default function RealtimeMonitorPage() {
               <YStack width="100%" p={16} gap={16}>
                 {dataError ? (
                   <YStack width="100%" gap={8}>
-                    <Alert variant="error" title="实时数据加载失败" message={dataError} />
+                    <ErrorState title="实时数据加载失败" message={dataError} />
                     <XStack>
                       <AppButton
                         size="sm"

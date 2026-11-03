@@ -13,6 +13,7 @@ import {
   PageShell,
 } from '@/components/kit/TableShell'
 import { TableTabs } from '@/components/kit/TableTabs'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -214,7 +215,7 @@ export default function InverterAnalysisPage() {
 
   return (
     <PageShell title="逆变器分析">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
 
       <FilterCard
         actions={

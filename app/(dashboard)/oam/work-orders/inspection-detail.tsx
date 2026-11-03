@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Platform, useWindowDimensions } from 'react-native'
+import { toast } from '@/context/ToastContext'
 import { Dialog, Image, ScrollView, Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
@@ -81,13 +82,6 @@ type Row = {
   showUrlList: string[]
 }
 
-type NoticeTone = 'error' | 'success' | 'warning'
-
-type Notice = {
-  text: string
-  tone: NoticeTone
-}
-
 /** 源站 work-order-meta.ts 的枚举（仅巡检单相关部分） */
 const STATE_LABELS: Record<string, string> = {
   Complete: '已完成',
@@ -122,15 +116,6 @@ const MODE_TABS: { label: string; value: Mode }[] = [
   { label: '编辑', value: 'edit' },
   { label: '审核', value: 'audit' },
 ]
-
-const NOTICE_META: Record<
-  NoticeTone,
-  { bg: string; border: string; color: string }
-> = {
-  error: { bg: '$red2', border: '$red7', color: '$red10' },
-  success: { bg: '$green2', border: '$green7', color: '$green10' },
-  warning: { bg: '$yellow2', border: '$yellow7', color: '$yellow10' },
-}
 
 /** 与源站弹窗表格列宽一致（序号 64 / 附件 120 起，其余按内容略放宽） */
 const COLUMN_WIDTHS = {
@@ -296,25 +281,6 @@ function resolveAttachmentUrl(url: string) {
   if (/^https?:\/\//i.test(text)) return text
   if (text.startsWith('//')) return `https:${text}`
   return `${getApiOrigin()}${text.startsWith('/') ? '' : '/'}${text}`
-}
-
-function NoticeBar({ notice }: { notice: Notice }) {
-  const meta = NOTICE_META[notice.tone]
-  return (
-    <YStack
-      rounded={10}
-      borderWidth={1}
-      px={14}
-      py={10}
-      bg={meta.bg as any}
-      borderColor={meta.border as any}
-      width="100%"
-    >
-      <Text fontSize={13} color={meta.color as any}>
-        {notice.text}
-      </Text>
-    </YStack>
-  )
 }
 
 /** 源站 .detail-panel / .edit-panel：白底卡片 + 左侧 3px 蓝色标题条 */
@@ -1016,7 +982,6 @@ export default function InspectionOrderPage() {
   const [detail, setDetail] = useState<InspectionOrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
   const [form, setForm] = useState({
     contactOwner: '',
     contactPhone: '',
@@ -1135,7 +1100,6 @@ export default function InspectionOrderPage() {
   const switchMode = useCallback(
     (next: Mode) => {
       setMode(next)
-      setNotice(null)
       if (next === 'audit') setAuditRemark('')
       try {
         router.setParams({ mode: next })
@@ -1153,7 +1117,7 @@ export default function InspectionOrderPage() {
   const openAttachment = useCallback(async (url: string) => {
     const target = resolveAttachmentUrl(url)
     if (!target) {
-      setNotice({ text: '附件地址为空，无法打开。', tone: 'warning' })
+      toast.warning('附件地址为空，无法打开。')
       return
     }
     // 源站是 <a target="_blank">：Web 端保持新标签页打开，避免离开当前页面
@@ -1164,10 +1128,7 @@ export default function InspectionOrderPage() {
     try {
       await openURL(target)
     } catch {
-      setNotice({
-        text: '附件打开失败，请确认链接在浏览器中可访问。',
-        tone: 'error',
-      })
+      toast.error('附件打开失败，请确认链接在浏览器中可访问。')
     }
   }, [])
 
@@ -1201,14 +1162,10 @@ export default function InspectionOrderPage() {
         item.checkResultCode === 'exception' && !item.checkResultRemark.trim()
     )
     if (exception) {
-      setNotice({
-        text: `「${exception.checkItem}」检查结果为异常，请填写异常原因`,
-        tone: 'warning',
-      })
+      toast.warning(`「${exception.checkItem}」检查结果为异常，请填写异常原因`)
       return
     }
     setSaving(true)
-    setNotice(null)
     try {
       await updateInspectionOrder({
         contactOwner: form.contactOwner,
@@ -1228,12 +1185,12 @@ export default function InspectionOrderPage() {
       })
       const refreshed = await loadDetail()
       switchMode('view')
-      setNotice({
-        text: refreshed ? '保存成功' : '保存成功，但刷新详情失败，请重新加载。',
-        tone: refreshed ? 'success' : 'warning',
-      })
+      toast.show(
+        refreshed ? '保存成功' : '保存成功，但刷新详情失败，请重新加载。',
+        refreshed ? 'success' : 'warning'
+      )
     } catch (err) {
-      setNotice({ text: `保存失败：${errorText(err)}`, tone: 'error' })
+      toast.error(`保存失败：${errorText(err)}`)
     } finally {
       setSaving(false)
     }
@@ -1243,11 +1200,10 @@ export default function InspectionOrderPage() {
     async (audit: 'NOT_PASS' | 'PASS') => {
       if (!detail?.id) return
       if (audit === 'NOT_PASS' && !auditRemark.trim()) {
-        setNotice({ text: '请填写审核备注', tone: 'warning' })
+        toast.warning('请填写审核备注')
         return
       }
       setAuditing(true)
-      setNotice(null)
       try {
         await auditInspectionOrder({
           audit,
@@ -1256,12 +1212,12 @@ export default function InspectionOrderPage() {
         })
         setAuditRemark('')
         const refreshed = await loadDetail()
-        setNotice({
-          text: refreshed ? '审核完成' : '审核完成，但刷新详情失败，请重新加载。',
-          tone: refreshed ? 'success' : 'warning',
-        })
+        toast.show(
+          refreshed ? '审核完成' : '审核完成，但刷新详情失败，请重新加载。',
+          refreshed ? 'success' : 'warning'
+        )
       } catch (err) {
-        setNotice({ text: `审核失败：${errorText(err)}`, tone: 'error' })
+        toast.error(`审核失败：${errorText(err)}`)
       } finally {
         setAuditing(false)
       }
@@ -1652,8 +1608,6 @@ export default function InspectionOrderPage() {
             gap={12}
             width="100%"
           >
-            {notice ? <NoticeBar notice={notice} /> : null}
-
             <XStack gap={10} flexWrap="wrap" justify="flex-end" items="center">
               {saving || auditing ? (
                 <Text fontSize={12} color="$gray10" mr="auto">

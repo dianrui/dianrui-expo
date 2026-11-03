@@ -8,7 +8,10 @@ import { AppModal } from '@/components/kit/Modal'
 import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
 import { AppButton } from '@/components/ui/Button'
+import { useRouter } from 'expo-router'
+
 import { useBreakpoints } from '@/context/BreakpointsContext'
+import { useStationSelect } from '@/context/StationSelectContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
 import { TOUCH_HIT_SLOP } from '@/theme/layout'
@@ -32,6 +35,8 @@ export type StationChoice = {
 
 type StationSelectModalProps = {
   /** 列表加载失败时的提示（加载中传 loading） */
+  /** 以次级页形式渲染（不套 AppModal） */
+  embedded?: boolean
   error?: null | string
   loading?: boolean
   /** 多选：行首为勾选框，表头可整页勾选 */
@@ -93,6 +98,7 @@ function SelectionMark({ checked, multiple }: { checked: boolean; multiple: bool
 }
 
 export function StationSelectModal({
+  embedded = false,
   error = null,
   loading = false,
   max = DEFAULT_MAX,
@@ -296,46 +302,7 @@ export function StationSelectModal({
     </YStack>
   )
 
-  return (
-    <AppModal
-      open={open}
-      onClose={onClose}
-      title="选择电站"
-      width={820}
-      maxHeightRatio={0.95}
-      maxBodyHeightRatio={0.8}
-      footer={
-        <XStack
-          width="100%"
-          items="center"
-          justify="space-between"
-          gap={12}
-          flexWrap="wrap"
-        >
-          <Text
-            flex={1}
-            minW={120}
-            fontSize={12}
-            color={(limitHit ? '$red10' : '$gray10') as never}
-            numberOfLines={2}
-          >
-            {!multiple
-              ? ''
-              : limitHit
-                ? `最多同时选择 ${max} 个电站，请先取消部分已选电站`
-                : `已选 ${draft.length}/${max} 个电站`}
-          </Text>
-          <XStack items="center" gap={8}>
-            <AppButton variant="default" onPress={onClose}>
-              取消
-            </AppButton>
-            <AppButton variant="primary" disabled={draft.length === 0} onPress={handleConfirm}>
-              确定
-            </AppButton>
-          </XStack>
-        </XStack>
-      }
-    >
+  const body = (
       <YStack gap={12} width="100%">
         {/* 搜索卡：电站名称 + 重置 / 查询 */}
         <YStack
@@ -398,6 +365,61 @@ export function StationSelectModal({
           onPageSizeChange={handlePageSizeChange}
         />
       </YStack>
+  )
+
+  const footer = (
+        <XStack
+          width="100%"
+          items="center"
+          justify="space-between"
+          gap={12}
+          flexWrap="wrap"
+        >
+          <Text
+            flex={1}
+            minW={120}
+            fontSize={12}
+            color={(limitHit ? '$red10' : '$gray10') as never}
+            numberOfLines={2}
+          >
+            {!multiple
+              ? ''
+              : limitHit
+                ? `最多同时选择 ${max} 个电站，请先取消部分已选电站`
+                : `已选 ${draft.length}/${max} 个电站`}
+          </Text>
+          <XStack items="center" gap={8}>
+            <AppButton variant="default" onPress={onClose}>
+              取消
+            </AppButton>
+            <AppButton variant="primary" disabled={draft.length === 0} onPress={handleConfirm}>
+              确定
+            </AppButton>
+          </XStack>
+        </XStack>
+  )
+
+  // 手机端以次级页形式渲染：同一个弹窗内容，去掉遮罩层
+  if (embedded) {
+    return (
+      <YStack width="100%" gap={12}>
+        {body}
+        {footer}
+      </YStack>
+    )
+  }
+
+  return (
+    <AppModal
+      open={open}
+      onClose={onClose}
+      title="选择电站"
+      width={820}
+      maxHeightRatio={0.95}
+      maxBodyHeightRatio={0.8}
+      footer={footer}
+    >
+      {body}
     </AppModal>
   )
 }
@@ -438,6 +460,25 @@ export function StationSelectField({
 }: StationSelectFieldProps) {
   const [open, setOpen] = useState(false)
   const showClear = Boolean(allowClear && !disabled && value?.uuid)
+  const { isPhone } = useBreakpoints()
+  const router = useRouter()
+  const stationSelect = useStationSelect()
+
+  // 手机端：不再弹窗，跳到 /select-station 次级页选完再回来
+  const openPicker = () => {
+    if (isPhone && stationSelect) {
+      stationSelect.setSession({
+        stations,
+        loading,
+        error: listError,
+        value: value ? [value] : [],
+        onConfirm: (picked) => onChange(picked[0] ?? null),
+      })
+      router.push('/select-station' as never)
+      return
+    }
+    setOpen(true)
+  }
 
   return (
     <>
@@ -455,7 +496,7 @@ export function StationSelectField({
         opacity={disabled ? 0.55 : 1}
         cursor={disabled ? 'not-allowed' : 'pointer'}
         hoverStyle={{ borderColor: '$borderColorHover' }}
-        onPress={disabled ? undefined : () => setOpen(true)}
+        onPress={disabled ? undefined : openPicker}
         aria-label={ariaLabel}
       >
         <Text

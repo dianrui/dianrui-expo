@@ -1,5 +1,5 @@
 import { Slot, usePathname } from 'expo-router'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useMemo } from 'react'
 import { Platform, RefreshControl, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
@@ -8,6 +8,7 @@ import { ConfigPanel } from '@/components/ConfigPanel'
 import { SiteTitle } from '@/components/SiteTitle'
 import { ConfigPanelProvider } from '@/context/ConfigPanelContext'
 import { useBreakpoints } from '@/context/BreakpointsContext'
+import { FilterSessionProvider } from '@/context/FilterSessionContext'
 import { PageActionsProvider } from '@/context/PageActionsContext'
 import { PageRefreshProvider, usePageRefreshState } from '@/context/PageRefreshContext'
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext'
@@ -16,6 +17,10 @@ import { AppHeader } from '@/layout/AppHeader'
 import { AppSidebar } from '@/layout/AppSidebar'
 import { Backdrop } from '@/layout/Backdrop'
 import { MobileTabBar } from '@/layout/MobileTabBar'
+import { OfflineBanner } from '@/components/kit/OfflineBanner'
+import { ScrollControlProvider } from '@/context/ScrollControlContext'
+import { StationSelectProvider } from '@/context/StationSelectContext'
+import { ToastHost } from '@/context/ToastContext'
 import { PageActionsBar } from '@/layout/PageActionsBar'
 import { PHONE_PAGE_PADDING, TAB_BAR_HEIGHT } from '@/theme/layout'
 
@@ -64,8 +69,17 @@ function LayoutContent() {
     </YStack>
   )
 
+  const scrollControl = useMemo(
+    () => ({
+      scrollToTop: (animated = true) =>
+        scrollRef.current?.scrollTo({ y: 0, animated }),
+    }),
+    []
+  )
+
   const scroller = (
-    <ScrollView
+    <ScrollControlProvider value={scrollControl}>
+      <ScrollView
       ref={scrollRef}
       style={{ flex: 1 }}
       contentContainerStyle={{ padding: 0, flexGrow: 1, width: '100%', paddingBottom: bottomGap }}
@@ -93,8 +107,10 @@ function LayoutContent() {
       }
     >
       {config.stickyHeader ? null : <AppHeader />}
+      <OfflineBanner />
       {page}
     </ScrollView>
+      </ScrollControlProvider>
   )
 
   return (
@@ -122,6 +138,7 @@ function LayoutContent() {
           scroller
         )}
         {isPhone ? <PageActionsBar /> : null}
+      <ToastHost />
         {isPhone ? <MobileTabBar /> : null}
       </YStack>
     </YStack>
@@ -134,8 +151,12 @@ export function AppLayout() {
       <ConfigPanelProvider>
         <PageRefreshProvider>
           <PageActionsProvider>
-            <SiteTitle />
-            <LayoutContent />
+            <StationSelectProvider>
+            <FilterSessionProvider>
+              <SiteTitle />
+              <LayoutContent />
+            </FilterSessionProvider>
+            </StationSelectProvider>
           </PageActionsProvider>
         </PageRefreshProvider>
       </ConfigPanelProvider>

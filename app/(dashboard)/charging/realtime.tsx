@@ -25,6 +25,7 @@ import { TableTabs } from '@/components/kit/TableTabs'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { ToolbarIcons } from '@/components/kit/ToolbarIcons'
 import { PlatformGate } from '@/components/PlatformGate'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { brand, error as errorPalette, gray, success, warning } from '@/theme/colors'
@@ -693,7 +694,7 @@ function HistoryPanel({ deviceType, sn }: { deviceType: DeviceType; sn: string }
 
       {error ? (
         <YStack width="100%" gap={8}>
-          <Alert variant="error" title="历史数据加载失败" message={error} />
+          <ErrorState title="历史数据加载失败" message={error} />
           <XStack>
             <AppButton size="sm" variant="outline" onPress={() => void load()}>
               重试
@@ -1052,7 +1053,7 @@ function RealtimeView() {
 
           {treeError ? (
             <YStack width="100%" gap={8}>
-              <Alert variant="error" title="电站树加载失败" message={treeError} />
+              <ErrorState title="电站树加载失败" message={treeError} />
               <XStack>
                 <AppButton size="sm" variant="outline" onPress={handleRefresh}>
                   重新加载
@@ -1257,7 +1258,7 @@ function RealtimeView() {
 
             {dataError ? (
               <YStack width="100%" gap={8}>
-                <Alert variant="error" title="实时数据加载失败" message={dataError} />
+                <ErrorState title="实时数据加载失败" message={dataError} />
                 <XStack>
                   <AppButton
                     size="sm"

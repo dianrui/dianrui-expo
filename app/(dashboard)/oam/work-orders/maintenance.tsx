@@ -3,8 +3,10 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { TablePager } from '@/components/TablePager'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { AppInput } from '@/components/form/Input'
@@ -125,7 +127,7 @@ export default function MaintenanceListPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
   const requestSeq = useRef(0)
 
@@ -450,15 +452,11 @@ export default function MaintenanceListPage() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
 
         {error ? (
           <YStack mb={12} gap={8}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
             <XStack>
               <AppButton
                 size="sm"

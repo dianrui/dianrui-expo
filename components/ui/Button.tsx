@@ -6,7 +6,7 @@ import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
 import { tapFeedback } from '@/lib/haptics'
-import { touchHeight } from '@/theme/layout'
+import { PHONE_BUTTON_HEIGHT, touchHeight } from '@/theme/layout'
 import { error, gray } from '@/theme/colors'
 
 export type ButtonSize = 'xs' | 'sm' | 'md'
@@ -152,8 +152,10 @@ export function AppButton({
   const isDisabled = disabled || loading
   // `sm` / `md` carry the site-wide 32px control height; `height` overrides it
   // for rows built from smaller fields (e.g. 28px `size="sm"` inputs).
-  // 手机上统一抬到 44px：32px 的按钮低于 iOS HIG / Material 的触控下限。
-  const controlHeight = touchHeight(height ?? sizing.height, isPhone)
+  // 手机上视觉高度收到 38px（比输入框 44px 矮一档，工具栏里不显笨重），
+  // 再用 hitSlop 把可点区域补到 46px，仍满足触控下限。
+  const controlHeight =
+    isPhone && height == null ? PHONE_BUTTON_HEIGHT : touchHeight(height ?? sizing.height, isPhone)
   // 手机上小号按钮的字号也抬一档，避免 44px 高、12px 字的“空壳按钮”。
   const labelFontSize = isPhone && sizing.fontSize < 13 ? 13 : sizing.fontSize
   // `default` / `outline` have a light background, so a muted foreground is fine;
@@ -182,8 +184,9 @@ export function AppButton({
       justify="center"
       gap={sizing.gap}
       rounded={sizing.rounded}
-      px={sizing.px}
+      px={isPhone ? Math.max(12, sizing.px - 2) : sizing.px}
       py={0}
+      hitSlop={isPhone ? { top: 4, bottom: 4, left: 2, right: 2 } : undefined}
       bg={palette.bg as never}
       borderWidth={palette.borderWidth}
       borderColor={palette.borderColor as never}

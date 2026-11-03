@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
@@ -18,6 +19,7 @@ import {
 } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { ExportIcon } from '@/components/kit/ToolbarIcons'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import {
@@ -308,8 +310,7 @@ export default function ObjectivesReportPage() {
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
   const [visibleGroups, setVisibleGroups] = useState<Record<GroupKey, boolean>>(DEFAULT_GROUPS)
   const [columnOpen, setColumnOpen] = useState(false)
   const [draftGroups, setDraftGroups] =
@@ -328,7 +329,6 @@ export default function ObjectivesReportPage() {
       requestId.current = id
       setLoading(true)
       setError(null)
-      setNotice(null)
       try {
         const body = await getObjectiveTargetPage({
           chargeperson: nextChargeperson || undefined,
@@ -417,7 +417,7 @@ export default function ObjectivesReportPage() {
 
   const handleQuery = () => {
     if (year !== '' && !/^\d{4}$/.test(year)) {
-      setNotice({ text: '年份需为 4 位数字，如 2026', tone: 'warning' })
+      toast.warning('年份需为 4 位数字，如 2026')
       return
     }
     void load(chargeperson, siteName, year, 1)
@@ -433,7 +433,7 @@ export default function ObjectivesReportPage() {
 
   const handleRefresh = () => {
     void load(chargeperson, siteName, year, page).then((ok) => {
-      if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+      if (ok) toast.success('刷新成功')
     })
   }
 
@@ -444,12 +444,11 @@ export default function ObjectivesReportPage() {
   const applyColumns = () => {
     setVisibleGroups(draftGroups)
     setColumnOpen(false)
-    setNotice(null)
   }
 
   const handleExport = async () => {
     if (rows.length === 0) {
-      setNotice({ text: '暂无可导出的数据', tone: 'warning' })
+      toast.warning('暂无可导出的数据')
       return
     }
     setExporting(true)
@@ -460,13 +459,13 @@ export default function ObjectivesReportPage() {
       } else {
         const result = await Share.share({ message: csv, title: '运维目标报表' })
         if (result.action !== Share.sharedAction) {
-          setNotice({ text: '已取消导出', tone: 'warning' })
+          toast.warning('已取消导出')
           return
         }
       }
-      setNotice({ text: `已导出 ${rows.length} 条数据`, tone: 'success' })
+      toast.success(`已导出 ${rows.length} 条数据`)
     } catch (err) {
-      setNotice({ text: `导出失败：${errorMessage(err)}`, tone: 'warning' })
+      toast.warning(`导出失败：${errorMessage(err)}`)
     } finally {
       setExporting(false)
     }
@@ -474,15 +473,8 @@ export default function ObjectivesReportPage() {
 
   return (
     <PageShell title="运维目标报表">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'warning'}
-          title="提示"
-          message={notice.text}
-        />
-      ) : null}
-
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+      
       <FilterCard
         actions={
           <>

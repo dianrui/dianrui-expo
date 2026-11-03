@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { AppInput } from '@/components/form/Input'
 import { RadioGroupField } from '@/components/form/Radio'
@@ -12,6 +13,7 @@ import { DateField } from '@/components/kit/DateField'
 import { FormItem } from '@/components/kit/FormItem'
 import { AppModal } from '@/components/kit/Modal'
 import { CardBox, PageShell } from '@/components/kit/TableShell'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useBreakpoints } from '@/context/BreakpointsContext'
@@ -227,8 +229,7 @@ function ChargeSettingContent() {
   const [priceTypes, setPriceTypes] = useState<ChargeOption[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [saving, setSaving] = useState(false)
+    const [saving, setSaving] = useState(false)
 
   const [form, setForm] = useState<ChargeSettingForm>(EMPTY_CHARGE_SETTING_FORM)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
@@ -332,12 +333,7 @@ function ChargeSettingContent() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 4000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
+  
   useEffect(
     () => () => {
       if (redirectTimer.current) clearTimeout(redirectTimer.current)
@@ -356,7 +352,6 @@ function ChargeSettingContent() {
       delete next[key]
       return next
     })
-    setNotice(null)
   }
 
   /* ------------------------------ 折扣表格 ------------------------------ */
@@ -614,7 +609,7 @@ function ChargeSettingContent() {
         siteUuid,
       })
       setPriceOpen(false)
-      setNotice({ text: '电价配置已保存', tone: 'success' })
+      toast.success('电价配置已保存')
     } catch (err) {
       setPriceError(err instanceof Error ? err.message : '电价配置保存失败')
     } finally {
@@ -627,21 +622,21 @@ function ChargeSettingContent() {
   function validateDiscountTables() {
     if (form.disCountMethod === 'Age') {
       if (ageRows.length === 0) {
-        setNotice({ text: '请至少添加一条年限折扣', tone: 'warning' })
+        toast.warning('请至少添加一条年限折扣')
         return false
       }
       for (const row of ageRows) {
         if (!row.startMonth || !row.endMonth) {
-          setNotice({ text: '请选择年限折扣的执行时间段', tone: 'warning' })
+          toast.warning('请选择年限折扣的执行时间段')
           return false
         }
         const discount = parseNum(row.disCount)
         if (discount === undefined) {
-          setNotice({ text: '请输入年限折扣的优惠折扣', tone: 'warning' })
+          toast.warning('请输入年限折扣的优惠折扣')
           return false
         }
         if (discount < 0 || discount > 100) {
-          setNotice({ text: '优惠折扣需在 0 ~ 100 之间', tone: 'warning' })
+          toast.warning('优惠折扣需在 0 ~ 100 之间')
           return false
         }
       }
@@ -649,31 +644,31 @@ function ChargeSettingContent() {
 
     if (form.disCountMethod === 'Absorption') {
       if (absorptionRows.length === 0) {
-        setNotice({ text: '请至少添加一条消纳折扣', tone: 'warning' })
+        toast.warning('请至少添加一条消纳折扣')
         return false
       }
       for (const row of absorptionRows) {
         const minValue = parseNum(row.minValue)
         if (minValue === undefined) {
-          setNotice({ text: '请输入消纳折扣的消纳率', tone: 'warning' })
+          toast.warning('请输入消纳折扣的消纳率')
           return false
         }
         if (minValue < 0 || minValue > 100) {
-          setNotice({ text: '消纳率需在 0 ~ 100 之间', tone: 'warning' })
+          toast.warning('消纳率需在 0 ~ 100 之间')
           return false
         }
         const maxValue = parseNum(row.maxValue)
         if (maxValue !== undefined && (maxValue < 0 || maxValue > 100)) {
-          setNotice({ text: '消纳率需在 0 ~ 100 之间', tone: 'warning' })
+          toast.warning('消纳率需在 0 ~ 100 之间')
           return false
         }
         const discount = parseNum(row.disCount)
         if (discount === undefined) {
-          setNotice({ text: '请输入消纳折扣的优惠折扣', tone: 'warning' })
+          toast.warning('请输入消纳折扣的优惠折扣')
           return false
         }
         if (discount < 0 || discount > 100) {
-          setNotice({ text: '优惠折扣需在 0 ~ 100 之间', tone: 'warning' })
+          toast.warning('优惠折扣需在 0 ~ 100 之间')
           return false
         }
       }
@@ -773,7 +768,7 @@ function ChargeSettingContent() {
 
     if (Object.keys(nextErrors).length > 0) {
       setFormErrors(nextErrors)
-      setNotice({ text: '请检查标红的必填项后再提交', tone: 'warning' })
+      toast.warning('请检查标红的必填项后再提交')
       return
     }
 
@@ -781,19 +776,15 @@ function ChargeSettingContent() {
     if (!validateDiscountTables()) return
 
     setSaving(true)
-    setNotice(null)
     try {
       await saveChargeSetting(buildPayload())
-      setNotice({ text: '保存成功！正在返回计费管理…', tone: 'success' })
+      toast.success('保存成功！正在返回计费管理…')
       if (redirectTimer.current) clearTimeout(redirectTimer.current)
       redirectTimer.current = setTimeout(() => {
         router.replace('/charging/setting' as never)
       }, 900)
     } catch (err) {
-      setNotice({
-        text: err instanceof Error ? err.message : '保存失败',
-        tone: 'error',
-      })
+      toast.error(err instanceof Error ? err.message : '保存失败')
     } finally {
       setSaving(false)
     }
@@ -1130,16 +1121,9 @@ function ChargeSettingContent() {
         </YStack>
       ) : null}
 
-      {notice ? (
-        <Alert
-          variant={notice.tone}
-          title={notice.tone === 'success' ? '操作成功' : '提示'}
-          message={notice.text}
-        />
-      ) : null}
-
+      
       {loadError ? (
-        <Alert variant="error" title="加载失败" message={loadError} />
+        <ErrorState title="加载失败" message={loadError} />
       ) : null}
 
       {loading ? (

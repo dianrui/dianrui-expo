@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { PageShell } from '@/components/PageShell'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
@@ -16,6 +17,7 @@ import { AppModal, ConfirmModal } from '@/components/kit/Modal'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
 import { TableTabs } from '@/components/kit/TableTabs'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useAuth } from '@/context/AuthContext'
@@ -185,7 +187,7 @@ function AccountListView() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   // 工具栏：密度 / 列设置
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
@@ -820,14 +822,10 @@ function AccountListView() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {error ? (
           <XStack width="100%" mb={12}>
-            <Alert variant="error" title="操作失败" message={error} />
+            <ErrorState title="操作失败" message={error} />
           </XStack>
         ) : null}
 

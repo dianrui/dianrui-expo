@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { Button, Spinner, Text, useMedia, useTheme, XStack, YStack } from 'tamagui'
 
 import { BarLineChart } from '@/components/charts/BarLineChart'
+import { toast, useNotice } from '@/context/ToastContext'
 import { RingProgress } from '@/components/charts/RingProgress'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
@@ -15,6 +16,7 @@ import { AppModal } from '@/components/kit/Modal'
 import { CardBox, FilterCard, FilterGrid, FilterRow, PageShell } from '@/components/kit/TableShell'
 import { Tag } from '@/components/kit/Tag'
 import { Tooltip } from '@/components/kit/Tooltip'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -749,8 +751,7 @@ export default function ObjectivesPanelPage() {
   const [overview, setOverview] = useState<null | ObjectivePanelOverview>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+    const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [editing, setEditing] = useState<null | ObjectivePanelStation>(null)
   const [exceptionRows, setExceptionRows] = useState<ExceptionRow[]>([])
   const [exceptionLoading, setExceptionLoading] = useState(false)
@@ -915,7 +916,7 @@ export default function ObjectivesPanelPage() {
 
   const handleQuery = () => {
     if (!filters.chargeperson) {
-      setNotice({ text: '暂无运维经理数据，无法查询', tone: 'warning' })
+      toast.warning('暂无运维经理数据，无法查询')
       return
     }
     setApplied({
@@ -928,11 +929,11 @@ export default function ObjectivesPanelPage() {
   const handleRefresh = () => {
     const query = applied ?? filters
     if (!query.chargeperson) {
-      setNotice({ text: '暂无运维经理数据，无法刷新', tone: 'warning' })
+      toast.warning('暂无运维经理数据，无法刷新')
       return
     }
     void load(query).then((ok) => {
-      if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+      if (ok) toast.success('刷新成功')
     })
   }
 
@@ -957,7 +958,7 @@ export default function ObjectivesPanelPage() {
     try {
       await saveSiteExceptionFactors({ items, siteUuid })
       setEditing(null)
-      setNotice({ text: '保存成功', tone: 'success' })
+      toast.success('保存成功')
       if (applied) void load(applied)
     } catch (err) {
       setSaveError(errorMessage(err))
@@ -968,16 +969,9 @@ export default function ObjectivesPanelPage() {
 
   return (
     <PageShell title="运维目标看板">
-      {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
-      {notice ? (
-        <Alert
-          variant={notice.tone === 'success' ? 'success' : 'warning'}
-          title="提示"
-          message={notice.text}
-        />
-      ) : null}
-      {personError ? (
-        <Alert variant="error" title="负责人列表加载失败" message={personError} />
+      { error ? <ErrorState title="加载失败" message={error} /> : null }
+            {personError ? (
+        <ErrorState title="负责人列表加载失败" message={personError} />
       ) : null}
 
       <FilterCard

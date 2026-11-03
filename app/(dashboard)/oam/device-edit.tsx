@@ -14,6 +14,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { toast, useNotice } from '@/context/ToastContext'
 import { FormActions } from '@/components/kit/FormActions'
 import { useUnsavedGuard } from '@/components/kit/useUnsavedGuard'
 import { CardBox } from '@/components/kit/TableShell'
@@ -23,6 +24,7 @@ import { StationSelectField, type StationChoice } from '@/components/StationSele
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { AppButton } from '@/components/ui/Button'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { request } from '@/lib/api/client'
 import { getAllSites } from '@/lib/api/sites'
@@ -202,6 +204,8 @@ export default function DeviceEditPage() {
   const routeId = typeof params.id === 'string' && params.id.length > 0 ? params.id : '0'
   const editing = routeId !== '0'
 
+  const nameRef = useRef<{ focus: () => void }>(null)
+  const snRef = useRef<{ focus: () => void }>(null)
   const [basic, setBasic] = useState<BasicForm>(DEFAULT_BASIC)
   const [deviceTypes, setDeviceTypes] = useState<DeviceTypeOption[]>([])
   /** 弹窗里本次选中的电站（未选过则为 null，编辑时回落到详情里的电站名称） */
@@ -221,7 +225,7 @@ export default function DeviceEditPage() {
   const [detailError, setDetailError] = useState<null | string>(null)
   const [hardwareError, setHardwareError] = useState<null | string>(null)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice('warning')
   const [reloadToken, setReloadToken] = useState(0)
   const hardwareSeq = useRef(0)
   /** 保存成功后的主动跳转不触发「未保存」拦截 */
@@ -562,8 +566,8 @@ export default function DeviceEditPage() {
     <PageShell title={pageTitle}>
       {unsavedDialog}
       {typesError ? <Alert variant="warning" title="设备类型" message={typesError} /> : null}
-      {error ? <Alert variant="error" title="操作失败" message={error} /> : null}
-      {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
+      { error ? <ErrorState title="操作失败" message={error} /> : null }
+      
 
       {loading ? (
         <XStack width="100%" justify="center" py={60}>
@@ -606,6 +610,9 @@ export default function DeviceEditPage() {
                   value={basic.name}
                   onChangeText={(value) => updateBasic({ name: value.slice(0, 20) })}
                   placeholder="请输入"
+                  inputRef={nameRef}
+                  returnKeyType="next"
+                  onSubmitEditing={() => snRef.current?.focus()}
                   maxLength={20}
                 />
               </FormItem>
@@ -630,6 +637,8 @@ export default function DeviceEditPage() {
                   value={basic.sn}
                   onChangeText={(value) => updateBasic({ sn: value })}
                   placeholder="请输入"
+                  inputRef={snRef}
+                  returnKeyType="done"
                   disabled={editing}
                   suffix={
                     editing ? undefined : (
@@ -656,6 +665,7 @@ export default function DeviceEditPage() {
                   value={basic.area}
                   onChangeText={(value) => updateBasic({ area: value })}
                   placeholder="请输入"
+                  keyboardType="decimal-pad"
                 />
               </FormItem>
 
@@ -760,6 +770,7 @@ export default function DeviceEditPage() {
                       value={paramValues[field.fieldId] ?? ''}
                       onChangeText={(value) => updateParam(field.fieldId, value)}
                       placeholder="请输入"
+                      keyboardType="decimal-pad"
                     />
                   </FormItem>
                 ))}

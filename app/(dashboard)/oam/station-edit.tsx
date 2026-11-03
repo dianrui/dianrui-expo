@@ -6,6 +6,7 @@ import { Spinner, Text, XStack, YStack } from 'tamagui'
 import { PageShell } from '@/components/PageShell'
 import { FormActions } from '@/components/kit/FormActions'
 import { useUnsavedGuard } from '@/components/kit/useUnsavedGuard'
+import { useScrollControl } from '@/context/ScrollControlContext'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
@@ -155,6 +156,11 @@ export default function StationEditPage() {
   /** 源站「查看」进入本页时带 mode=look：字段只读、隐藏保存 */
   const look = mode === 'look' && editing
 
+  const scroll = useScrollControl()
+  const nameRef = useRef<{ focus: () => void }>(null)
+  const chargeRef = useRef<{ focus: () => void }>(null)
+  const phoneRef = useRef<{ focus: () => void }>(null)
+  const contactPhoneRef = useRef<{ focus: () => void }>(null)
   const [form, setForm] = useState<FormState>(EMPTY)
   const [categories, setCategories] = useState<StationCategory[]>([])
   const [loading, setLoading] = useState(editing)
@@ -230,6 +236,7 @@ export default function StationEditPage() {
   const validate = () => {
     if (!form.name.trim()) {
       setNameError('请填写必填字段')
+      scroll?.scrollToTop()
       return false
     }
     setNameError(null)
@@ -329,6 +336,9 @@ export default function StationEditPage() {
               if (nameError) setNameError(null)
             }}
             placeholder="请输入电站名称"
+            inputRef={nameRef}
+            returnKeyType="next"
+            onSubmitEditing={() => chargeRef.current?.focus()}
             disabled={look}
             error={Boolean(nameError)}
           />
@@ -370,6 +380,9 @@ export default function StationEditPage() {
             value={form.chargeperson}
             onChangeText={(value) => update('chargeperson', value)}
             placeholder="请输入负责人"
+            inputRef={chargeRef}
+            returnKeyType="next"
+            onSubmitEditing={() => phoneRef.current?.focus()}
             disabled={look}
           />
         </FormItem>
@@ -383,6 +396,9 @@ export default function StationEditPage() {
             value={form.phone}
             onChangeText={(value) => update('phone', value)}
             placeholder="请输入手机号码"
+            inputRef={phoneRef}
+            returnKeyType="next"
+            onSubmitEditing={() => contactPhoneRef.current?.focus()}
             keyboardType="phone-pad"
             disabled={look}
           />
@@ -410,6 +426,8 @@ export default function StationEditPage() {
             value={form.contactPhone}
             onChangeText={(value) => update('contactPhone', value)}
             placeholder="请输入业主电话"
+            inputRef={contactPhoneRef}
+            returnKeyType="done"
             keyboardType="phone-pad"
             disabled={look}
           />

@@ -41,6 +41,12 @@ type AppInputProps = {
   allowClear?: boolean
   prefix?: ReactNode
   suffix?: ReactNode
+  /** 透传底层输入框的 ref（用于「下一项」聚焦） */
+  inputRef?: React.Ref<{ focus: () => void }>
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
+  autoCorrect?: boolean
+  autoComplete?: 'off' | 'username' | 'password' | 'current-password' | 'tel' | 'name' | 'email'
+  returnKeyType?: 'done' | 'next' | 'go' | 'search' | 'send'
 }
 
 const sizing = {
@@ -73,6 +79,11 @@ export function AppInput({
   allowClear,
   prefix,
   suffix,
+  inputRef,
+  autoCapitalize,
+  autoCorrect,
+  autoComplete,
+  returnKeyType,
 }: AppInputProps) {
   const { brandColor } = useTemplateConfig()
   const { isPhone } = useBreakpoints()
@@ -124,6 +135,10 @@ export function AppInput({
         opacity={disabled ? 0.55 : 1}
       >
         <TInput
+        ref={inputRef as never}
+        autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
+        returnKeyType={returnKeyType}
           unstyled
           width="100%"
           minW={0}
@@ -161,7 +176,7 @@ export function AppInput({
           disabled={disabled}
           keyboardType={keyboardType}
           maxLength={maxLength}
-          autoCorrect={false}
+          autoCorrect={autoCorrect ?? false}
           onFocus={() => {
             setFocused(true)
             onFocus?.()

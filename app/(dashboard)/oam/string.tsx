@@ -4,6 +4,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
@@ -13,6 +14,7 @@ import { AppModal } from '@/components/kit/Modal'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { StringConfigErrorModal } from '@/components/oam/StringConfigErrorModal'
 import { StringHistoryModal } from '@/components/oam/StringHistoryModal'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -409,7 +411,7 @@ export default function StringInfoPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
 
   // 筛选：输入态 / 生效态（参考页 snKeyword、stationUuid 与 filters 分离）
   const [snKeyword, setSnKeyword] = useState('')
@@ -690,15 +692,11 @@ export default function StringInfoPage() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
 
         {error ? (
           <YStack mb={8}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState title="加载失败" message={error} />
           </YStack>
         ) : null}
 

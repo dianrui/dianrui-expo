@@ -3,6 +3,7 @@ import { Platform, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -175,7 +176,7 @@ export default function SettlementOrganPage() {
   const [appliedName, setAppliedName] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
   const [visibleKeys, setVisibleKeys] = useState<string[]>(
     OPTIONAL_COLUMNS.map((column) => column.key)
@@ -623,11 +624,7 @@ export default function SettlementOrganPage() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {error ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {error}

@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { useRouter } from 'expo-router'
 import { ChevronDown } from 'lucide-react-native'
 import { Text, XStack } from 'tamagui'
 
 import { StationSelectModal, type StationChoice } from '@/components/StationSelectModal'
 import { Tag } from '@/components/kit/Tag'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { useStationSelect } from '@/context/StationSelectContext'
 import { gray } from '@/theme/colors'
 
 /**
@@ -38,6 +41,27 @@ export function StationPicker({
   value,
 }: StationPickerProps) {
   const [open, setOpen] = useState(false)
+  const { isPhone } = useBreakpoints()
+  const router = useRouter()
+  const stationSelect = useStationSelect()
+  // 手机端：走 /select-station 次级页（多选）
+  const openPicker = () => {
+    if (isPhone && stationSelect) {
+      stationSelect.setSession({
+        stations,
+        loading,
+        error,
+        value,
+        multiple: true,
+        max,
+        onConfirm: onChange,
+      })
+      router.push('/select-station' as never)
+      return
+    }
+    setOpen(true)
+  }
+
   const tags = value.slice(0, 2)
   const rest = value.length - tags.length
 
@@ -59,7 +83,7 @@ export function StationPicker({
         opacity={disabled ? 0.55 : 1}
         hoverStyle={{ borderColor: '$borderColorHover' }}
         focusStyle={{ outlineWidth: 0 }}
-        onPress={disabled ? undefined : () => setOpen(true)}
+        onPress={disabled ? undefined : openPicker}
         aria-label={value.length > 0 ? `已选择 ${value.length} 个电站` : '请选择电站'}
       >
         <XStack flex={1} minW={0} gap={4} items="center" overflow="hidden">

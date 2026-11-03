@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Text, XStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { useNotice } from '@/context/ToastContext'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -92,7 +93,7 @@ export default function LoginLogPage() {
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
+  const [, setNotice] = useNotice()
   const [visibleKeys, setVisibleKeys] = useState<string[]>(
     OPTIONAL_COLUMNS.map((column) => column.key)
   )
@@ -318,11 +319,7 @@ export default function LoginLogPage() {
           />
         }
       >
-        {notice ? (
-          <Text fontSize={12} color="$green10" mb={8}>
-            {notice}
-          </Text>
-        ) : null}
+        
         {error ? (
           <Text fontSize={12} color="$red10" mb={8}>
             {error}

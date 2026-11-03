@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { toast, useNotice } from '@/context/ToastContext'
 import { PlatformGate } from '@/components/PlatformGate'
 import { TablePager } from '@/components/TablePager'
 import { Checkbox } from '@/components/form/Checkbox'
@@ -210,8 +211,7 @@ function ChargeAgingContent() {
   const [applied, setApplied] = useState<AgingFilters>(EMPTY_FILTERS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | Notice>(null)
-  const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
+    const [tableSize, setTableSize] = useState<'middle' | 'small'>('small')
 
   const [organizationOptions, setOrganizationOptions] = useState<AgingOption[]>([])
   const [siteOptions, setSiteOptions] = useState<AgingOption[]>([])
@@ -295,12 +295,7 @@ function ChargeAgingContent() {
     setSelectedIds([])
   }, [page, total])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = setTimeout(() => setNotice(null), 4000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
+  
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const selectedRows = rows.filter((row) => selectedIds.includes(row.id))
 
@@ -330,15 +325,12 @@ function ChargeAgingContent() {
 
   async function handleRefresh() {
     const ok = await load(page, pageSize, applied)
-    if (ok) setNotice({ text: '刷新成功', tone: 'success' })
+    if (ok) toast.success('刷新成功')
   }
 
   function handleExport() {
     // 参考页调用 exportAgingExcel；Expo 端 lib 未提供 Blob 导出接口，保留入口与提示。
-    setNotice({
-      text: '导出功能暂未在 Expo 端开放，请在源站导出账龄 Excel。',
-      tone: 'warning',
-    })
+    toast.warning('导出功能暂未在 Expo 端开放，请在源站导出账龄 Excel。')
   }
 
   function toggleDensity() {
@@ -358,12 +350,12 @@ function ChargeAgingContent() {
 
   function applyColumns() {
     if (draftKeys.length === 0) {
-      setNotice({ text: '请至少保留一列账龄数据', tone: 'warning' })
+      toast.warning('请至少保留一列账龄数据')
       return
     }
     setVisibleKeys([...draftKeys])
     setColumnsOpen(false)
-    setNotice({ text: '列设置已更新', tone: 'success' })
+    toast.success('列设置已更新')
   }
 
   function resetDraft() {
@@ -399,7 +391,7 @@ function ChargeAgingContent() {
 
   function handleBatchUpdate() {
     if (selectedRows.length === 0) {
-      setNotice({ text: '请先选择需要更新的账龄记录', tone: 'warning' })
+      toast.warning('请先选择需要更新的账龄记录')
       return
     }
     openUpdateModal(selectedRows, true)
@@ -453,12 +445,9 @@ function ChargeAgingContent() {
       }
       setUpdateOpen(false)
       setSelectedIds([])
-      setNotice({
-        text: batch
+      toast.success(batch
           ? `已更新 ${updateRows.length} 条账龄记录`
-          : '账龄记录更新成功',
-        tone: 'success',
-      })
+          : '账龄记录更新成功')
       // 更新成功后重新拉取，保持与后端一致
       await load(page, pageSize, applied)
     } catch (err) {
@@ -689,12 +678,7 @@ function ChargeAgingContent() {
           </TableToolbar>
         }
       >
-        {notice ? (
-          <Text fontSize={12} color={noticeColor(notice.tone) as any} mb={8}>
-            {notice.text}
-          </Text>
-        ) : null}
-        {error ? (
+                {error ? (
           <XStack gap={12} items="center" flexWrap="wrap" mb={8}>
             <Text fontSize={12} color="$red10">
               {error}
