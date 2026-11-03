@@ -75,12 +75,60 @@ type RequestOptions = {
   token?: null | string
 }
 
+/** 弱网兜底：15 秒没有响应就中止，避免页面无限转圈。 */
+const REQUEST_TIMEOUT_MS = 15000
+/** 幂等请求（GET）失败后自动重试一次，地铁 / 电梯里断一下不必让用户手动重来。 */
+const RETRYABLE_ATTEMPTS = 2
+const RETRY_DELAY_MS = 400
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 带超时的 fetch。
+ *
+ * 同时兼容调用方传入的 `signal`（切页 / 卸载时的取消）：任一方 abort 都会
+ * 中止请求，调用方取消不会被误报成超时。
+ */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+) {
+  const controller = new AbortController()
+  let timedOut = false
+  const onExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', onExternalAbort)
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (timedOut) {
+      throw Object.assign(new Error('timeout'), { name: 'TimeoutError' })
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    externalSignal?.removeEventListener('abort', onExternalAbort)
+  }
+}
+
 async function requestEnvelope<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<ApiEnvelope<T>> {
   const url = `${getApiOrigin()}${path}${buildQuery(options.params)}`
   const token = options.token === undefined ? accessToken : options.token
+  const method = options.method ?? (options.body === undefined ? 'GET' : 'POST')
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Accept-Language': 'zh-CN',
@@ -89,17 +137,42 @@ async function requestEnvelope<T>(
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = token
 
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal,
-    })
-  } catch (error) {
+  const attempts = method === 'GET' ? RETRYABLE_ATTEMPTS : 1
+  let response: Response | null = null
+  let lastError: unknown = null
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      response = await fetchWithTimeout(
+        url,
+        {
+          method,
+          headers,
+          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        },
+        REQUEST_TIMEOUT_MS,
+        options.signal
+      )
+      break
+    } catch (error) {
+      lastError = error
+      if (options.signal?.aborted) break
+      if (attempt < attempts) await delay(RETRY_DELAY_MS * attempt)
+    }
+  }
+
+  if (!response) {
+    const errorName = (lastError as { name?: string } | null)?.name
+    if (options.signal?.aborted) {
+      throw new ApiError('请求已取消', -3)
+    }
+    if (errorName === 'TimeoutError') {
+      throw new ApiError(`请求超时（${REQUEST_TIMEOUT_MS / 1000} 秒），请检查网络后重试`, -2)
+    }
     throw new ApiError(
-      `网络请求失败，请检查服务是否可达：${error instanceof Error ? error.message : url}`,
+      `网络请求失败，请检查服务是否可达：${
+        lastError instanceof Error ? lastError.message : url
+      }`,
       -2
     )
   }
@@ -209,14 +282,22 @@ export async function uploadImageFile(
 
   let response: Response
   try {
-    response = await fetch(`${getApiOrigin()}${path}`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: form,
-    })
+    response = await fetchWithTimeout(
+      `${getApiOrigin()}${path}`,
+      {
+        method: 'POST',
+        headers: authHeaders(),
+        body: form,
+      },
+      // 上传比普通请求慢，超时放宽到 60 秒
+      60000
+    )
   } catch (error) {
+    const timedOut = (error as { name?: string } | null)?.name === 'TimeoutError'
     throw new ApiError(
-      `上传失败，请检查网络：${error instanceof Error ? error.message : path}`,
+      timedOut
+        ? '上传超时，请检查网络后重试'
+        : `上传失败，请检查网络：${error instanceof Error ? error.message : path}`,
       -2
     )
   }
@@ -240,12 +321,17 @@ export async function uploadImageFile(
 export async function downloadFile(path: string, params?: Record<string, unknown>) {
   let response: Response
   try {
-    response = await fetch(`${getApiOrigin()}${path}${buildQuery(params)}`, {
-      headers: authHeaders(),
-    })
+    response = await fetchWithTimeout(
+      `${getApiOrigin()}${path}${buildQuery(params)}`,
+      { headers: authHeaders() },
+      60000
+    )
   } catch (error) {
+    const timedOut = (error as { name?: string } | null)?.name === 'TimeoutError'
     throw new ApiError(
-      `下载失败，请检查网络：${error instanceof Error ? error.message : path}`,
+      timedOut
+        ? '下载超时，请检查网络后重试'
+        : `下载失败，请检查网络：${error instanceof Error ? error.message : path}`,
       -2
     )
   }

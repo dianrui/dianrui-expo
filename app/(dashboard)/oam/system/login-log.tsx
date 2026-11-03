@@ -99,7 +99,7 @@ export default function LoginLogPage() {
   const [columnOpen, setColumnOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>([])
 
-  const load = useCallback(async (query: LoginLogQuery) => {
+  const load = useCallback(async (query: LoginLogQuery, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -110,7 +110,9 @@ export default function LoginLogPage() {
         loginUsername: query.loginUsername.trim() || undefined,
         pageSize: query.pageSize,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
     } catch (err) {
@@ -345,6 +347,8 @@ export default function LoginLogPage() {
           loading={loading}
           onPrev={() => reload(Math.max(1, page - 1))}
           onNext={() => reload(Math.min(pages, page + 1))}
+          loadedCount={rows.length}
+          onLoadMore={() => void load({ ...applied, page: page + 1, pageSize }, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => {
             setPageSize(size)

@@ -124,7 +124,7 @@ export default function AccountListPage() {
   const [resetTarget, setResetTarget] = useState<null | AccountRow>(null)
   const [deleteTarget, setDeleteTarget] = useState<null | AccountRow>(null)
 
-  const load = useCallback(async (query: AccountQuery) => {
+  const load = useCallback(async (query: AccountQuery, options?: { append?: boolean }) => {
     if (!query.roleId) {
       setRows([])
       setTotal(0)
@@ -143,7 +143,9 @@ export default function AccountListPage() {
         siteUuid: query.siteUuid || undefined,
         state: query.state || undefined,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
     } catch (err) {

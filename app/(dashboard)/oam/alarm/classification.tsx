@@ -90,7 +90,7 @@ export default function AlarmClassificationPage() {
   const [columnError, setColumnError] = useState<null | string>(null)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, keyword: string, nextLevel: string) => {
+    async (nextPage: number, nextSize: number, keyword: string, nextLevel: string, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -100,7 +100,9 @@ export default function AlarmClassificationPage() {
           name: keyword.trim() || undefined,
           pageSize: nextSize,
         })
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(nextPage)
       } catch (err) {
@@ -316,6 +318,8 @@ export default function AlarmClassificationPage() {
           pages={pages}
           total={total}
           loading={loading}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, appliedName, appliedLevel, { append: true })}
           onPageChange={(next) => void load(next, pageSize, appliedName, appliedLevel)}
           onPageSizeChange={(size) => {
             setPageSize(size)

@@ -4,8 +4,10 @@ import { Platform } from 'react-native'
 import { Input as TInput, Text, XStack, YStack } from 'tamagui'
 
 import { webFieldOutlineReset } from '@/components/form/fieldStyle'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
+import { TOUCH_HIT_SLOP, touchHeight } from '@/theme/layout'
 
 export type AppInputSize = 'sm' | 'md'
 
@@ -73,6 +75,7 @@ export function AppInput({
   suffix,
 }: AppInputProps) {
   const { brandColor } = useTemplateConfig()
+  const { isPhone } = useBreakpoints()
   const [focused, setFocused] = useState(false)
   // Adornments are overlays now that the Tamagui Input owns the border, so the
   // field re-pads itself by their measured width to keep text clear of them.
@@ -80,6 +83,10 @@ export function AppInput({
   const [suffixWidth, setSuffixWidth] = useState(0)
 
   const dims = sizing[size]
+  // 手机统一 44px 高；字号在手机 Web 上不低于 16px，否则 iOS Safari 聚焦时会
+  // 自动放大整页且退出后不还原。
+  const controlHeight = touchHeight(dims.height, isPhone)
+  const fontSize = Platform.OS === 'web' && isPhone ? 16 : isPhone ? 15 : 14
   const padLeft = paddingLeft ?? dims.padX
   const padRight = paddingRight ?? dims.padX
   const showClear = Boolean(
@@ -111,7 +118,7 @@ export function AppInput({
     <YStack gap={6} width="100%">
       <XStack
         width="100%"
-        height={dims.height}
+        height={controlHeight}
         items="center"
         position="relative"
         opacity={disabled ? 0.55 : 1}
@@ -120,7 +127,7 @@ export function AppInput({
           unstyled
           width="100%"
           minW={0}
-          height={dims.height}
+          height={controlHeight}
           px={0}
           py={0}
           pl={fieldPadLeft}
@@ -129,7 +136,7 @@ export function AppInput({
           borderWidth={1}
           borderColor={borderColor as any}
           bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
-          fontSize={14}
+          fontSize={fontSize}
           fontFamily="$body"
           color="$color"
           placeholderTextColor="$placeholderColor"
@@ -211,6 +218,7 @@ export function AppInput({
               cursor="pointer"
               hoverStyle={{ bg: '$backgroundHover' }}
               pressStyle={{ opacity: 0.6 }}
+              hitSlop={TOUCH_HIT_SLOP}
               onPress={() => onChangeText?.('')}
               aria-label="清空"
             >

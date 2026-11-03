@@ -524,7 +524,7 @@ function InverterRealtimePanel({
         items={stacked ? 'center' : 'stretch'}
         gap={16}
       >
-        <CardBox flex={stacked ? undefined : 1} width={stacked ? '100%' : undefined} minW={0}>
+        <CardBox flex={stacked ? undefined : 1} width={stacked ? '100%' : undefined} minW={0} flatOnPhone>
           <DataTable columns={dcColumns} rows={dcRows} rowKey={(row) => row.key} size="small" />
         </CardBox>
 

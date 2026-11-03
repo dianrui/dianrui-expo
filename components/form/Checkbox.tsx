@@ -52,7 +52,7 @@ export function Checkbox({ label, checked, onChange, disabled }: CheckboxProps) 
       </TCheckbox>
 
       {label ? (
-        <Label unstyled fontSize={14} fontWeight="500" color="$color">
+        <Label unstyled fontSize={14} fontWeight="500" color="$color" pointerEvents="none">
           {label}
         </Label>
       ) : null}

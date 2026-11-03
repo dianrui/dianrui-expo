@@ -114,7 +114,12 @@ export function Descriptions({
                         {cell.item.label}
                       </Text>
                     </YStack>
-                    <YStack flex={1} px={12} py={cellPy}>
+                    {/*
+                     * 只能 `grow={1}` + `flexBasis: auto`：写成 `flex={1}` 会得到
+                     * `flex-basis: 0`，而单元格高度由内容决定，Yoga 量出 0 高，
+                     * 值会被下一行压住（标签行高盖住正文）。
+                     */}
+                    <YStack grow={1} style={{ flexBasis: 'auto' }} px={12} py={cellPy}>
                       <DescriptionValue value={cell.item.value} size={valueSize} />
                     </YStack>
                   </>

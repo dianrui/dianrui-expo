@@ -4,6 +4,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
@@ -234,9 +235,7 @@ function ExpandableDeviceTable({
   if (!wide) {
     if (loading) {
       return (
-        <YStack width="100%" items="center" py={40}>
-          <Spinner size="large" color="$gray9" />
-        </YStack>
+        <CardsSkeleton rows={2} />
       )
     }
     if (devices.length === 0) return <EmptyState text="暂无数据" />
@@ -370,9 +369,7 @@ function ExpandableDeviceTable({
       })}
 
       {loading ? (
-        <YStack width="100%" items="center" py={40}>
-          <Spinner size="large" color="$gray9" />
-        </YStack>
+        <CardsSkeleton rows={2} />
       ) : devices.length === 0 ? (
         <EmptyState text="暂无数据" />
       ) : null}
@@ -453,7 +450,7 @@ export default function StringInfoPage() {
   const requestSeq = useRef(0)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextFilters: { sn: string; uuid: string }) => {
+    async (nextPage: number, nextSize: number, nextFilters: { sn: string; uuid: string }, options?: { append?: boolean }) => {
       // 与参考页 requestSeq 一致：只认最后一次请求的结果
       const seq = ++requestSeq.current
       setLoading(true)
@@ -466,7 +463,9 @@ export default function StringInfoPage() {
           ...(nextFilters.uuid ? { uuid: nextFilters.uuid } : {}),
         })
         if (seq !== requestSeq.current) return
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(nextPage)
         setExpandedSn(null)
@@ -726,6 +725,8 @@ export default function StringInfoPage() {
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
           showSizeChanger
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, filters, { append: true })}
           onPageChange={(next) => void load(next, pageSize, filters)}
           onPageSizeChange={(size) => {
             setPageSize(size)

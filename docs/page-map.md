@@ -103,12 +103,14 @@
 | 参考页 | 参考文件 | 目标路由 | 目标文件 | 状态 |
 |---|---|---|---|---|
 |用电量确认单|`power-station/charge/energy.vue`|`/charging/energy`|`charging/energy.tsx`| done |
-|确认单详情|`power-station/charge/energy-detail.vue`|`/charging/energy-detail`|`charging/energy-detail.tsx`| done |
+|确认单详情|`power-station/charge/energy-detail.vue`（线上以 `p__Charge__energy__look__index` 分包为准）|`/charging/energy-detail?id=`|`charging/energy-detail.tsx`| done |
 |电费账单|`power-station/charge/billing.vue`|`/charging/billing`|`charging/billing.tsx`| done |
-|账单详情|`power-station/charge/bill-detail.vue`|`/charging/billing-detail`|`charging/billing-detail.tsx`| done |
+|账单详情|`power-station/charge/bill-detail.vue`（线上以 `p__Charge__billing__look__index` 分包为准）|`/charging/billing-detail?id=`|`charging/billing-detail.tsx`| done |
+|生成电费账单|线上 `Charge/billing/generate/:id`（`p__Charge__billing__generate__index` 分包，四步向导）|`/charging/billing-generate`|`charging/billing-generate.tsx`| done |
 |账龄统计|`power-station/pages/charge-aging/index.vue`|`/charging/aging`|`charging/aging.tsx`| done |
 |违约金管理|`power-station/pages/charge-liquidated/index.vue`|`/charging/liquidated`|`charging/liquidated.tsx`| done |
 |计费管理|`power-station/pages/charge-setting/index.vue`|`/charging/setting`|`charging/setting.tsx`| done |
+|计费设置|`power-station/pages/charge-setting/edit.vue`（原站 `/Charge/setting/edit/:id`）|`/charging/setting-edit?id=`|`charging/setting-edit.tsx`| done |
 |上网电量结算|`power-station/pages/charge-ongrid/index.vue`|`/charging/ongrid`|`charging/ongrid.tsx`| done |
 
 ## 营账 · 统计报表 / 系统配置 / 系统管理

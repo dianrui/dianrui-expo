@@ -4,6 +4,7 @@ import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { AppButton } from '@/components/ui/Button'
+import { useIsPhone } from '@/context/BreakpointsContext'
 import { getDeviceDetail, type DeviceDetail } from '@/lib/api/device'
 
 function display(value: unknown, fallback = '-') {
@@ -26,6 +27,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 export default function DeviceDetailPage() {
   const router = useRouter()
+  const isPhone = useIsPhone()
   const { id } = useLocalSearchParams<{ id?: string }>()
   const [detail, setDetail] = useState<DeviceDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -57,20 +59,20 @@ export default function DeviceDetailPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle="设备详情"  hideTitle />
+      <PageBreadcrumb pageTitle="设备详情" />
 
       <XStack justify="space-between" items="flex-end" gap={12} flexWrap="wrap">
         <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            设备详情
-          </Text>
           <Text fontSize={13} color="$gray10">
             {display(device?.name)} · {display(device?.sn)}
           </Text>
         </YStack>
-        <AppButton size="sm" variant="outline" onPress={() => router.back()}>
-          返回
-        </AppButton>
+        {/* 手机端顶栏左上角就是返回键，页内不再重复一个「返回」按钮 */}
+        {isPhone ? null : (
+          <AppButton size="sm" variant="outline" onPress={() => router.back()}>
+            返回
+          </AppButton>
+        )}
       </XStack>
 
       {error ? (

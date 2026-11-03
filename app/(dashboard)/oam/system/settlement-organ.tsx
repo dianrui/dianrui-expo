@@ -201,7 +201,7 @@ export default function SettlementOrganPage() {
   const [deleteTarget, setDeleteTarget] = useState<null | OrganRow>(null)
   const [deleteError, setDeleteError] = useState<null | string>(null)
 
-  const load = useCallback(async (query: OrganQuery) => {
+  const load = useCallback(async (query: OrganQuery, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -210,7 +210,9 @@ export default function SettlementOrganPage() {
         name: query.name.trim() || undefined,
         pageSize: query.pageSize,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
     } catch (err) {
@@ -649,6 +651,8 @@ export default function SettlementOrganPage() {
           loading={loading}
           onPrev={() => reload(Math.max(1, page - 1))}
           onNext={() => reload(Math.min(pages, page + 1))}
+          loadedCount={rows.length}
+          onLoadMore={() => void load({ name: appliedName, page: page + 1, pageSize }, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => {
             setPageSize(size)

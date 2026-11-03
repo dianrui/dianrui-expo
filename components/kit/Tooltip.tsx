@@ -39,7 +39,9 @@ export function Tooltip({ label, children }: TooltipProps) {
         py={4}
         z={100000}
       >
-        <Text fontSize={12} color="$color">
+        {/* Tooltip 门户会自动套一层 `Tooltip` 子主题，那里的 $color 是白色，
+            白底白字会看不见，所以文字固定用 gray12（深浅色主题都可读）。 */}
+        <Text fontSize={12} color="$gray12">
           {label}
         </Text>
       </TTooltip.Content>

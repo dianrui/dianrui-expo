@@ -1319,20 +1319,17 @@ export default function InspectionOrderPage() {
       <PageBreadcrumb
         pageTitle="巡检单"
         items={[{ label: '工单列表' }, { label: modeMeta.title }]}
-       hideTitle />
+      />
 
       <YStack gap={8}>
         <XStack
           gap={12}
-          items="flex-start"
+          items="center"
           justify="space-between"
           flexWrap="wrap"
           width="100%"
         >
           <YStack flex={1} minW={240} gap={4}>
-            <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-              {modeMeta.title}
-            </Text>
             <Text fontSize={13} color="$gray10">
               {display(detail?.workOrderName, '巡检单')} ·{' '}
               {display(detail?.siteName)}

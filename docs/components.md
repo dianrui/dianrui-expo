@@ -132,6 +132,8 @@ import { PageShell, TableCard } from '@/components/kit/TableShell'
 | `TableToolbar` | 导出、刷新、密度、列设置等行内工具栏 |
 | `TableTabs` | 表格上方的分段页签 |
 
+列宽有两种用法：不传 `fill` 时列宽是固定的像素值，合计超过容器就横向滚动；传 `fill` 时列宽只是比例基准，表格始终铺满容器宽度（容器变宽整体拉开，变窄按 `minWidth` 从各列余量里扣，压到最小宽度才横向滚动）。列数多、宽度合计不定的列表页建议加 `fill`。
+
 ## 图表（react-native-gifted-charts）
 
 ```tsx

@@ -3,10 +3,10 @@ import { Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { PlatformGate } from '@/components/PlatformGate'
+import { StationSelectField, type StationChoice } from '@/components/StationSelectModal'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { RadioGroupField } from '@/components/form/Radio'
-import { AppSelect, type SelectOption } from '@/components/form/Select'
 import { DateField, type DateFieldMode } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { AppModal } from '@/components/kit/Modal'
@@ -21,12 +21,9 @@ import {
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
-import {
-  getPowerGenerationHistory,
-  statisticErrorMessage,
-  type GenerationGranularity,
-} from '@/lib/api/power-generation'
-import { getStationPage } from '@/lib/api/station'
+import { getStationGeneration, statisticErrorMessage, type GenerationGranularity } from '@/lib/api/power-generation'
+import { getAllSites } from '@/lib/api/sites'
+import { brandPresets, gray, success, warning } from '@/theme/colors'
 
 /**
  * 营账 · 发电量统计 —— 对照 aofeine-yz
@@ -40,16 +37,19 @@ import { getStationPage } from '@/lib/api/station'
  * ├─ 图表卡：所选电站各时段发电量折线（无数据时「暂无数据」）
  * └─ 弹窗「发电量明细」：同一张表的全量数据（参考页 Modal，无 footer）
  *
- * 数据逻辑与参考页一一对应：`getPowerGenerationHistory` 按
- * 电站 uuid + 周期 + 单位查询，取 `itemList` 的 `powerGeneration` 作为
- * 各时段值，合计保留 1 位小数；单位切换立即清空日期区间并重查；
- * 查询 / 重置给出「查询完成」「已重置查询条件」反馈。
+ * 数据逻辑与原站「发电量统计」同一接口：`getPowerGeneration` 按
+ * 电站 uuid（`powerstationuuidlist`）+ 单位 + 日期区间查询，日 / 月 / 年
+ * 三种单位都由 `dphVo` 的分时段电量与 `dph` 合计拼出表格行。
+ * 原先用的 `getPowerGenerationHistory` 后端只支持月 / 年，日视图一律空表
+ * （`data:null`），已改成统一走 `getStationGeneration`。
  */
 
 type Unit = GenerationGranularity
 
 /** 表格一行 = 所选电站在一个统计周期内的分时段发电量 */
 type GenerationRow = {
+  /** 后端返回的时段数（决定表格显示几列） */
+  bucketCount: number
   id: string
   /** 统计周期：YYYY-MM-DD / YYYY-MM / YYYY（参考页 row.period） */
   period: string
@@ -70,8 +70,6 @@ const UNIT_OPTIONS: { label: string; value: Unit }[] = [
 ]
 
 const PAGE_SIZE = 10
-/** 参考页电站下拉一次取 1000 条（`powerStationPage` pageSize=1000） */
-const STATION_PAGE_SIZE = 1000
 
 function pad(value: number) {
   return String(value).padStart(2, '0')
@@ -81,24 +79,52 @@ function toDateText(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** 参考页 `dayjs()` 兜底：未选日期时按单位取「现在」 */
-function currentPeriod(unit: Unit) {
-  const now = new Date()
-  if (unit === 'year') return String(now.getFullYear())
-  if (unit === 'month') return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
-  return toDateText(now)
+/** 某年某月（month 从 1 开始）的最后一天 */
+function lastDayOfMonth(year: number, month: number) {
+  return new Date(year, month, 0).getDate()
 }
 
 /**
- * 参考页 `dateTimeOf`：把日期框取值格式化成接口需要的粒度。
- * kit `DateField` 只有 date / month 两种模式，年视图用 month 模式选月后取年份，
- * 语义与参考页 `picker="year"` 的 `format('YYYY')` 一致。
+ * 日期框 → 接口需要的 `startTime` / `endTime`（后端只接受完整日期）。
+ *
+ * 日视图取选中的那一天；月 / 年视图把选中的月份（kit `DateField` 的 month
+ * 模式给的是 yyyy-MM）展开成整月 / 整年，否则后端会报
+ * “No format fit for date String [2026-11]”。
  */
-function dateTimeOf(unit: Unit, start: string) {
-  const raw = start.trim()
-  if (!raw) return currentPeriod(unit)
-  if (unit === 'year') return raw.slice(0, 4)
-  return raw
+function rangeOf(unit: Unit, start: string, end: string): [string, string] {
+  const now = new Date()
+  const fallback = toDateText(now)
+  if (unit === 'day') {
+    const from = start.trim() || end.trim() || fallback
+    const to = end.trim() || from
+    return from > to ? [to, from] : [from, to]
+  }
+
+  const anchor = start.trim() || end.trim() || fallback
+  const [rawYear, rawMonth] = anchor.split('-').map(Number)
+  const year =
+    Number.isFinite(rawYear) && rawYear >= 2000 && rawYear <= 2100
+      ? rawYear
+      : now.getFullYear()
+  const month =
+    Number.isFinite(rawMonth) && rawMonth >= 1 && rawMonth <= 12 ? rawMonth : 1
+
+  if (unit === 'month') {
+    return [
+      `${year}-${pad(month)}-01`,
+      `${year}-${pad(month)}-${pad(lastDayOfMonth(year, month))}`,
+    ]
+  }
+  return [`${year}-01-01`, `${year}-12-31`]
+}
+
+/** 无数据时的中文提示：能拿到后端说明就透出来，否则给常见原因 */
+function emptyHint(message: string, startTime: string, endTime: string) {
+  const usable = message !== '' && !/^(ok|success|操作成功|成功)$/i.test(message)
+  const period = startTime === endTime ? startTime : `${startTime} ~ ${endTime}`
+  return usable
+    ? `所选电站在 ${period} 暂无发电量数据（后端说明：${message}）`
+    : `所选电站在 ${period} 暂无发电量数据（常见于电站无逆变器、未并网，或所选日期尚未发电）`
 }
 
 /** 参考页 `categoryLabels`：月视图 31 日、年视图 12 月、日视图 24 时 */
@@ -112,13 +138,17 @@ function categoryLabels(unit: Unit) {
   return Array.from({ length: 24 }, (_, index) => `${index}时`)
 }
 
-/** 数值列标签：数量与接口返回的时段数对齐（参考页按 values 长度生成） */
-function valueLabels(unit: Unit, values: number[]) {
-  if (values.length === 0) return categoryLabels(unit)
-  if (unit === 'year') return values.map((_, index) => `${index + 1}月`)
-  if (unit === 'month') return values.map((_, index) => `${index + 1}日`)
-  return values.map((_, index) => `${index}时`)
-}
+/** 日视图跨多天时，每个周期一条曲线，配色取主题色板（首条用品牌色） */
+const SERIES_PALETTE = [
+  brandPresets.blue,
+  brandPresets.amber,
+  brandPresets.rose,
+  brandPresets.indigo,
+  warning[500],
+  gray[500],
+  success[600],
+  brandPresets.teal,
+]
 
 function toKwh(value: number) {
   return Number(value.toFixed(1))
@@ -126,10 +156,6 @@ function toKwh(value: number) {
 
 function formatKwh(value: number) {
   return String(toKwh(value))
-}
-
-function sumKwh(values: number[]) {
-  return toKwh(values.reduce((total, item) => total + item, 0))
 }
 
 /** 参考页 `customCell`：数值为 0 的单元格显示浅灰 */
@@ -144,9 +170,12 @@ function ValueCell({ value }: { value: number }) {
 function StationPowerGenerationView() {
   const { brandColor } = useTemplateConfig()
 
-  const [stationOptions, setStationOptions] = useState<SelectOption[]>([])
-  const [station, setStation] = useState('')
-  const [appliedStation, setAppliedStation] = useState('')
+  const [station, setStation] = useState<null | StationChoice>(null)
+  const [appliedStation, setAppliedStation] = useState<null | StationChoice>(null)
+  /** 全部候选电站（与原站同一数据源，顺序一致；弹窗搜索 / 翻页都在本地） */
+  const [sites, setSites] = useState<StationChoice[]>([])
+  const [sitesLoading, setSitesLoading] = useState(false)
+  const [sitesError, setSitesError] = useState<null | string>(null)
 
   const [unit, setUnit] = useState<Unit>('month')
   const [appliedUnit, setAppliedUnit] = useState<Unit>('month')
@@ -154,66 +183,65 @@ function StationPowerGenerationView() {
   const [range, setRange] = useState<DateRange>({ end: '', start: '' })
 
   const [loading, setLoading] = useState(true)
-  const [row, setRow] = useState<GenerationRow | null>(null)
+  /** 一行 = 一个统计周期（日视图选多天会有多行） */
+  const [rows, setRows] = useState<GenerationRow[]>([])
   const [error, setError] = useState<null | string>(null)
+  /** 空结果的原因说明（后端 msg / 常见原因），黄字显示在表格上方 */
+  const [emptyMessage, setEmptyMessage] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
 
-  const rows = row ? [row] : []
-  const hasData = row !== null
-  const labels = valueLabels(appliedUnit, row?.values ?? [])
-  const totalText = formatKwh(row?.total ?? 0)
+  const hasData = rows.length > 0
+  /**
+   * 时段列：按后端实际返回的时段数收窄（2 月只有 28/29 天），
+   * 没数据时退回该单位的完整长度，表头不至于只剩两列。
+   */
+  const columnCount = Math.max(0, ...rows.map((item) => item.bucketCount))
+  const labels =
+    columnCount > 0 ? categoryLabels(appliedUnit).slice(0, columnCount) : categoryLabels(appliedUnit)
 
   /** 日期框模式：日 / 月视图分别用 date / month；年视图用 month 选月后取年 */
   const dateMode: DateFieldMode = unit === 'day' ? 'date' : 'month'
 
-  const stationNameOf = useCallback(
-    (uuid: string) =>
-      stationOptions.find((option) => option.value === uuid)?.label ?? '',
-    [stationOptions]
-  )
-
-  /** 参考页 `fetchGeneration`：按已应用的电站 / 单位 / 日期查询 */
+  /** 按已应用的电站 / 单位 / 日期查询一次；返回行数（null = 失败） */
   const fetchGeneration = useCallback(
-    async (input: {
-      rangeStart: string
-      station: string
-      stationName: string
-      unit: Unit
-    }) => {
-      if (!input.station) {
-        setRow(null)
+    async (input: { range: DateRange; station: StationChoice; unit: Unit }) => {
+      if (!input.station.uuid) {
+        setRows([])
+        setEmptyMessage('')
         return null
       }
       setLoading(true)
       setError(null)
       try {
-        const dateTime = dateTimeOf(input.unit, input.rangeStart)
-        const data = await getPowerGenerationHistory({
-          dateTime,
+        const [startTime, endTime] = rangeOf(input.unit, input.range.start, input.range.end)
+        const result = await getStationGeneration({
+          endTime,
           granularity: input.unit,
-          powerstationuuid: input.station,
+          startTime,
+          uuid: input.station.uuid,
         })
-        const items = Array.isArray(data?.itemList) ? data.itemList : []
-        if (items.length === 0) {
-          setRow(null)
+        if (result.periods.length === 0) {
+          setRows([])
+          setEmptyMessage(emptyHint(result.message, startTime, endTime))
           return 0
         }
-        const values = items.map((item) => {
-          const value = Number(item?.powerGeneration ?? 0)
-          return Number.isFinite(value) ? value : 0
-        })
-        setRow({
-          id: '1',
-          period: dateTime,
-          station: input.stationName,
-          total: sumKwh(values),
-          values,
-        })
-        return 1
+        setEmptyMessage('')
+        setRows(
+          result.periods.map((item, index) => ({
+            bucketCount: item.bucketCount,
+            id: `${item.period || index}-${index}`,
+            period: item.period,
+            station: item.station || input.station.name,
+            total: item.total,
+            values: item.values,
+          }))
+        )
+        return result.periods.length
       } catch (err) {
-        setRow(null)
+        setRows([])
+        setEmptyMessage('')
         setError(statisticErrorMessage(err))
         return null
       } finally {
@@ -223,39 +251,33 @@ function StationPowerGenerationView() {
     []
   )
 
-  /** 参考页 `loadStations`：取全量电站，默认选中第一个 */
-  const loadStations = useCallback(async () => {
+  /** 参考页 `loadStations`：取全部电站（与原站同一数据源），默认选中第一个 */
+  const loadFirstStation = useCallback(async (): Promise<null | StationChoice> => {
     setError(null)
+    setSitesLoading(true)
+    setSitesError(null)
     try {
-      const body = await getStationPage({
-        current: 1,
-        pageSize: STATION_PAGE_SIZE,
-      })
-      const list = (body.data ?? [])
-        .map((item) => ({
-          label: String(item.name ?? '').trim(),
-          value: String(item.uuid ?? '').trim(),
-        }))
-        .filter((option) => option.label !== '' && option.value !== '')
-      setStationOptions(list)
-      const first = list[0]?.value ?? ''
+      const list = await getAllSites()
+      setSites(list)
+      const first = list[0] ?? null
       setStation(first)
       setAppliedStation(first)
-      if (list.length === 0) {
+      if (!first) {
         setNotice({
           text: '当前账号没有可用电站，发电量统计需要先有电站权限',
           tone: 'error',
         })
       }
-      return list
+      return first
     } catch (err) {
-      setStationOptions([])
-      setStation('')
-      setAppliedStation('')
-      setError(
-        statisticErrorMessage(err, '电站列表加载失败，请刷新页面重试')
-      )
-      return []
+      setSites([])
+      setStation(null)
+      setAppliedStation(null)
+      setSitesError(`电站列表加载失败：${err instanceof Error ? err.message : ''}`)
+      setError(statisticErrorMessage(err, '电站列表加载失败，请刷新页面重试'))
+      return null
+    } finally {
+      setSitesLoading(false)
     }
   }, [])
 
@@ -263,24 +285,18 @@ function StationPowerGenerationView() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const list = await loadStations()
+      const first = await loadFirstStation()
       if (cancelled) return
-      const first = list[0]
       if (!first) {
         setLoading(false)
         return
       }
-      await fetchGeneration({
-        rangeStart: '',
-        station: first.value,
-        stationName: first.label,
-        unit: 'month',
-      })
+      await fetchGeneration({ range: { end: '', start: '' }, station: first, unit: 'month' })
     })()
     return () => {
       cancelled = true
     }
-  }, [fetchGeneration, loadStations])
+  }, [fetchGeneration, loadFirstStation])
 
   /** 参考页 watch(unit)：单位切换立即生效，日期区间属于上一个粒度，一并清空 */
   const handleUnitChange = (nextUnit: Unit) => {
@@ -292,9 +308,8 @@ function StationPowerGenerationView() {
     setNotice(null)
     if (appliedStation) {
       void fetchGeneration({
-        rangeStart: '',
+        range: { end: '', start: '' },
         station: appliedStation,
-        stationName: stationNameOf(appliedStation),
         unit: nextUnit,
       })
     }
@@ -303,7 +318,8 @@ function StationPowerGenerationView() {
   const handleQuery = async () => {
     if (!station) {
       setNotice({ text: '请选择电站', tone: 'error' })
-      setRow(null)
+      setRows([])
+      setEmptyMessage('')
       return
     }
     const nextUnit = unit
@@ -312,31 +328,26 @@ function StationPowerGenerationView() {
     setCurrentPage(1)
     setNotice(null)
     const count = await fetchGeneration({
-      rangeStart: range.start,
+      range,
       station,
-      stationName: stationNameOf(station),
       unit: nextUnit,
     })
     if (count === null) return
-    setNotice({
-      text: count > 0 ? `查询完成，共 ${count} 条` : '查询完成，暂无数据',
-      tone: 'success',
-    })
+    // 空结果的原因由 emptyMessage 说明，这里只在有数据时给成功反馈
+    if (count > 0) setNotice({ text: `查询完成，共 ${count} 条`, tone: 'success' })
   }
 
   const handleReset = async () => {
-    const first = stationOptions[0]
-    setStation(first?.value ?? '')
-    setAppliedStation(first?.value ?? '')
+    const first = await loadFirstStation()
     setUnit('month')
     setAppliedUnit('month')
     setRange({ end: '', start: '' })
     setCurrentPage(1)
     setNotice(null)
+    if (!first) return
     await fetchGeneration({
-      rangeStart: '',
-      station: first?.value ?? '',
-      stationName: first?.label ?? '',
+      range: { end: '', start: '' },
+      station: first,
       unit: 'month',
     })
     setNotice({ text: '已重置查询条件', tone: 'success' })
@@ -398,16 +409,16 @@ function StationPowerGenerationView() {
 
   const chartSeries = useMemo(
     () =>
-      row
-        ? [
-            {
-              color: brandColor,
-              data: row.values,
-              name: `总发电量: ${totalText}`,
-            },
-          ]
-        : [],
-    [brandColor, row, totalText]
+      rows.map((item, index) => ({
+        color: index === 0 ? brandColor : (SERIES_PALETTE[index % SERIES_PALETTE.length] ?? brandColor),
+        data: item.values,
+        // 单个周期时图例直接给合计（与原页一致），跨周期时按「周期」区分
+        name:
+          rows.length === 1
+            ? `总发电量: ${formatKwh(item.total)}`
+            : `${item.station || '未命名电站'}·${item.period}：${formatKwh(item.total)} kWh`,
+      })),
+    [brandColor, rows]
   )
 
   return (
@@ -434,12 +445,14 @@ function StationPowerGenerationView() {
       >
         <FilterGrid>
           <FilterRow label="电站" span={2}>
-            <AppSelect
-              options={stationOptions}
+            <StationSelectField
               value={station}
-              onChange={setStation}
+              ariaLabel="选择电站"
+              loading={sitesLoading}
+              listError={sitesError}
               placeholder="请选择电站"
-              allowClear
+              stations={sites}
+              onChange={setStation}
             />
           </FilterRow>
 
@@ -502,6 +515,12 @@ function StationPowerGenerationView() {
             mb={8}
           >
             {notice.text}
+          </Text>
+        ) : null}
+
+        {emptyMessage ? (
+          <Text fontSize={12} color="$yellow10" mb={8}>
+            {emptyMessage}
           </Text>
         ) : null}
 

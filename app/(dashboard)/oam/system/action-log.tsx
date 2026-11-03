@@ -99,7 +99,7 @@ export default function ActionLogPage() {
   const [columnOpen, setColumnOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>([])
 
-  const load = useCallback(async (query: ActionLogQuery) => {
+  const load = useCallback(async (query: ActionLogQuery, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -110,7 +110,9 @@ export default function ActionLogPage() {
         status: query.status || undefined,
         title: query.title.trim() || undefined,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
       return true
@@ -339,6 +341,8 @@ export default function ActionLogPage() {
           pageSizeOptions={PAGE_SIZE_OPTIONS}
           onPrev={() => reload(Math.max(1, page - 1))}
           onNext={() => reload(Math.min(pages, page + 1))}
+          loadedCount={rows.length}
+          onLoadMore={() => void load({ ...applied, page: page + 1, pageSize }, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => {
             setPageSize(size)

@@ -5,14 +5,19 @@ import { YStack } from 'tamagui'
 
 import {
   barGeometry,
+  chartCanvasWidth,
+  DESKTOP_POINT_WIDTH,
   MIN_CHART_WIDTH,
   niceMax,
+  PHONE_POINT_WIDTH,
   plotHeight,
   useChartColors,
   visibleLabel,
 } from '@/components/charts/chartKit'
 import { ChartAxisLabel } from '@/components/charts/ChartAxisLabel'
+import { ChartPointerLabel } from '@/components/charts/ChartPointerLabel'
 import { useContainerWidth } from '@/components/useContainerWidth'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 
 const MONTHS = [
@@ -54,12 +59,18 @@ export function SimpleBarChart({
 }: SimpleBarChartProps) {
   const { width: containerW, onLayout } = useContainerWidth(0)
   const colors = useChartColors()
+  const { isPhone } = useBreakpoints()
   const { brandColor } = useTemplateConfig()
   const barColor = color ?? brandColor
 
-  const needsScroll = containerW > 0 && containerW < MIN_CHART_WIDTH
-  const totalW = needsScroll || containerW === 0 ? MIN_CHART_WIDTH : containerW
+  const { totalWidth: totalW, needsScroll } = chartCanvasWidth({
+    containerWidth: containerW,
+    pointCount: data.length,
+    pointWidth: isPhone ? PHONE_POINT_WIDTH : DESKTOP_POINT_WIDTH,
+    minWidth: isPhone ? 320 : MIN_CHART_WIDTH,
+  })
   const chartW = Math.max(totalW - Y_AXIS_WIDTH, 120)
+  const xFontSize = isPhone ? 11 : 10
 
   const { bars, max, barWidth, spacing } = useMemo(() => {
     const geometry = barGeometry(chartW, data.length)
@@ -95,6 +106,18 @@ export function SimpleBarChart({
         hideYAxisText
         initialSpacing={0}
         isAnimated={false}
+        pointerConfig={{
+          pointerStripColor: colors.grid,
+          pointerStripWidth: 1,
+          pointerColor: barColor,
+          radius: 4,
+          pointerLabelWidth: 120,
+          pointerLabelHeight: 48,
+          autoAdjustPointerLabelPosition: true,
+          pointerLabelComponent: (items: Array<{ value?: number }>) => (
+            <ChartPointerLabel items={items} />
+          ),
+        }}
         maxValue={max}
         noOfSections={4}
         rulesColor={colors.grid}
@@ -102,7 +125,7 @@ export function SimpleBarChart({
         showScrollIndicator={false}
         spacing={spacing}
         width={chartW}
-        xAxisLabelTextStyle={{ color: colors.label, fontSize: 10 }}
+        xAxisLabelTextStyle={{ color: colors.label, fontSize: xFontSize }}
         xAxisThickness={0}
         yAxisLabelWidth={Y_AXIS_WIDTH}
         yAxisThickness={0}
@@ -113,7 +136,7 @@ export function SimpleBarChart({
   return (
     <YStack overflow="hidden" width="100%" onLayout={onLayout}>
       {containerW === 0 ? null : needsScroll ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={isPhone}>
           {chart}
         </ScrollView>
       ) : (

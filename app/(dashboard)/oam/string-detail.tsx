@@ -4,6 +4,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { CardBox } from '@/components/kit/TableShell'
 import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
 import { FormItem } from '@/components/kit/FormItem'
@@ -565,9 +566,7 @@ export default function StringDetailPage() {
       {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
 
       {loading ? (
-        <YStack width="100%" items="center" py={40}>
-          <Spinner size="large" color="$gray9" />
-        </YStack>
+        <CardsSkeleton rows={2} />
       ) : !detail ? (
         <CardBox p={28} gap={10} items="center">
           <Text fontSize={14} color="$gray10">

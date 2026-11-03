@@ -14,6 +14,7 @@ import { TableToolbar } from '@/components/kit/TableToolbar'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { deleteDevice, getDevicePage, type DeviceRow } from '@/lib/api/device'
@@ -245,7 +246,7 @@ function ChargingDeviceList() {
   )
 
   const load = useCallback(
-    async (current: number, size: number, next: Filters, title: DeviceCategory) => {
+    async (current: number, size: number, next: Filters, title: DeviceCategory, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -261,7 +262,9 @@ function ChargingDeviceList() {
           sn: next.sn.trim() || undefined,
           title,
         })
-        setRows((body.data ?? []).map(mapDevice))
+        const pagedList = (body.data ?? []).map(mapDevice)
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(body.total ?? 0)
         setPage(current)
       } catch (err) {
@@ -612,7 +615,7 @@ function ChargingDeviceList() {
         ) : null}
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState message={error} onRetry={() => void load(page, pageSize, filters, activeCategory)} />
           </YStack>
         ) : null}
 
@@ -622,6 +625,11 @@ function ChargingDeviceList() {
           size={tableSize}
           loading={loading}
           emptyText="暂无数据"
+          emptyAction={
+            <AppButton size="sm" variant="default" onPress={() => void load(page, pageSize, filters, activeCategory)}>
+              重新加载
+            </AppButton>
+          }
           rowKey={(row) => row.id}
         />
 
@@ -632,6 +640,8 @@ function ChargingDeviceList() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, filters, activeCategory, { append: true })}
           onPageChange={(next) => void load(next, pageSize, filters, activeCategory)}
           onPageSizeChange={(size) => {
             setPageSize(size)

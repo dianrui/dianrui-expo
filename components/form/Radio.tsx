@@ -12,6 +12,23 @@ import { useTemplateConfig } from '@/context/TemplateConfigContext'
 /** Fixed white dot for the checked state on top of the brand color. */
 const ON_BRAND = '#fff'
 
+/**
+ * Tamagui 的 `RadioGroup.Item` 自带各交互态的背景色：`hoverStyle` 用
+ * `$backgroundHover`、`focusStyle` 用 `$backgroundHover`、`pressStyle` 用
+ * `$backgroundFocus`。选中态把整个圆盘填成品牌色，这些框架级的背景会在
+ * hover / focus 时把它覆盖掉，于是刚点完（圆点持有焦点）会变成“品牌色描边 +
+ * 灰色空心”的怪样式，要等点到别处失焦才恢复正常。
+ *
+ * 因此每个交互态都必须重新声明背景：选中就保持品牌色，未选中保持白底，
+ * 只让描边跟随状态变化。`focused` 用于保留原有的焦点描边（未选中也显示品牌色）。
+ */
+function radioStateStyle(active: boolean, brandColor: string, focused = false) {
+  return {
+    borderColor: (active || focused ? brandColor : '$borderColorHover') as any,
+    bg: (active ? brandColor : '$backgroundStrong') as any,
+  }
+}
+
 export type RadioOption = { value: string; label: ReactNode; disabled?: boolean }
 
 type RadioProps = {
@@ -27,6 +44,7 @@ type RadioProps = {
  */
 export function Radio({ label, checked, onChange, disabled }: RadioProps) {
   const { brandColor } = useTemplateConfig()
+  const stateStyle = radioStateStyle(checked, brandColor)
 
   return (
     <TRadioGroup
@@ -49,11 +67,9 @@ export function Radio({ label, checked, onChange, disabled }: RadioProps) {
           borderWidth={1.25}
           borderColor={(checked ? brandColor : '$borderColor') as any}
           bg={(checked ? brandColor : '$backgroundStrong') as any}
-          hoverStyle={{
-            borderColor: (checked ? brandColor : '$borderColorHover') as any,
-            bg: (checked ? brandColor : '$backgroundStrong') as any,
-          }}
-          focusStyle={{ borderColor: brandColor as any, outlineWidth: 0 }}
+          hoverStyle={stateStyle}
+          focusStyle={{ ...radioStateStyle(checked, brandColor, true), outlineWidth: 0 }}
+          pressStyle={stateStyle}
         >
           <TRadioGroup.Indicator
             width={8}
@@ -125,6 +141,7 @@ export function RadioGroupField({
           {options.map((option) => {
             const active = (value ?? '') === option.value
             const itemDisabled = disabled || option.disabled
+            const stateStyle = radioStateStyle(active, brandColor)
             return (
               <XStack
                 key={option.value}
@@ -160,11 +177,9 @@ export function RadioGroupField({
                   borderWidth={1.25}
                   borderColor={(active ? brandColor : '$borderColor') as any}
                   bg={(active ? brandColor : '$backgroundStrong') as any}
-                  hoverStyle={{
-                    borderColor: (active ? brandColor : '$borderColorHover') as any,
-                    bg: (active ? brandColor : '$backgroundStrong') as any,
-                  }}
-                  focusStyle={{ borderColor: brandColor as any, outlineWidth: 0 }}
+                  hoverStyle={stateStyle}
+                  focusStyle={{ ...radioStateStyle(active, brandColor, true), outlineWidth: 0 }}
+                  pressStyle={stateStyle}
                 >
                   <TRadioGroup.Indicator
                     width={8}

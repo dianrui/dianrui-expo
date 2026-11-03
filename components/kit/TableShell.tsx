@@ -1,8 +1,20 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { useWindowDimensions } from 'react-native'
+import { X } from 'lucide-react-native'
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Text, XStack, YStack, type YStackProps } from 'tamagui'
 
 import { BreadcrumbTrail } from '@/components/PageBreadcrumb'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { gray } from '@/theme/colors'
+import { TOUCH_MIN } from '@/theme/layout'
 
 /**
  * Layout kit for the list/detail page skeletons described in
@@ -11,10 +23,10 @@ import { BreadcrumbTrail } from '@/components/PageBreadcrumb'
  */
 
 const CARD_RADIUS = 12
-const PAGE_BREAKPOINT = 768
-const FILTER_ACTIONS_BREAKPOINT = 1024
 export const FILTER_GRID_GAP_X = 24
 export const FILTER_GRID_GAP_Y = 20
+/** 三列筛选需要的最小栅格宽度：每列 240 + 两处 24 间距。 */
+const FILTER_GRID_THREE_COLUMN_MIN = 768
 const FILTER_ROW_LABEL_WIDTH = 92
 const FILTER_ROW_LABEL_WIDTH_MOBILE = 84
 
@@ -22,22 +34,36 @@ export type CardBoxProps = Omit<YStackProps, 'p'> & {
   children?: ReactNode
   /** Padding in px. Cards default to no padding so callers decide the inner rhythm. */
   p?: number
+  /**
+   * 手机端去掉卡片外观（白底 / 描边 / 圆角 / 阴影 / 内边距）。
+   *
+   * 用于「列表容器」：手机上行本身就是一张卡片，外层再包一层就是卡片套卡片。
+   * 桌面端不受影响，仍按原样式渲染。
+   */
+  flatOnPhone?: boolean
 }
 
 /** White rounded card: `$backgroundStrong`, radius 12, 1px border, soft shadow. */
-export function CardBox({ children, p, ...stackProps }: CardBoxProps) {
+export function CardBox({ children, p, flatOnPhone = false, ...stackProps }: CardBoxProps) {
+  const { isPhone } = useBreakpoints()
+  const flat = flatOnPhone && isPhone
+
   return (
     <YStack
-      bg="$backgroundStrong"
-      borderWidth={1}
-      borderColor="$borderColor"
-      rounded={CARD_RADIUS}
-      shadowColor="$shadowColor"
-      shadowOpacity={0.08}
-      shadowRadius={12}
-      shadowOffset={{ width: 0, height: 2 }}
-      elevation={1}
-      {...(p != null ? { p } : null)}
+      {...(flat
+        ? null
+        : {
+            bg: '$backgroundStrong' as const,
+            borderWidth: 1,
+            borderColor: '$borderColor' as const,
+            rounded: CARD_RADIUS,
+            shadowColor: '$shadowColor' as const,
+            shadowOpacity: 0.08,
+            shadowRadius: 12,
+            shadowOffset: { width: 0, height: 2 },
+            elevation: 1,
+          })}
+      {...(!flat && p != null ? { p } : null)}
       {...stackProps}
     >
       {children}
@@ -54,6 +80,13 @@ export type PageShellProps = {
   description?: string
   /** Header actions, right aligned (Vben `Page` `#extra` slot). */
   extra?: ReactNode
+  /**
+   * 不渲染面包屑，改为渲染 24/600 的大标题。
+   *
+   * 用于「作为根页面」的次级页；手机端也整体走这个形态 —— 面包屑在窄屏上
+   * 既占一行又只有 12px，去掉后直接用页面标题当 H1 更清楚。
+   */
+  hideBreadcrumb?: boolean
   children?: ReactNode
 }
 
@@ -64,40 +97,62 @@ function Breadcrumb({ title }: { title: string }) {
 const PageContentContext = createContext(false)
 
 /**
- * Vben `Page` equivalent: 24/600 title, optional description, breadcrumb on the
- * right, `extra` header actions below it, and a 24px content stack.
+ * Vben `Page` equivalent: breadcrumb on the left (the crumb trail replaces the
+ * former 24/600 page title), optional description under it, `extra` header
+ * actions right aligned, and a 24px content stack.
  */
-export function PageShell({ title, description, extra, children }: PageShellProps) {
+export function PageShell({
+  title,
+  description,
+  extra,
+  hideBreadcrumb = false,
+  children,
+}: PageShellProps) {
+  const { isPhone } = useBreakpoints()
   // Page padding is owned by `layout/AppLayout.tsx` (16 / 20 like Vben `Page`);
   // adding it here too would double the gutter to 32–44px.
   return (
-    <YStack width="100%" gap={24}>
+    <YStack width="100%" gap={isPhone ? 16 : 24}>
       <XStack
         width="100%"
-        items="flex-start"
+        items="center"
         justify="space-between"
         gap={16}
         flexWrap="wrap"
       >
         <YStack flex={1} minW={0} gap={4}>
-          <Text fontSize={24} fontWeight="600" color="$color" letterSpacing={-0.3}>
-            {title}
-          </Text>
+          {hideBreadcrumb || isPhone ? (
+            <Text
+              maxFontSizeMultiplier={1.3}
+              fontSize={isPhone ? 20 : 24}
+              fontWeight="600"
+              color="$color"
+              letterSpacing={-0.3}
+              numberOfLines={2}
+            >
+              {title}
+            </Text>
+          ) : (
+            <Breadcrumb title={title} />
+          )}
           {description ? (
-            <Text fontSize={14} color="$gray10">
+            <Text fontSize={isPhone ? 13 : 14} color="$gray10">
               {description}
             </Text>
           ) : null}
         </YStack>
 
-        <YStack items="flex-end" gap={8} shrink={0}>
-          <Breadcrumb title={title} />
-          {extra ? (
-            <XStack items="center" gap={8} flexWrap="wrap" justify="flex-end">
-              {extra}
-            </XStack>
-          ) : null}
-        </YStack>
+        {extra ? (
+          <XStack
+            items="center"
+            gap={8}
+            flexWrap="wrap"
+            justify="flex-end"
+            shrink={0}
+          >
+            {extra}
+          </XStack>
+        ) : null}
       </XStack>
 
       <PageContentContext.Provider value={true}>
@@ -121,9 +176,9 @@ export type FilterCardProps = {
 
 /** Filter card: white card, 24 (16 mobile) padding, 24 (20 mobile) bottom gap. */
 export function FilterCard({ children, actions }: FilterCardProps) {
-  const { width } = useWindowDimensions()
-  const mobile = width < PAGE_BREAKPOINT
-  const wide = width >= FILTER_ACTIONS_BREAKPOINT
+  const { isPhone, isDesktop } = useBreakpoints()
+  const mobile = isPhone
+  const wide = isDesktop
   const pad = mobile ? 16 : 24
   // PageShell already owns the 24px vertical rhythm between cards; only add the
   // reference margin when the card is used outside a PageShell.
@@ -167,14 +222,92 @@ type FilterGridContextValue = {
 const FilterGridContext = createContext<FilterGridContextValue | null>(null)
 
 /**
- * Responsive filter grid: 1 column (<768), 2 columns (>=768), 3 columns
- * (>=1280). The measured width is shared with `FilterRow` so `span={2}` can
- * occupy two real columns instead of a percentage guess.
+ * 从折叠起来的筛选行里读出已填写的值。
+ *
+ * 筛选行本身不持有状态（值都在页面里），这里通过读取子元素 props 的 `value`
+ * 还原「当前生效的筛选条件」，折叠态也能看到列表为什么被过滤。
  */
-export function FilterGrid({ children }: { children?: ReactNode }) {
-  const { width } = useWindowDimensions()
-  const columns = width >= 1280 ? 3 : width >= PAGE_BREAKPOINT ? 2 : 1
+function collectActiveFilters(rows: ReactNode[]) {
+  const chips: Array<{ key: string; onClear?: () => void; text: string }> = []
+
+  rows.forEach((row, index) => {
+    if (!isValidElement(row)) return
+    const rowProps = row.props as { label?: ReactNode; children?: ReactNode }
+    let value = ''
+    let onClear: undefined | (() => void)
+
+    const walk = (node: ReactNode) => {
+      if (value || !isValidElement(node)) return
+      const props = node.props as {
+        value?: unknown
+        options?: ReadonlyArray<{ label: string; value: string }>
+        children?: ReactNode
+        onChange?: (value: string) => void
+        onChangeText?: (value: string) => void
+      }
+      if (typeof props.value === 'string' && props.value.length > 0) {
+        const option = props.options?.find((item) => item.value === props.value)
+        value = option?.label ?? props.value
+        // 点 chip 直接清空这一项：控件自己的回调就是页面的 setter
+        const reset = props.onChangeText ?? props.onChange
+        if (typeof reset === 'function') onClear = () => reset('')
+        return
+      }
+      Children.forEach(props.children, walk)
+    }
+
+    Children.forEach(rowProps.children, walk)
+    if (!value) return
+
+    const label = typeof rowProps.label === 'string' ? rowProps.label : ''
+    chips.push({
+      key: `${label || 'filter'}-${index}`,
+      onClear,
+      text: label ? `${label}：${value}` : value,
+    })
+  })
+
+  return chips
+}
+
+/**
+ * Responsive filter grid: 1 column (phone), 2 columns (tablet), 3 columns
+ * (desktop). The measured width is shared with `FilterRow` so `span={2}` can
+ * occupy two real columns instead of a percentage guess.
+ *
+ * 手机端默认只露前 2 行筛选，其余收进「展开更多筛选」——6 个筛选项会把首屏
+ * 全部吃掉，用户要先滚过整个筛选卡才能看到数据。
+ */
+export function FilterGrid({
+  children,
+  collapsible = true,
+  primaryRows = 2,
+}: {
+  children?: ReactNode
+  collapsible?: boolean
+  primaryRows?: number
+}) {
+  const { isPhone, isTablet } = useBreakpoints()
+  const { brandColor } = useTemplateConfig()
   const [measuredWidth, setMeasuredWidth] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+
+  // 三列要求每列至少 ~240px；1024 宽的桌面窗口里筛选卡被右侧按钮让位后只剩
+  // ~440px，硬排三列会把下拉压成只剩一个箭头，这里回落到两列。
+  const columns = isPhone
+    ? 1
+    : isTablet
+      ? 2
+      : measuredWidth > 0 && measuredWidth < FILTER_GRID_THREE_COLUMN_MIN
+        ? 2
+        : 3
+
+  const rows = Children.toArray(children)
+  const canCollapse = collapsible && isPhone && rows.length > primaryRows
+  const visibleRows = canCollapse && !expanded ? rows.slice(0, primaryRows) : rows
+  const hiddenCount = rows.length - primaryRows
+  // 折叠后看不到被隐藏的筛选条件，这里把它们读出来做成 chips 展示
+  const activeFilters = canCollapse ? collectActiveFilters(rows) : []
 
   const cellWidth =
     measuredWidth > 0
@@ -193,10 +326,53 @@ export function FilterGrid({ children }: { children?: ReactNode }) {
         flexDirection="row"
         flexWrap="wrap"
         columnGap={FILTER_GRID_GAP_X}
-        rowGap={FILTER_GRID_GAP_Y}
+        rowGap={isPhone ? 14 : FILTER_GRID_GAP_Y}
         onLayout={(event) => setMeasuredWidth(event.nativeEvent.layout.width)}
       >
-        {children}
+        {visibleRows}
+
+        {activeFilters.length > 0 ? (
+          <XStack width="100%" gap={6} flexWrap="wrap">
+            {activeFilters.map((item) => (
+              <XStack
+                key={item.key}
+                px={8}
+                py={4}
+                gap={4}
+                items="center"
+                rounded={999}
+                bg="$gray3"
+                maxW="100%"
+                cursor={item.onClear ? 'pointer' : undefined}
+                pressStyle={item.onClear ? { opacity: 0.6 } : undefined}
+                onPress={item.onClear}
+                aria-label={item.onClear ? `清除筛选 ${item.text}` : item.text}
+              >
+                <Text fontSize={12} lineHeight={16} color="$gray11" numberOfLines={1}>
+                  {item.text}
+                </Text>
+                {item.onClear ? <X size={12} color={gray[500]} strokeWidth={2} /> : null}
+              </XStack>
+            ))}
+          </XStack>
+        ) : null}
+
+        {canCollapse ? (
+          <XStack
+            width="100%"
+            minH={TOUCH_MIN}
+            items="center"
+            justify="center"
+            gap={4}
+            onPress={() => setExpanded((current) => !current)}
+            pressStyle={{ opacity: 0.6 }}
+            aria-label={expanded ? '收起筛选' : '展开更多筛选'}
+          >
+            <Text fontSize={13} fontWeight="500" color={brandColor as never}>
+              {expanded ? '收起筛选' : `展开更多筛选（${hiddenCount}）`}
+            </Text>
+          </XStack>
+        ) : null}
       </YStack>
     </FilterGridContext.Provider>
   )
@@ -214,8 +390,8 @@ export type FilterRowProps = {
  * remaining space. Never stacks vertically, even on phones.
  */
 export function FilterRow({ label, children, span = 1 }: FilterRowProps) {
-  const { width } = useWindowDimensions()
-  const mobile = width < PAGE_BREAKPOINT
+  const { isPhone } = useBreakpoints()
+  const mobile = isPhone
   const grid = useContext(FilterGridContext)
   const columns = grid?.columns ?? 1
   const cellWidth = grid?.cellWidth
@@ -257,11 +433,35 @@ export type TableCardProps = {
   children?: ReactNode
 }
 
-/** Table card: no outer padding, 48px head rows, `8 / 16 / 16` body padding. */
+/**
+ * Table card: no outer padding, 48px head rows, `8 / 16 / 16` body padding.
+ *
+ * 手机端不再套卡片：列表本身已经是「一行一张白卡」（`DataTable` 手机卡片），
+ * 外面再包一层白卡就是「卡片套卡片」，层级多、留白也多。手机上直接把
+ * 页签 / 工具栏 / 列表铺在页面底色上，页面 → 列表只剩一层。
+ */
 export function TableCard({ tabs, toolbar, children }: TableCardProps) {
-  const { width } = useWindowDimensions()
-  const mobile = width < PAGE_BREAKPOINT
-  const padX = mobile ? 12 : 16
+  const { isPhone } = useBreakpoints()
+
+  if (isPhone) {
+    return (
+      <YStack width="100%" gap={12}>
+        {tabs ? (
+          <YStack width="100%" minH={40} justify="center">
+            {tabs}
+          </YStack>
+        ) : null}
+        {toolbar ? (
+          <YStack width="100%" justify="center">
+            {toolbar}
+          </YStack>
+        ) : null}
+        <YStack width="100%">{children}</YStack>
+      </YStack>
+    )
+  }
+
+  const padX = 16
 
   return (
     <CardBox overflow="hidden">
@@ -275,7 +475,7 @@ export function TableCard({ tabs, toolbar, children }: TableCardProps) {
           {toolbar}
         </YStack>
       ) : null}
-      <YStack width="100%" px={padX} pt={8} pb={mobile ? 12 : 16}>
+      <YStack width="100%" px={padX} pt={8} pb={16}>
         {children}
       </YStack>
     </CardBox>

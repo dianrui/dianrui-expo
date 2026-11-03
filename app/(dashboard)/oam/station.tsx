@@ -11,6 +11,7 @@ import { ConfirmModal } from '@/components/kit/Modal'
 import { FilterCard, FilterRow, TableCard, CardBox } from '@/components/kit/TableShell'
 import { Tooltip } from '@/components/kit/Tooltip'
 import { UiGlyph, type UiGlyphName } from '@/components/icons'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { error as errorPalette, gray } from '@/theme/colors'
@@ -159,7 +160,7 @@ export default function StationListPage() {
   const [syncTarget, setSyncTarget] = useState<null | StationRow>(null)
   const [deleteTarget, setDeleteTarget] = useState<null | StationRow>(null)
 
-  const load = useCallback(async (nextPage: number, name: string) => {
+  const load = useCallback(async (nextPage: number, name: string, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -168,7 +169,9 @@ export default function StationListPage() {
         name: name.trim() || undefined,
         pageSize: PAGE_SIZE,
       })
-      setRows(body.data ?? [])
+      const list = body.data ?? []
+    if (options?.append) setRows((prev) => [...prev, ...list])
+    else setRows(list)
       setTotal(body.total ?? 0)
       setPage(nextPage)
     } catch (err) {
@@ -284,7 +287,7 @@ export default function StationListPage() {
       <TableCard>
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title={error.title} message={error.message} />
+            <ErrorState title={error.title} message={error.message} onRetry={() => void load(page, keyword)} />
           </YStack>
         ) : null}
 
@@ -338,6 +341,11 @@ export default function StationListPage() {
           total={total}
           loading={loading}
           showSizeChanger={false}
+          loadedCount={rows.length}
+          onLoadMore={() => {
+            setNotice(null)
+            void load(page + 1, keyword, { append: true })
+          }}
           onPageChange={(next) => {
             setNotice(null)
             void load(next, keyword)

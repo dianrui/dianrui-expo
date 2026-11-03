@@ -139,7 +139,7 @@ export default function MaintenanceListPage() {
   // 查看详情
   const [viewRow, setViewRow] = useState<MaintenanceRow | null>(null)
 
-  const load = useCallback(async (nextPage: number, nextFilters: Filters) => {
+  const load = useCallback(async (nextPage: number, nextFilters: Filters, options?: { append?: boolean }) => {
     const seq = requestSeq.current + 1
     requestSeq.current = seq
     setLoading(true)
@@ -154,7 +154,9 @@ export default function MaintenanceListPage() {
       })
       // 快速翻页 / 连续查询时丢弃过期响应
       if (seq !== requestSeq.current) return
-      setRows(Array.isArray(body.data) ? body.data : [])
+      const pagedList = Array.isArray(body.data) ? body.data : []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(typeof body.total === 'number' ? body.total : 0)
       setPage(nextPage)
     } catch (err) {
@@ -188,8 +190,8 @@ export default function MaintenanceListPage() {
   }, [load])
 
   const goPage = useCallback(
-    (nextPage: number) => {
-      void load(nextPage, appliedFilters)
+    (nextPage: number, append = false) => {
+      void load(nextPage, appliedFilters, { append })
     },
     [appliedFilters, load]
   )
@@ -485,6 +487,8 @@ export default function MaintenanceListPage() {
           total={total}
           loading={loading}
           showSizeChanger={false}
+          loadedCount={rows.length}
+          onLoadMore={() => goPage(page + 1, true)}
           onPageChange={goPage}
         />
       </TableCard>

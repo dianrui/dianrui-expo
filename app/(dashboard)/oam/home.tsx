@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { Button as TButton, Image, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { FunnelChart, type FunnelItem } from '@/components/FunnelChart'
 import { UiGlyph } from '@/components/icons'
 import { assetUri } from '@/components/kit/assetUri'
@@ -16,8 +17,11 @@ import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag } from '@/components/kit/Tag'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { usePageRefresh } from '@/context/PageRefreshContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
-import { brandPresets, error, success, warning } from '@/theme/colors'
+import { brandPresets, error, gray, success, warning } from '@/theme/colors'
+import { TOUCH_MIN } from '@/theme/layout'
 import {
   getHomeManagerProgress,
   getHomeProvinceProgress,
@@ -195,21 +199,34 @@ function Segmented<T extends string>({
   options,
   value,
   onChange,
+  block = false,
 }: {
   options: ReadonlyArray<{ label: string; value: T }>
   value: T
   onChange: (value: T) => void
+  /** 手机端撑满整行，两个选项等分 */
+  block?: boolean
 }) {
   return (
-    <XStack rounded={7} bg="$gray3" p={2} gap={2} items="center" shrink={0}>
+    <XStack
+      rounded={7}
+      bg="$gray3"
+      p={2}
+      gap={2}
+      items="center"
+      shrink={block ? 1 : 0}
+      width={block ? '100%' : undefined}
+    >
       {options.map((option) => {
         const active = option.value === value
         return (
           <TButton
             key={option.value}
             unstyled
+            flex={block ? 1 : undefined}
             px={9}
-            py={3}
+            minH={block ? 34 : undefined}
+            py={block ? 6 : 3}
             rounded={6}
             cursor="pointer"
             bg={active ? '$backgroundStrong' : 'transparent'}
@@ -219,8 +236,8 @@ function Segmented<T extends string>({
             aria-label={option.label}
           >
             <Text
-              fontSize={12}
-              lineHeight={16}
+              fontSize={block ? 14 : 12}
+              lineHeight={block ? 20 : 16}
               fontWeight={active ? '600' : '400'}
               color={active ? '$color' : '$gray10'}
               numberOfLines={1}
@@ -301,10 +318,125 @@ function FeatureMetric({
 }
 
 /**
+ * 手机端：一块看板的入口卡。
+ *
+ * 手机上不再把整块看板（筛选 + 十几张卡）塞进首页，而是收敛成一张入口卡，
+ * 点进 `/oam/boards` 次级页再看筛选与列表；PC / 平板保持原来的并排看板。
+ */
+function BoardEntryCard({
+  onPress,
+  subtitle,
+  title,
+}: {
+  onPress: () => void
+  subtitle: string
+  title: string
+}) {
+  return (
+    <CardBox
+      p={16}
+      flexDirection="row"
+      items="center"
+      justify="space-between"
+      gap={12}
+      cursor="pointer"
+      onPress={onPress}
+      pressStyle={{ opacity: 0.85 }}
+      hoverStyle={{ borderColor: '$borderColorHover' }}
+    >
+      <YStack flex={1} minW={0} gap={4}>
+        <Text fontSize={16} fontWeight="600" color="$color" numberOfLines={1}>
+          {title}
+        </Text>
+        <Text fontSize={13} color="$gray10" numberOfLines={1}>
+          {subtitle}
+        </Text>
+      </YStack>
+
+      <XStack items="center" gap={4} shrink={0} minH={TOUCH_MIN}>
+        <Text fontSize={13} fontWeight="500" color="$blue10">
+          查看
+        </Text>
+        <UiGlyph name="chevron-right" color={gray[600]} size={16} />
+      </XStack>
+    </CardBox>
+  )
+}
+
+/**
  * 发电量指标（参考页 `.stat-item`）：图标 + 标题 / 数值 /「达成率：进度条 + 百分比」。
  * 达成率超过 100% 时文案照实显示，进度条由 `KitProgress` 截满。
+ *
+ * 手机（`compact`）：2 列卡片里每格只有约 110px 内容宽度，
+ * 「达成率：」+ 进度条 + 百分比 会被挤到溢出（百分比被裁掉）。所以手机上改成
+ * 标题一行、数值一行、进度条 + 「达成 xx%」一行，任何宽度都不会溢出。
  */
-function ProductionStat({ metric }: { metric: ProductionMetric }) {
+function ProductionStat({
+  metric,
+  compact = false,
+}: {
+  metric: ProductionMetric
+  compact?: boolean
+}) {
+  if (compact) {
+    return (
+      <YStack
+        grow={1}
+        flexBasis={150}
+        minW={150}
+        flexDirection="row"
+        items="flex-start"
+        gap={8}
+      >
+        <YStack
+          width={32}
+          height={32}
+          rounded={9}
+          bg="$gray2"
+          items="center"
+          justify="center"
+          shrink={0}
+        >
+          <Artwork label={metric.title} size={20} source={metric.image} />
+        </YStack>
+
+        <YStack flex={1} minW={0} gap={3}>
+          <Text fontSize={12} lineHeight={16} color="$gray10" numberOfLines={1}>
+            {metric.title}
+          </Text>
+
+          <XStack items="baseline" gap={3} minW={0} width="100%">
+            <Text
+              fontSize={18}
+              lineHeight={23}
+              fontWeight="600"
+              color="$color"
+              numberOfLines={1}
+              shrink={1}
+              minW={0}
+            >
+              {metric.value}
+            </Text>
+            <Text fontSize={11} lineHeight={15} color="$gray10" shrink={0}>
+              {metric.unit}
+            </Text>
+          </XStack>
+
+          {metric.progress === null ? null : (
+            <XStack items="center" gap={6} width="100%" mt={1}>
+              <YStack flex={1} minW={12}>
+                <KitProgress value={metric.progress} size={4} />
+              </YStack>
+              <Text fontSize={11} lineHeight={15} color="$gray10" shrink={0}>
+                {`达成 ${metric.progress}%`}
+              </Text>
+            </XStack>
+          )}
+        </YStack>
+      </YStack>
+    )
+  }
+
   return (
     <YStack
       grow={1}
@@ -638,10 +770,22 @@ function ManagerCard({
   )
 }
 
+/** 页面形态：完整首页（PC/平板），或手机上的单个看板次级页 */
+export type OamHomeView = 'full' | 'province' | 'manager'
+
 export default function OamHomePage() {
+  return <OamHomeScreen view="full" />
+}
+
+export function OamHomeScreen({ view = 'full' }: { view?: OamHomeView }) {
   const { width } = useWindowDimensions()
+  const { isPhone } = useBreakpoints()
   const router = useRouter()
   const wide = width >= PANEL_BREAKPOINT
+  /** 次级页：只渲染一个看板，隐藏指标卡与另一块看板 */
+  const pageView = view !== 'full'
+  const showProvinceBoard = view !== 'manager'
+  const showManagerBoard = view !== 'province'
   const [accuracy, setAccuracy] = useState<Accuracy>('MONTH')
   const [metricMode, setMetricMode] = useState<MetricMode>('serviceHours')
   const [month, setMonth] = useState(currentMonth)
@@ -680,6 +824,8 @@ export default function OamHomePage() {
 
   /** 顶部指标（当年 / 当月发电量等）走实时接口，和原站同一数据源 */
   const loadStatistics = useCallback(async () => {
+    // 次级页不渲染指标卡，不必再拉一次统计接口
+    if (pageView) return
     const request = statsRequest.current + 1
     statsRequest.current = request
     try {
@@ -692,7 +838,7 @@ export default function OamHomePage() {
       setStatistics(null)
       reportError('statistics', err)
     }
-  }, [clearError, reportError])
+  }, [clearError, pageView, reportError])
 
   /** 全国省市看板 + 运维经理看板 */
   const loadBoards = useCallback(async () => {
@@ -741,6 +887,7 @@ export default function OamHomePage() {
   )
 
   const refreshAll = useCallback(() => {
+  usePageRefresh(refreshAll)
     void loadStatistics()
     void loadBoards()
     if (selectedProvince) void loadSites(selectedProvince)
@@ -809,15 +956,18 @@ export default function OamHomePage() {
 
   const currentPage = Math.min(page, Math.max(0, provincePages.length - 1))
   const pageRows = provincePages[currentPage] ?? []
+  /** 手机：不分页，全部省份卡纵向铺满，一屏滚到底。 */
+  const boardRows = isPhone ? provinceRows : pageRows
 
-  // 参考页 Carousel 自动翻页：多于一页且未下钻时每 5s 播下一张
+  // 参考页 Carousel 自动翻页：多于一页且未下钻时每 5s 播下一张。
+  // 手机端不轮播 —— 卡片全量铺开后自动翻页会让页面自己跳动。
   useEffect(() => {
-    if (provincePages.length <= 1 || selectedProvince) return
+    if (isPhone || provincePages.length <= 1 || selectedProvince) return
     const timer = setInterval(() => {
       setPage((prev) => (prev + 1) % provincePages.length)
     }, BOARD_AUTOPLAY)
     return () => clearInterval(timer)
-  }, [provincePages.length, selectedProvince])
+  }, [isPhone, provincePages.length, selectedProvince])
 
   // 提示文案对齐原站 message：3s 后自动收起，不长期占位
   useEffect(() => {
@@ -826,18 +976,19 @@ export default function OamHomePage() {
     return () => clearTimeout(timer)
   }, [notice])
 
-  /** 省市卡栅格：按容器实测宽度决定 1 / 2 / 3 列，最后一行也不会被拉宽 */
-  const boardColumnCount =
-    boardWidth >= BOARD_COLUMN_BREAKPOINTS.three
+  /** 省市卡栅格：手机 1 列铺满；平板/桌面按容器实测宽度决定 1 / 2 / 3 列 */
+  const boardColumnCount = isPhone
+    ? 1
+    : boardWidth >= BOARD_COLUMN_BREAKPOINTS.three
       ? 3
       : boardWidth >= BOARD_COLUMN_BREAKPOINTS.two
         ? 2
         : 1
-  const boardGap = 14
+  const boardGap = isPhone ? 10 : 14
   const provinceCardWidth: number | '100%' =
-    boardWidth > 0
-      ? Math.max(0, (boardWidth - boardGap * (boardColumnCount - 1)) / boardColumnCount)
-      : '100%'
+    isPhone || boardWidth <= 0
+      ? '100%'
+      : Math.max(0, (boardWidth - boardGap * (boardColumnCount - 1)) / boardColumnCount)
 
   const periodText =
     accuracy === 'YEAR' ? `${month.slice(0, 4)}年` : `${month.slice(0, 4)}年${month.slice(5, 7)}月`
@@ -1038,8 +1189,76 @@ export default function OamHomePage() {
     </YStack>
   )
 
+  /**
+   * 手机端的期间筛选：月份占满剩余宽度，「年 / 月」分段控件固定在右侧，
+   * 两个控件都是 44px 高，手指点得准。
+   */
+  const phonePeriodControls = (
+    <XStack width="100%" gap={8} items="center">
+      {accuracy === 'MONTH' ? (
+        <YStack flex={1} minW={0}>
+          <DateField
+            value={month}
+            onChange={handleMonthChange}
+            mode="month"
+            placeholder="请选择月份"
+          />
+        </YStack>
+      ) : null}
+      <YStack width={accuracy === 'MONTH' ? 132 : '100%'} minW={0}>
+        <Segmented block options={accuracyOptions} value={accuracy} onChange={setAccuracy} />
+      </YStack>
+    </XStack>
+  )
+
+  /**
+   * 手机端看板筛选区：从卡片右上角挪到内容区顶部，整行铺满。
+   * 原来四项控件挤在标题右侧，手机上会折成两三行、字号也只有 12px。
+   */
+  const phoneBoardFilters = (
+    <YStack
+      width="100%"
+      gap={10}
+      p={12}
+      rounded={10}
+      borderWidth={1}
+      borderColor="$borderColor"
+      bg="$background"
+    >
+      <Segmented block options={modeOptions} value={metricMode} onChange={setMetricMode} />
+      {phonePeriodControls}
+      <AppButton size="sm" variant="default" block onPress={() => void exportCsv()}>
+        导出当前看板
+      </AppButton>
+    </YStack>
+  )
+
   return (
-    <PageShell title="国内首页">
+    <PageShell
+      // 次级页把「达成明细」直接立成页面根标题：不再套一层看板名 + 卡片标题
+      title={
+        view === 'province' ? '省份达成明细' : view === 'manager' ? '经理达成明细' : '国内首页'
+      }
+      hideBreadcrumb={pageView}
+      description={
+        pageView
+          ? `${periodText} · ${
+              view === 'province' ? '点省份卡片可下钻到电站明细' : '点经理卡片可进入运维目标看板'
+            }`
+          : undefined
+      }
+      extra={
+        pageView || isPhone ? undefined : (
+          <AppButton
+            size="sm"
+            variant="primary"
+            onPress={() => router.push('/overview' as never)}
+          >
+            光伏大屏
+          </AppButton>
+        )
+      }
+    >
       {error ? (
         <YStack gap={8}>
           <Alert variant="error" title="加载失败" message={error} />
@@ -1059,7 +1278,8 @@ export default function OamHomePage() {
         />
       ) : null}
 
-      {/* 指标卡行：电站数量 / 装机容量 + 四个发电量指标（参考页 `.metrics-row`） */}
+      {/* 指标卡行：次级页只展示单个看板，不需要指标卡 */}
+      {pageView ? null : (
       <XStack
         width="100%"
         flexWrap="wrap"
@@ -1081,20 +1301,62 @@ export default function OamHomePage() {
           source={IMAGES.capacity}
         />
 
-        {/* 四个发电量指标共用一张卡：4 列排满，空间不足时自动 2 × 2 */}
-        <CardBox grow={2} flexBasis={360} minW={360} p={16} justify="center">
-          <XStack width="100%" flexWrap="wrap" columnGap={12} rowGap={12} items="center">
+        {/* 四个发电量指标共用一张卡：桌面 4 列排满，空间不足时自动 2 × 2；手机固定 2 列 */}
+        <CardBox
+          grow={2}
+          flexBasis={isPhone ? '100%' : 360}
+          minW={isPhone ? 0 : 360}
+          p={16}
+          justify="center"
+        >
+          <XStack
+            width="100%"
+            flexWrap="wrap"
+            columnGap={isPhone ? 10 : 12}
+            rowGap={12}
+            items="center"
+          >
             {productionMetrics.map((metric) => (
               <ProductionStat
                 key={metric.title}
+                compact={isPhone}
                 metric={{ ...metric, value: statistics ? metric.value : '—' }}
               />
             ))}
           </XStack>
         </CardBox>
       </XStack>
+      )}
 
-      {/* 两块看板：宽屏左右并排（左 58% / 右 flex 1），窄屏上下堆叠 */}
+      {/* 手机：两块看板收敛成入口，点进次级页看筛选与列表；PC/平板保持并排 */}
+      {isPhone && !pageView ? (
+        <YStack width="100%" gap={12}>
+          <BoardEntryCard
+            title="全国省市发电看板"
+            subtitle={`${periodText} · ${
+              boardsLoading && provinceRows.length === 0
+                ? '正在加载…'
+                : `${provinceRows.length} 个省份 · ${
+                    metricMode === 'serviceHours' ? '满发小时数' : '发电量'
+                  }`
+            }`}
+            onPress={() =>
+              router.push({ pathname: '/oam/boards', params: { tab: 'province' } } as never)
+            }
+          />
+          <BoardEntryCard
+            title="运维经理看板"
+            subtitle={`${periodText} · ${
+              boardsLoading && managerRows.length === 0
+                ? '正在加载…'
+                : `${managerRows.length} 位运维经理`
+            }`}
+            onPress={() =>
+              router.push({ pathname: '/oam/boards', params: { tab: 'manager' } } as never)
+            }
+          />
+        </YStack>
+      ) : (
       <XStack
         width="100%"
         flexDirection={wide ? 'row' : 'column'}
@@ -1102,31 +1364,45 @@ export default function OamHomePage() {
         rowGap={16}
         items="flex-start"
       >
+        {showProvinceBoard ? (
         <YStack
-          width={wide ? '58%' : '100%'}
+          width={pageView || !wide ? '100%' : '58%'}
           minW={0}
         >
           <ChartCard
-            title="全国省市发电看板"
+            title={pageView ? '省份达成明细' : '全国省市发电看板'}
+            hideHeader={pageView}
+            plain={pageView && isPhone}
             extra={
-              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end" minW={0} shrink={1}>
-                <Segmented
-                  options={modeOptions}
-                  value={metricMode}
-                  onChange={(value) => setMetricMode(value)}
-                />
-                {accuracy === 'MONTH' ? monthField : null}
-                <Segmented
-                  options={accuracyOptions}
-                  value={accuracy}
-                  onChange={(value) => setAccuracy(value)}
-                />
-                <AppButton size="xs" onPress={() => void exportCsv()}>
-                  导出
-                </AppButton>
-              </XStack>
+              isPhone ? undefined : (
+                <XStack
+                  gap={8}
+                  items="center"
+                  flexWrap="wrap"
+                  justify="flex-end"
+                  minW={0}
+                  shrink={1}
+                >
+                  <Segmented
+                    options={modeOptions}
+                    value={metricMode}
+                    onChange={(value) => setMetricMode(value)}
+                  />
+                  {accuracy === 'MONTH' ? monthField : null}
+                  <Segmented
+                    options={accuracyOptions}
+                    value={accuracy}
+                    onChange={(value) => setAccuracy(value)}
+                  />
+                  <AppButton size="xs" onPress={() => void exportCsv()}>
+                    导出
+                  </AppButton>
+                </XStack>
+              )
             }
           >
+            {isPhone ? phoneBoardFilters : null}
+
             {selectedProvince ? (
               /* 省份下钻：面包屑 + 返回全国 + 电站明细表 */
               <YStack gap={10} width="100%" minW={0}>
@@ -1167,22 +1443,26 @@ export default function OamHomePage() {
                 />
               </YStack>
             ) : (
-              /* 全国省市卡栅格（9 张/页，>1 页时可翻页 / 自动轮播） */
+              /* 桌面/平板：9 张/页可翻页；手机：全部省份卡纵向铺满，不翻页、不轮播 */
               <YStack gap={10} width="100%" minW={0}>
                 {boardsLoading && provinceRows.length === 0 ? (
-                  <YStack width="100%" items="center" py={40}>
-                    <Spinner size="large" color="$gray9" />
-                  </YStack>
+                  <CardsSkeleton rows={2} />
                 ) : null}
 
                 {!boardsLoading && provinceRows.length === 0 ? (
                   <EmptyState text={`暂无 ${periodText} 的省市发电数据`} />
                 ) : null}
 
-                {pageRows.length > 0 ? (
-                  <YStack width="100%" bg="$gray2" rounded={12} p={12} gap={10}>
+                {boardRows.length > 0 ? (
+                  <YStack
+                    width="100%"
+                    bg="$gray2"
+                    rounded={12}
+                    p={isPhone ? 8 : 12}
+                    gap={10}
+                  >
                     <XStack width="100%" gap={10} items="center">
-                      {provincePages.length > 1 ? (
+                      {!isPhone && provincePages.length > 1 ? (
                         <BoardArrow
                           direction="left"
                           label="上一页"
@@ -1204,7 +1484,7 @@ export default function OamHomePage() {
                         items="flex-start"
                         onLayout={(event) => setBoardWidth(event.nativeEvent.layout.width)}
                       >
-                        {pageRows.map((province) => (
+                        {boardRows.map((province) => (
                           <ProvinceCard
                             key={province.province ?? String(province.id)}
                             accuracy={accuracy}
@@ -1219,7 +1499,7 @@ export default function OamHomePage() {
                         ))}
                       </XStack>
 
-                      {provincePages.length > 1 ? (
+                      {!isPhone && provincePages.length > 1 ? (
                         <BoardArrow
                           direction="right"
                           label="下一页"
@@ -1230,7 +1510,7 @@ export default function OamHomePage() {
                       ) : null}
                     </XStack>
 
-                    {provincePages.length > 1 ? (
+                    {!isPhone && provincePages.length > 1 ? (
                       <BoardDots
                         count={provincePages.length}
                         index={currentPage}
@@ -1243,26 +1523,36 @@ export default function OamHomePage() {
             )}
           </ChartCard>
         </YStack>
+        ) : null}
 
-        <YStack width={wide ? undefined : '100%'} flex={1} minW={0}>
+        {showManagerBoard ? (
+        <YStack
+          width={pageView || !wide ? '100%' : undefined}
+          flex={pageView || !wide ? undefined : 1}
+          minW={0}
+        >
           <ChartCard
-            title="运维经理看板"
+            title={pageView ? '经理达成明细' : '运维经理看板'}
+            hideHeader={pageView}
+            plain={pageView && isPhone}
             extra={
-              <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end" minW={0} shrink={1}>
-                {accuracy === 'MONTH' ? monthField : null}
-                <Segmented
-                  options={accuracyOptions}
-                  value={accuracy}
-                  onChange={(value) => setAccuracy(value)}
-                />
-              </XStack>
+              isPhone ? undefined : (
+                <XStack gap={8} items="center" flexWrap="wrap" justify="flex-end" minW={0} shrink={1}>
+                  {accuracy === 'MONTH' ? monthField : null}
+                  <Segmented
+                    options={accuracyOptions}
+                    value={accuracy}
+                    onChange={(value) => setAccuracy(value)}
+                  />
+                </XStack>
+              )
             }
           >
+            {isPhone ? phonePeriodControls : null}
+
             <YStack gap={10} width="100%" minW={0}>
               {boardsLoading && managerRows.length === 0 ? (
-                <YStack width="100%" items="center" py={40}>
-                  <Spinner size="large" color="$gray9" />
-                </YStack>
+                <CardsSkeleton rows={2} />
               ) : null}
 
               {!boardsLoading && managerRows.length === 0 ? (
@@ -1293,7 +1583,9 @@ export default function OamHomePage() {
             </YStack>
           </ChartCard>
         </YStack>
+        ) : null}
       </XStack>
+      )}
     </PageShell>
   )
 }

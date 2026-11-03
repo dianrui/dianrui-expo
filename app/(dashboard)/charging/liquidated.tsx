@@ -261,7 +261,7 @@ function ChargeLiquidatedContent() {
   const [editError, setEditError] = useState<null | string>(null)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextFilters: LiquidatedFilters) => {
+    async (nextPage: number, nextSize: number, nextFilters: LiquidatedFilters, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -270,7 +270,9 @@ function ChargeLiquidatedContent() {
           pageSize: nextSize,
           ...toQuery(nextFilters),
         })
-        setRows(result.items)
+        const pagedList = result.items
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(result.total)
         setPage(nextPage)
         setPageSize(nextSize)
@@ -343,10 +345,10 @@ function ChargeLiquidatedContent() {
     void load(1, pageSize, EMPTY_FILTERS)
   }
 
-  function handlePageChange(nextPage: number) {
+  function handlePageChange(nextPage: number, append = false) {
     const target = Math.min(Math.max(1, nextPage), pages)
     if (target === page) return
-    void load(target, pageSize, applied)
+    void load(target, pageSize, applied, { append })
   }
 
   function handlePageSizeChange(size: number) {
@@ -1039,6 +1041,8 @@ function ChargeLiquidatedContent() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => handlePageChange(page + 1, true)}
           onPageChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}
         />

@@ -20,6 +20,7 @@ import { CardBox, PageShell } from '@/components/kit/TableShell'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
 import {
@@ -233,6 +234,8 @@ function DeviceHeader({
   const status = statusOf(info?.alarmstate ?? device.alarmstate)
   const kind = deviceKindOf(device)
   const isInverter = kind === 'inverter'
+  const { isWhitelisted } = useAlarmPolicy()
+  const whitelisted = isWhitelisted(device.sn)
 
   return (
     <YStack width="100%" gap={10}>
@@ -240,7 +243,10 @@ function DeviceHeader({
         <Text fontSize={16} fontWeight="500" color="$color" numberOfLines={1}>
           {info?.name ?? device.name}
         </Text>
-        <Tag variant={status.variant}>{status.label}</Tag>
+        {whitelisted && status.label === '告警' ? null : (
+          <Tag variant={status.variant}>{status.label}</Tag>
+        )}
+        {whitelisted ? <Tag variant="processing">免告警</Tag> : null}
       </XStack>
 
       {info ? (
@@ -698,7 +704,7 @@ function InverterView({ data, sn }: { data: InverterRealtime | null; sn: string 
           <Text fontSize={14} fontWeight="500" color="$color">
             直流
           </Text>
-          <CardBox overflow="hidden" width="100%" onLayout={onDcLayout}>
+          <CardBox overflow="hidden" width="100%" onLayout={onDcLayout} flatOnPhone>
             <DataTable
               columns={dcColumns}
               emptyText="暂无数据"
@@ -713,7 +719,7 @@ function InverterView({ data, sn }: { data: InverterRealtime | null; sn: string 
           <Text fontSize={14} fontWeight="500" color="$color">
             交流
           </Text>
-          <CardBox overflow="hidden" width="100%" onLayout={onAcLayout}>
+          <CardBox overflow="hidden" width="100%" onLayout={onAcLayout} flatOnPhone>
             <DataTable
               columns={acColumns}
               emptyText="暂无数据"

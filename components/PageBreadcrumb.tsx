@@ -1,6 +1,7 @@
 import { usePathname } from 'expo-router'
 import { Text, XStack } from 'tamagui'
 
+import { useIsPhone } from '@/context/BreakpointsContext'
 import { breadcrumbGroup } from '@/navigation/breadcrumb'
 
 type Crumb = { label: string }
@@ -48,33 +49,28 @@ export function BreadcrumbTrail({ title, items }: BreadcrumbTrailProps) {
   )
 }
 
-export function PageBreadcrumb({
-  pageTitle,
-  hideTitle = false,
-  items,
-}: {
-  pageTitle: string
-  /** Set when the page renders its own H1 below, to avoid a duplicate title. */
-  hideTitle?: boolean
-  items?: Crumb[]
-}) {
-  return (
-    <XStack items="center" justify="space-between" flexWrap="wrap" gap="$3" mb="$3" width="100%">
-      {hideTitle ? (
-        <XStack flex={1} />
-      ) : (
-        <Text
-          flex={1}
-          minW={0}
-          fontSize={24}
-          fontWeight="600"
-          color="$color"
-          letterSpacing={-0.3}
-          numberOfLines={1}
-        >
-          {pageTitle}
+/**
+ * 页头面包屑：桌面端面包屑本身就贴在页面左上角，末级文案即当前页面标题。
+ *
+ * 手机端不显示面包屑（和 `PageShell` 一致），改为把页面标题渲染成 H1，
+ * 避免「只有一行 12px 小字、找不到当前页面叫什么」。
+ */
+export function PageBreadcrumb({ pageTitle, items }: { pageTitle?: string; items?: Crumb[] }) {
+  const isPhone = useIsPhone()
+  const heading = pageTitle ?? items?.[items.length - 1]?.label
+
+  if (isPhone) {
+    return (
+      <XStack width="100%" minW={0} mb="$3">
+        <Text fontSize={20} fontWeight="600" color="$color" letterSpacing={-0.3} numberOfLines={2}>
+          {heading ?? ''}
         </Text>
-      )}
+      </XStack>
+    )
+  }
+
+  return (
+    <XStack width="100%" minW={0} mb="$3">
       <BreadcrumbTrail items={items} title={pageTitle} />
     </XStack>
   )

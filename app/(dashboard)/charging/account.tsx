@@ -234,7 +234,7 @@ function AccountListView() {
 
   const roleOptions = roles.map((role) => ({ label: role.name, value: role.name }))
 
-  const load = useCallback(async (args: LoadArgs) => {
+  const load = useCallback(async (args: LoadArgs, options?: { append?: boolean }) => {
     if (!args.roleId) {
       setRows([])
       setTotal(0)
@@ -253,7 +253,9 @@ function AccountListView() {
           args.status === '启用' ? 'enable' : args.status === '停用' ? 'disable' : undefined,
         siteUuid: args.siteUuid || undefined,
       })
-      setRows(result.items)
+      const pagedList = result.items
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(result.total)
       setPage(args.page)
       const company = result.items.find((row) => row.company !== '')?.company
@@ -339,7 +341,7 @@ function AccountListView() {
     })
   }
 
-  const handlePageChange = (nextPage: number, nextSize: number) => {
+  const handlePageChange = (nextPage: number, nextSize: number, append = false) => {
     const sizeChanged = nextSize !== pageSize
     if (sizeChanged) setPageSize(nextSize)
     void load({

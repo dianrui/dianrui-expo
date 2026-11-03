@@ -3,6 +3,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ScrollView, Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
+import { FormActions } from '@/components/kit/FormActions'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
@@ -639,9 +641,7 @@ export default function AccountEditPage() {
       ) : null}
 
       {loading ? (
-        <YStack width="100%" items="center" py={40}>
-          <Spinner size="large" color="$gray9" />
-        </YStack>
+        <CardsSkeleton rows={2} />
       ) : !detailLoaded ? (
         <CardBox p={28} gap={12} items="center">
           <Text fontSize={14} color="$gray10">
@@ -900,8 +900,8 @@ export default function AccountEditPage() {
             </CollapseCard>
           </XStack>
 
-          {/* 底部操作条 */}
-          <XStack justify="flex-end" items="center" gap={10} width="100%">
+          {/* 底部操作条：手机上吸底，桌面保持行内右对齐 */}
+          <FormActions>
             <AppButton variant="default" onPress={reset} disabled={saving}>
               重置
             </AppButton>
@@ -913,7 +913,7 @@ export default function AccountEditPage() {
             >
               提交
             </AppButton>
-          </XStack>
+          </FormActions>
         </>
       )}
     </PageShell>

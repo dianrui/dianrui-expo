@@ -73,7 +73,7 @@ export default function DictionaryValuePage() {
   const [visibleKeys, setVisibleKeys] = useState<string[]>(OPTIONAL_COLUMNS.map((c) => c.key))
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextDesc: string, nextCode: string) => {
+    async (nextPage: number, nextSize: number, nextDesc: string, nextCode: string, options?: { append?: boolean }) => {
       if (!keyId) {
         setError('缺少字典 keyId')
         setLoading(false)
@@ -89,7 +89,9 @@ export default function DictionaryValuePage() {
           keyId: String(keyId),
           pageSize: nextSize,
         })
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(nextPage)
       } catch (err) {
@@ -300,6 +302,8 @@ export default function DictionaryValuePage() {
           pages={pages}
           total={total}
           loading={loading}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, appliedDesc, appliedCode, { append: true })}
           onPageChange={(next) => void load(next, pageSize, appliedDesc, appliedCode)}
           onPageSizeChange={(size) => {
             setPageSize(size)

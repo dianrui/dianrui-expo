@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Platform, Share, useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 
@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/kit/EmptyState'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { StationPicker, type StationOption } from '@/components/oam/StationPicker'
+import { getAllSites } from '@/lib/api/sites'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
@@ -300,10 +301,39 @@ export default function PowerGenerationStatisticsPage() {
 
   /** 已选电站（含名称/地址）：弹窗确定后由 StationPicker 交回 */
   const [selectedStations, setSelectedStations] = useState<StationOption[]>([])
+  /** 全部候选电站（与原站同一数据源，顺序一致；弹窗搜索 / 翻页都在本地） */
+  const [sites, setSites] = useState<StationOption[]>([])
+  const [sitesLoading, setSitesLoading] = useState(false)
+  const [sitesError, setSitesError] = useState<null | string>(null)
   const selectedIds = useMemo(
     () => selectedStations.map((station) => station.uuid),
     [selectedStations]
   )
+
+  // 电站候选只取一次：搜索 / 翻页在弹窗内本地完成
+  useEffect(() => {
+    let cancelled = false
+    setSitesLoading(true)
+    setSitesError(null)
+    void getAllSites()
+      .then((list) => {
+        if (!cancelled) setSites(list)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSites([])
+          setSitesError(
+            `电站列表加载失败：${err instanceof Error ? err.message : '请稍后重试'}`
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSitesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const [rows, setRows] = useState<GenerationRow[]>([])
   const [bucketKeys, setBucketKeys] = useState<string[]>([])
@@ -614,6 +644,9 @@ export default function PowerGenerationStatisticsPage() {
             <StationPicker
               max={MAX_STATIONS}
               value={selectedStations}
+              stations={sites}
+              loading={sitesLoading}
+              error={sitesError}
               onChange={setSelectedStations}
             />
           </FilterRow>

@@ -1,6 +1,8 @@
-import { Text, XStack } from 'tamagui'
+import { Text, XStack, YStack } from 'tamagui'
 
 import { AppButton } from '@/components/ui/Button'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { formatNumber } from '@/lib/format'
 
 /**
  * Right-aligned pagination matching the Ant Design `a-pagination` used by the
@@ -21,6 +23,10 @@ export type TablePagerProps = {
   onPageSizeChange?: (size: number) => void
   pageSizeOptions?: number[]
   showSizeChanger?: boolean
+  /** 手机端改为「加载更多」：提供后不再渲染翻页按钮 */
+  onLoadMore?: () => void
+  /** 已加载条数（配合 onLoadMore 显示进度） */
+  loadedCount?: number
 }
 
 const DEFAULT_PAGE_SIZE = 10
@@ -48,10 +54,13 @@ export function TablePager({
   onPageSizeChange,
   pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   showSizeChanger,
+  onLoadMore,
+  loadedCount,
 }: TablePagerProps) {
   const size = pageSize > 0 ? pageSize : DEFAULT_PAGE_SIZE
   const totalPages = pages ?? (total > 0 ? Math.ceil(total / size) : 1)
   const current = Math.min(Math.max(page, 1), Math.max(totalPages, 1))
+  const { isPhone } = useBreakpoints()
 
   const rangeStart = total === 0 ? 0 : (current - 1) * size + 1
   const rangeEnd = Math.min(current * size, total)
@@ -78,6 +87,80 @@ export function TablePager({
 
   const showSizer = onPageSizeChange != null && showSizeChanger !== false
 
+  // 手机 + 支持累加加载：改为「加载更多」，避免翻页后回到顶部
+  if (isPhone && onLoadMore) {
+    const loaded = loadedCount ?? total
+    const hasMore = loaded < total
+    // 一条都没有时让表格自己的空态说话，避免出现两个「暂无数据」
+    if (total === 0) return null
+    return (
+      <YStack
+        width="100%"
+        items="center"
+        gap={6}
+        borderTopWidth={1}
+        borderColor="$borderColor"
+        mt={8}
+        pt={12}
+        pb={4}
+      >
+        {hasMore ? (
+          <AppButton size="sm" variant="default" block loading={loading} onPress={onLoadMore}>
+            {`加载更多（已显示 ${formatNumber(loaded)}/${formatNumber(total)}）`}
+          </AppButton>
+        ) : (
+          <Text fontSize={12} color="$gray9">
+            {`已全部加载（共 ${formatNumber(loaded)} 条）`}
+          </Text>
+        )}
+      </YStack>
+    )
+  }
+
+  // 手机：只保留「上一页 / 当前页 / 下一页」，8 个 32px 按钮换行会吃掉半屏。
+  if (isPhone) {
+    return (
+      <XStack
+        width="100%"
+        items="center"
+        justify="space-between"
+        gap={10}
+        flexWrap="wrap"
+        borderTopWidth={1}
+        borderColor="$borderColor"
+        mt={8}
+        pt={12}
+        pb={4}
+      >
+        <Text fontSize={13} color="$gray10" numberOfLines={1}>
+          第 {formatNumber(rangeStart)}-{formatNumber(rangeEnd)} 条/共 {formatNumber(total)} 条
+        </Text>
+
+        <XStack items="center" gap={8}>
+          <AppButton
+            size="sm"
+            variant="default"
+            disabled={loading || current <= 1}
+            onPress={goPrev}
+          >
+            上一页
+          </AppButton>
+          <Text fontSize={13} fontWeight="600" color="$color" minW={52} text="center">
+            {current}/{Math.max(totalPages, 1)}
+          </Text>
+          <AppButton
+            size="sm"
+            variant="default"
+            disabled={loading || current >= totalPages}
+            onPress={goNext}
+          >
+            下一页
+          </AppButton>
+        </XStack>
+      </XStack>
+    )
+  }
+
   return (
     <XStack
       width="100%"
@@ -92,7 +175,7 @@ export function TablePager({
       pb={4}
     >
       <Text fontSize={14} color="$gray10">
-        第 {rangeStart}-{rangeEnd} 条/总共 {total} 条
+        第 {formatNumber(rangeStart)}-{formatNumber(rangeEnd)} 条/总共 {formatNumber(total)} 条
       </Text>
 
       <XStack items="center" gap={8} flexWrap="wrap" justify="flex-end">

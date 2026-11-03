@@ -270,7 +270,7 @@ export default function UnusualStringPage() {
   const [draftKeys, setDraftKeys] = useState<ColumnKey[]>(ALL_KEYS)
   const [columnOpen, setColumnOpen] = useState(false)
 
-  const load = useCallback(async (query: QueryState) => {
+  const load = useCallback(async (query: QueryState, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {

@@ -1,22 +1,51 @@
-import { useWindowDimensions } from 'react-native'
+import { usePathname, useRouter } from 'expo-router'
 import { Button, Input, Text, XStack, YStack } from 'tamagui'
 
-import { CloseIcon, MenuIcon } from '@/components/icons'
+import { CloseIcon, MenuIcon, UiGlyph } from '@/components/icons'
 import { NotificationDropdown } from '@/components/header/NotificationDropdown'
 import { UserDropdown } from '@/components/header/UserDropdown'
 import { ThemeToggleButton } from '@/components/ThemeToggleButton'
+import { useAuth } from '@/context/AuthContext'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useConfigPanel } from '@/context/ConfigPanelContext'
+import { useThemeMode } from '@/context/ThemeContext'
 import { useSidebar } from '@/context/SidebarContext'
+import { fallbackTabHref, isTabRootPath } from '@/navigation/tabRoutes'
+import { TOUCH_MIN } from '@/theme/layout'
 
+/**
+ * 顶栏：桌面保留搜索 + 外观设置入口，手机只留「菜单 / 主题 / 通知 / 头像」，
+ * 外观设置收进头像菜单，避免 360dp 宽度下 5 个 44px 控件挤成一行。
+ *
+ * 手机端左上角按钮有两副面孔：
+ * - 停在底部导航的根页面（首页/电站/工单/我的/更多）→ 菜单，打开抽屉；
+ * - 进到详情页 / 次级页（如设备详情、省份达成明细）→ 返回，回到上一页。
+ */
 export function AppHeader() {
-  const { width } = useWindowDimensions()
-  const isLg = width >= 1024
+  const { isDesktop, isPhone } = useBreakpoints()
   const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar()
   const { toggle: toggleConfig } = useConfigPanel()
+  const { platform } = useAuth()
+  const pathname = usePathname()
+  const router = useRouter()
+  const { resolvedTheme } = useThemeMode()
+  // 暗色主题下图标要用更亮的灰，写死 #667085 在深色背景上几乎看不见
+  const iconColor = resolvedTheme === 'dark' ? '#98a2b3' : '#667085'
 
   const onToggle = () => {
-    if (isLg) toggleSidebar()
+    if (isDesktop) toggleSidebar()
     else toggleMobileSidebar()
+  }
+
+  const showBack = isPhone && !isTabRootPath(pathname, platform)
+
+  const onBack = () => {
+    if (router.canGoBack()) {
+      router.back()
+      return
+    }
+    // 深链直接打开详情页时没有历史栈，退回当前平台的首页 tab
+    router.replace(fallbackTabHref(platform) as never)
   }
 
   return (
@@ -30,32 +59,36 @@ export function AppHeader() {
       <XStack
         items="center"
         justify="space-between"
-        px={isLg ? '$5' : '$3'}
-        py={isLg ? '$3.5' : '$3'}
-        gap="$3"
+        px={isDesktop ? '$5' : '$3'}
+        py={isDesktop ? '$3.5' : '$2'}
+        gap={isPhone ? 8 : 12}
       >
-        <XStack items="center" gap="$3" flex={1}>
+        <XStack items="center" gap={isPhone ? 8 : 12} flex={1} minW={0}>
           <Button
             unstyled
-            width={44}
-            height={44}
+            width={TOUCH_MIN}
+            height={TOUCH_MIN}
+            minH={TOUCH_MIN}
             items="center"
             justify="center"
             rounded={8}
-            borderWidth={isLg ? 1 : 0}
+            borderWidth={isDesktop ? 1 : 0}
             borderColor="$borderColor"
-            onPress={onToggle}
-            aria-label="切换侧边栏"
+            onPress={showBack ? onBack : onToggle}
+            aria-label={showBack ? '返回上一页' : '切换侧边栏'}
             hoverStyle={{ bg: '$backgroundHover' }}
+            pressStyle={{ opacity: 0.6 }}
           >
-            {isMobileOpen && !isLg ? (
-              <CloseIcon color="#667085" />
+            {showBack ? (
+              <UiGlyph name="chevron-left" color={iconColor} size={22} />
+            ) : isMobileOpen && !isDesktop ? (
+              <CloseIcon color={iconColor} />
             ) : (
-              <MenuIcon color="#667085" />
+              <MenuIcon color={iconColor} size={isPhone ? 20 : 16} />
             )}
           </Button>
 
-          {isLg ? (
+          {isDesktop ? (
             <XStack
               flex={1}
               maxW={420}
@@ -94,25 +127,29 @@ export function AppHeader() {
           ) : null}
         </XStack>
 
-        <XStack items="center" gap="$2">
-          <Button
-            unstyled
-            width={44}
-            height={44}
-            items="center"
-            justify="center"
-            rounded={8}
-            borderWidth={1}
-            borderColor="$borderColor"
-            bg="$backgroundStrong"
-            onPress={toggleConfig}
-            aria-label="打开外观设置"
-            hoverStyle={{ bg: '$backgroundHover' }}
-          >
-            <Text fontSize={16} color="$gray11">
-              ⚙
-            </Text>
-          </Button>
+        <XStack items="center" gap={isPhone ? 4 : 8} shrink={0}>
+          {isPhone ? null : (
+            <Button
+              unstyled
+              width={TOUCH_MIN}
+              height={TOUCH_MIN}
+              minH={TOUCH_MIN}
+              items="center"
+              justify="center"
+              rounded={8}
+              borderWidth={1}
+              borderColor="$borderColor"
+              bg="$backgroundStrong"
+              onPress={toggleConfig}
+              aria-label="打开外观设置"
+              hoverStyle={{ bg: '$backgroundHover' }}
+              pressStyle={{ opacity: 0.6 }}
+            >
+              <Text fontSize={16} color="$gray11">
+                ⚙
+              </Text>
+            </Button>
+          )}
           <ThemeToggleButton />
           <NotificationDropdown />
           <UserDropdown />

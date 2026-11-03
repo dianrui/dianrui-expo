@@ -101,6 +101,29 @@ function display(value: unknown, fallback = '-') {
   return String(value)
 }
 
+/** 「2026-11-02 09:39:50」拆成两行，列被压窄时不会把日期从中间截断。 */
+function DateTimeCell({ value }: { value: unknown }) {
+  const text = display(value)
+  const [date, time, ...rest] = text.split(/\s+/)
+  if (!time) {
+    return (
+      <Text fontSize={14} color="$gray11" numberOfLines={1}>
+        {text}
+      </Text>
+    )
+  }
+  return (
+    <YStack minW={0} gap={0}>
+      <Text fontSize={14} lineHeight={20} color="$gray11" numberOfLines={1}>
+        {date}
+      </Text>
+      <Text fontSize={12} lineHeight={18} color="$gray10" numberOfLines={1}>
+        {[time, ...rest].join(' ')}
+      </Text>
+    </YStack>
+  )
+}
+
 /** 月份输入（YYYY-MM）-> 开始月的 1 号；已带日期的输入原样返回 */
 function monthStartIso(value: string): string | undefined {
   const text = value.trim()
@@ -217,7 +240,7 @@ function ChargeAgingContent() {
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextFilters: AgingFilters) => {
+    async (nextPage: number, nextSize: number, nextFilters: AgingFilters, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -226,7 +249,9 @@ function ChargeAgingContent() {
           pageSize: nextSize,
           ...toQuery(nextFilters),
         })
-        setRows(result.items)
+        const pagedList = result.items
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(result.total)
         setPage(nextPage)
         setPageSize(nextSize)
@@ -292,10 +317,10 @@ function ChargeAgingContent() {
     void load(1, pageSize, EMPTY_FILTERS)
   }
 
-  function handlePageChange(nextPage: number) {
+  function handlePageChange(nextPage: number, append = false) {
     const target = Math.min(Math.max(1, nextPage), pages)
     if (target === page) return
-    void load(target, pageSize, applied)
+    void load(target, pageSize, applied, { append })
   }
 
   function handlePageSizeChange(size: number) {
@@ -449,6 +474,7 @@ function ChargeAgingContent() {
         key: 'organization',
         title: '结算组织',
         width: 112,
+        minWidth: 104,
         render: (row) => (
           <Text fontSize={14} color="$color" numberOfLines={2}>
             {display(row.organization)}
@@ -459,6 +485,7 @@ function ChargeAgingContent() {
         key: 'station',
         title: '电站名称',
         width: 146,
+        minWidth: 132,
         render: (row) => (
           <Text fontSize={14} color="$color" numberOfLines={2}>
             {display(row.station)}
@@ -469,8 +496,9 @@ function ChargeAgingContent() {
         key: 'month',
         title: '统计月份',
         width: 94,
+        minWidth: 78,
         render: (row) => (
-          <Text fontSize={14} color="$color">
+          <Text fontSize={14} color="$color" numberOfLines={1}>
             {display(row.month)}
           </Text>
         ),
@@ -479,6 +507,7 @@ function ChargeAgingContent() {
         key: 'paymentStatus',
         title: '缴费状态',
         width: 94,
+        minWidth: 78,
         render: (row) => (
           <Text fontSize={14} color="$color" numberOfLines={2}>
             {display(row.paymentStatus)}
@@ -489,6 +518,7 @@ function ChargeAgingContent() {
         key: 'invoiceStatus',
         title: '开票状态',
         width: 94,
+        minWidth: 78,
         render: (row) => (
           <Text fontSize={14} color="$color" numberOfLines={2}>
             {display(row.invoiceStatus)}
@@ -499,8 +529,9 @@ function ChargeAgingContent() {
         key: 'receivable',
         title: '应收账款（元）',
         width: 96,
+        minWidth: 78,
         render: (row) => (
-          <Text fontSize={14} color="$color">
+          <Text fontSize={14} color="$color" numberOfLines={1}>
             {display(row.receivable)}
           </Text>
         ),
@@ -509,8 +540,9 @@ function ChargeAgingContent() {
         key: 'paid',
         title: '已缴账款（元）',
         width: 96,
+        minWidth: 78,
         render: (row) => (
-          <Text fontSize={14} color="$color">
+          <Text fontSize={14} color="$color" numberOfLines={1}>
             {display(row.paid)}
           </Text>
         ),
@@ -519,8 +551,9 @@ function ChargeAgingContent() {
         key: 'pending',
         title: '待缴金额（元）',
         width: 96,
+        minWidth: 78,
         render: (row) => (
-          <Text fontSize={14} color="$color">
+          <Text fontSize={14} color="$color" numberOfLines={1}>
             {display(row.pending)}
           </Text>
         ),
@@ -529,8 +562,9 @@ function ChargeAgingContent() {
         key: 'aging',
         title: '账龄',
         width: 82,
+        minWidth: 62,
         render: (row) => (
-          <Text fontSize={14} color="$color">
+          <Text fontSize={14} color="$color" numberOfLines={1}>
             {row.agingDays}天
           </Text>
         ),
@@ -539,26 +573,21 @@ function ChargeAgingContent() {
         key: 'lastUpdate',
         title: '最后一次更新时间',
         width: 108,
-        render: (row) => (
-          <Text fontSize={14} color="$gray11" numberOfLines={2}>
-            {display(row.lastUpdate)}
-          </Text>
-        ),
+        minWidth: 94,
+        render: (row) => <DateTimeCell value={row.lastUpdate} />,
       },
       {
         key: 'invoiceTime',
         title: '开票时间',
         width: 106,
-        render: (row) => (
-          <Text fontSize={14} color="$gray11" numberOfLines={2}>
-            {display(row.invoiceTime)}
-          </Text>
-        ),
+        minWidth: 82,
+        render: (row) => <DateTimeCell value={row.invoiceTime} />,
       },
       {
         key: '__operation',
         title: '操作',
         width: 120,
+        minWidth: 86,
         fixed: 'right',
         render: (row) => (
           <AppButton
@@ -685,6 +714,7 @@ function ChargeAgingContent() {
           rows={rows}
           rowKey={(row) => row.id}
           size={tableSize}
+          fill
           selectable
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
@@ -699,6 +729,8 @@ function ChargeAgingContent() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => handlePageChange(page + 1, true)}
           onPageChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}
         />

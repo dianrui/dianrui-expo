@@ -11,6 +11,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { FormActions } from '@/components/kit/FormActions'
 import { InspectionOrderCreateScreen } from '@/components/oam/InspectionOrderCreateScreen'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
@@ -723,8 +724,8 @@ function WorkOrderFormScreen() {
             ))}
           </YStack>
 
-          {/* 参考页卡片底部：保存(primary) 在前、返回(default) 在后 */}
-          <XStack width="100%" gap={10} items="center" justify="flex-end">
+          {/* 手机吸底、桌面行内：保存(primary) 在前、返回(default) 在后 */}
+          <FormActions>
             <AppButton
               variant="primary"
               onPress={() => void submit()}
@@ -736,7 +737,7 @@ function WorkOrderFormScreen() {
             <AppButton variant="default" onPress={goBack} disabled={saving}>
               返回
             </AppButton>
-          </XStack>
+          </FormActions>
         </CardBox>
       )}
     </PageShell>

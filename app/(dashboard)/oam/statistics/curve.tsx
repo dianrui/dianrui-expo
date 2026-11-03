@@ -3,6 +3,7 @@ import { useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { Checkbox } from '@/components/form/Checkbox'
 import { AppSelect } from '@/components/form/Select'
 import { DateField } from '@/components/kit/DateField'
@@ -463,9 +464,7 @@ export default function GenerationCurvePage() {
 
             <YStack mt={20} minH={500} justify="center">
               {loading ? (
-                <YStack width="100%" items="center" py={40}>
-                  <Spinner size="large" color="$gray9" />
-                </YStack>
+                <CardsSkeleton rows={2} />
               ) : chart ? (
                 <SimpleAreaChart
                   height={500}

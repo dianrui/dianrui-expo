@@ -210,7 +210,7 @@ export default function AreaAnalysisPage() {
 
   const requestRef = useRef(0)
 
-  const load = useCallback(async (nextPage: number, size: number, filters: Filters) => {
+  const load = useCallback(async (nextPage: number, size: number, filters: Filters, options?: { append?: boolean }) => {
     const id = requestRef.current + 1
     requestRef.current = id
     setLoading(true)
@@ -223,7 +223,9 @@ export default function AreaAnalysisPage() {
         siteName: filters.siteName,
       })
       if (requestRef.current !== id) return
-      setRows(Array.isArray(body.data) ? body.data : [])
+      const pagedList = Array.isArray(body.data) ? body.data : []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(Number(body.total ?? 0))
       setPage(nextPage)
       setApplied(filters)
@@ -358,6 +360,8 @@ export default function AreaAnalysisPage() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, applied, { append: true })}
           onPageChange={(next) => void load(next, pageSize, applied)}
           onPageSizeChange={(size) => {
             setPageSize(size)

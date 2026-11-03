@@ -34,8 +34,9 @@
 |---|---|---|
 | 电站列表 | `/charging/stations` | 搜索、分页、卡片/网格 |
 | 设备列表 | `/charging/devices` | 复用设备页,营账后端 |
-| 计费管理 / 账单 | `/charging/billing` | 状态/月份筛选、分页 |
+| 计费管理 / 账单 | `/charging/billing` | 结算组织/电站/月份/状态/合同约定超时筛选；生成电费账单（确认单核对校验）；一键下载（官方 PDF 打包 zip）；卡片查看/下载/删除/提醒/重签；分页 |
 | 账单详情 | `/charging/billing-detail?id=` | 尖峰平谷电费构成 |
+| 生成电费账单 | `/charging/billing-generate` | 四步向导（电站穿梭框 / 节能量确认 / 参数确认 / 生成结果），对应线上 `Charge/billing/generate/:id` |
 | 电量确认单 | `/charging/energy` | 核对状态、发电/用电/上网电量、异常 |
 | 确认单详情 | `/charging/energy-detail?id=` | 汇总指标、电表尖峰平谷读数 |
 | 购电方信息 | `/charging/grid-connection` | 购售电方、编码、税率 |
@@ -68,13 +69,16 @@
 
 | 模块 | 变更 |
 |---|---|
-| 品牌 | 侧栏 / 登录页改用 `assets/images/logo.png`，站点名改为「电睿智能平台」；`app.config.js`、404 页脚、`audit-pages` 品牌守卫同步 |
+| 品牌 | 侧栏 / 登录页改用 `assets/images/logo.png`；站点名称按登录平台区分（营账「电睿营账平台」/ 运维「电睿运维平台」，以 [lib/brand.ts](../lib/brand.ts) 为唯一来源），侧栏、登录页、浏览器标签页、404 页脚同步；`app.config.js` 应用名改为母品牌「电睿」，`audit-pages` 品牌守卫同步 |
 | 组串信息 | 新增「疑似配置异常组串」预判弹窗（筛选 / 导出 / 勾选生成工单）、「批量同步组串配置」、设备行多选 |
 | 组串信息 | 组串明细新增「历史记录」：按逆变器 SN 查询发电量 / 直流电流曲线，匹配组串编号并汇总最大/平均/最小；新增「工单历史」页签，按电站 + 逆变器 SN + 组串编号匹配组串维护单 |
 | 工单 | 预判结果与「异常组串派单」可调用 `createWorkOrderStringHealth` 自动生成工单，一张工单含多个组串任务；组串维护单增加任务汇总 |
 | 设备监测 | 摄像头实时流占位（LIVE / 流地址 / 离线态）、设备类型等硬件信息、顶部工具栏（自动刷新 / 刷新 / 网页端全屏） |
 | 设备监测 | 逆变器实时页新增转化率卡片（直流输入、交流输出、转化率进度） |
 | 设备列表 | 组串配置弹窗支持每个组串上传 JPG/PNG 图纸（≤10MB）、预览、删除，保存回写 `attachmentIdList` |
+| 告警策略 | 新增「系统管理 → 告警策略」：按设备 SN 配置白名单 / 最低告警级别（全部、重要及以上、仅紧急）/ 原因；告警派单列表按策略过滤，设备列表与设备监测显示「免告警」标签。策略暂存本机 AsyncStorage，后端告警服务接入后切服务端 |
+| 电费账单 | 补齐参考页右上角「生成电费账单」与「一键下载」（按当前筛选一次取满账单 → 逐条取 `getBillsPdf` → [lib/zip.ts](../lib/zip.ts) 无依赖打包 zip）；补结算组织 / 电站 / 合同约定超时筛选、卡片级 查看 / 下载 / 删除 / 提醒客户确认 / 重新签、详情弹窗 系统确认 / 重签 |
+| 生成电费账单 | 新增独立向导页 `/charging/billing-generate`（对照线上 `Charge/billing/generate/:id` 的 umi 分包逐段还原）：电站穿梭框（搜索 / 全选 / 15 条一页 / 双向移动）、节能量确认表（状态三分支 + 预览 / 快速核对 / 快速生成）、电价信息表（6 列）、生成结果页；接口 `selectSite?statisticsMonth`、`energySaving`、`generatingEnergy`、`getPriceConfiguration`、`generateBills` 与原站一致；列表页在向导返回时自动重查 |
 
 > 说明：`createWorkOrderStringHealth` 为后端既有但未抓包到请求体的接口，前端按业务字段发送；接口拒绝时在弹窗内原样提示。
 

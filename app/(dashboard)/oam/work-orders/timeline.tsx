@@ -603,17 +603,17 @@ export default function WorkOrderTimelinePage() {
       {error ? <Alert variant="error" title="查询失败" message={error} /> : null}
 
       {loadingView ? (
-        <CardBox p={compact ? 16 : 24} items="center" py={48}>
+        <CardBox p={compact ? 16 : 24} items="center" py={48} flatOnPhone>
           <Spinner size="large" color="$gray9" />
         </CardBox>
       ) : error ? null : !siteUuid ? (
-        <CardBox p={compact ? 16 : 24}>
+        <CardBox p={compact ? 16 : 24} flatOnPhone>
           <EmptyState
             text={sites.length > 0 ? '请选择电站后查询' : '暂无可选电站'}
           />
         </CardBox>
       ) : events.length === 0 ? (
-        <CardBox p={compact ? 16 : 24}>
+        <CardBox p={compact ? 16 : 24} flatOnPhone>
           <EmptyState
             text={
               selectedSite ? `${selectedSite.siteName} 暂无数据` : '暂无数据'
@@ -621,7 +621,7 @@ export default function WorkOrderTimelinePage() {
           />
         </CardBox>
       ) : (
-        <CardBox p={compact ? 16 : 24}>
+        <CardBox p={compact ? 16 : 24} flatOnPhone>
           {groups.map((group, groupIndex) => {
             const lastGroup = groupIndex === groups.length - 1
             return (

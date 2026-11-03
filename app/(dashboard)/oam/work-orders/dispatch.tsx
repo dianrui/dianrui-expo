@@ -14,6 +14,7 @@ import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
+import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { ApiError } from '@/lib/api/client'
 import {
@@ -237,6 +238,7 @@ function SiteAlarmTable({
 export default function AlarmDispatchPage() {
   const router = useRouter()
   const { brandColor } = useTemplateConfig()
+  const { shouldSuppress } = useAlarmPolicy()
 
   const [keyword, setKeyword] = useState('')
   const [status, setStatus] = useState<AlarmDispatchStatus>('NOT_RECOVERED')
@@ -254,6 +256,33 @@ export default function AlarmDispatchPage() {
 
   const requestSeq = useRef(0)
   const navigateTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  /** 按本机告警策略过滤：白名单设备、低于最低级别的告警不展示。 */
+  const visibleSites = useMemo(
+    () =>
+      sites
+        .map((site) => ({
+          ...site,
+          itemList: (site.itemList ?? []).filter(
+            (item) => !shouldSuppress(item.devSn, item.alarmLevelDesc ?? item.alarmLevel)
+          ),
+        }))
+        .filter((site) => site.itemList.length > 0),
+    [shouldSuppress, sites]
+  )
+
+  const suppressedCount = useMemo(
+    () =>
+      sites.reduce(
+        (sum, site) =>
+          sum +
+          (site.itemList ?? []).filter((item) =>
+            shouldSuppress(item.devSn, item.alarmLevelDesc ?? item.alarmLevel)
+          ).length,
+        0
+      ),
+    [shouldSuppress, sites]
+  )
 
   const load = useCallback(async (query: LoadQuery) => {
     const seq = requestSeq.current + 1
@@ -631,11 +660,18 @@ export default function AlarmDispatchPage() {
               重试
             </AppButton>
           </YStack>
-        ) : sites.length === 0 ? (
-          <EmptyState text="暂无数据" />
+        ) : visibleSites.length === 0 ? (
+          <EmptyState text={suppressedCount > 0 ? '告警已按策略全部过滤' : '暂无数据'} />
         ) : (
           <YStack gap={16} p={16} opacity={loading ? 0.6 : 1}>
-            {sites.map((site) => {
+            {suppressedCount > 0 ? (
+              <Alert
+                variant="info"
+                title="已按告警策略过滤"
+                message={`已隐藏 ${suppressedCount} 条白名单 / 低级别告警。可在「系统管理 → 告警策略」中调整。`}
+              />
+            ) : null}
+            {visibleSites.map((site) => {
               const siteExpanded = expanded[site.siteUuid] !== false
               return (
                 <YStack

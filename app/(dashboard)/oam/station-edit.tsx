@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Platform, useWindowDimensions } from 'react-native'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { FormActions } from '@/components/kit/FormActions'
+import { useUnsavedGuard } from '@/components/kit/useUnsavedGuard'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
 import { DateField } from '@/components/kit/DateField'
@@ -33,6 +35,8 @@ import {
  *
  * 有意偏差：参考页表单为 vertical + 1/2/4 列，本页按作业书要求改为横排
  * label（92px）+ 1/2/3 列，避免 4 列时控件被 label 挤压。
+ *
+ * 只读态（`mode=look`）不显示保存，改为页头右上角「编辑」按钮，点击即切回编辑态。
  */
 
 /** AntD 默认 label-col，与参考项 labelWidth 一致 */
@@ -155,6 +159,8 @@ export default function StationEditPage() {
   const [categories, setCategories] = useState<StationCategory[]>([])
   const [loading, setLoading] = useState(editing)
   const [saving, setSaving] = useState(false)
+  const bypassLeaveRef = useRef(false)
+  const snapshotRef = useRef('')
   const [error, setError] = useState<null | string>(null)
   const [nameError, setNameError] = useState<null | string>(null)
   const columns = useGridColumns()
@@ -230,6 +236,21 @@ export default function StationEditPage() {
     return true
   }
 
+  // 首屏加载完成后记录快照，用于「未保存」拦截
+  useEffect(() => {
+    if (snapshotRef.current || loading) return
+    snapshotRef.current = JSON.stringify(form)
+  }, [form, loading])
+
+  const dirty = useMemo(
+    () =>
+      !bypassLeaveRef.current &&
+      snapshotRef.current !== '' &&
+      JSON.stringify(form) !== snapshotRef.current,
+    [form]
+  )
+  const { dialog: unsavedDialog } = useUnsavedGuard(dirty, bypassLeaveRef)
+
   const save = async () => {
     if (look || saving) return
     if (!validate()) return
@@ -263,6 +284,7 @@ export default function StationEditPage() {
         setError(result.msg || '保存失败！')
         return
       }
+      bypassLeaveRef.current = true
       if (Platform.OS === 'web') {
         router.push('/oam/station' as any)
       } else {
@@ -527,8 +549,24 @@ export default function StationEditPage() {
       ? '编辑电站'
       : '新建电站'
 
+  /** 只读态右上角「编辑」：去掉 mode=look 切到编辑态（表单已回显，无需重拉详情） */
+  const startEditing = () => {
+    router.replace(`/oam/station-edit?id=${routeId}` as never)
+  }
+
   return (
-    <PageShell title={title}>
+    <PageShell
+      title={title}
+      extra={
+        look ? (
+          <AppButton variant="primary" onPress={startEditing}>
+            编辑
+          </AppButton>
+        ) : null
+      }
+    >
+      {unsavedDialog}
+
       {error ? (
         <Text fontSize={13} color="$red10">
           {error}
@@ -576,8 +614,8 @@ export default function StationEditPage() {
             />
           </FormItem>
 
-          {/* 底部操作条：参考页在卡片底部，保存(primary) 在前、返回(default) 在后 */}
-          <XStack width="100%" items="center" justify="flex-end" gap={10}>
+          {/* 底部操作条：手机上吸底，桌面保持行内右对齐 */}
+          <FormActions>
             {look ? null : (
               <AppButton
                 variant="primary"
@@ -591,7 +629,7 @@ export default function StationEditPage() {
             <AppButton variant="default" onPress={() => router.back()}>
               返回
             </AppButton>
-          </XStack>
+          </FormActions>
         </CardBox>
       )}
     </PageShell>

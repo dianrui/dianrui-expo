@@ -60,6 +60,7 @@ if (orphans.length) {
 }
 
 const brandFiles = [
+  'lib/brand.ts',
   'components/BrandLogo.tsx',
   'components/auth/AuthLayout.tsx',
   'app/+not-found.tsx',

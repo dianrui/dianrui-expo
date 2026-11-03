@@ -11,7 +11,13 @@ export default function Root({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
+        />
+        <meta name="theme-color" content="#f9fafb" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
         {/*
           Disable body scrolling on web. This makes ScrollView components work closer to how they do on native.
@@ -39,6 +45,21 @@ body {
 a {
   color: inherit;
   text-decoration: none;
+}
+/*
+ * 手机 Web 专项：
+ * - -webkit-tap-highlight-color: 去掉安卓 Chrome 点击时的蓝色方块闪烁；
+ * - overscroll-behavior: 阻止滚动到底后的整页橡皮筋/下拉刷新（页面自己接管刷新）；
+ * - 100dvh 让地址栏收起时高度跟着变，避免 100vh 造成的底部空白。
+ */
+html,
+body,
+#root {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+body {
+  min-height: 100dvh;
 }
 /*
  * The document never scrolls on web: body is pinned to overflow:hidden by

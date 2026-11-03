@@ -4,13 +4,18 @@ import { LineChart } from 'react-native-gifted-charts'
 import { Text, XStack, YStack } from 'tamagui'
 
 import {
+  chartCanvasWidth,
+  DESKTOP_POINT_WIDTH,
   MIN_CHART_WIDTH,
+  PHONE_POINT_WIDTH,
   plotHeight,
   useChartColors,
   visibleLabel,
 } from '@/components/charts/chartKit'
 import { ChartAxisLabel } from '@/components/charts/ChartAxisLabel'
+import { ChartPointerLabel } from '@/components/charts/ChartPointerLabel'
 import { useContainerWidth } from '@/components/useContainerWidth'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 
 const MONTHS = [
   '1月',
@@ -55,12 +60,17 @@ export function SimpleAreaChart({
 }: SimpleAreaChartProps) {
   const { width: containerW, onLayout } = useContainerWidth(0)
   const colors = useChartColors()
-
-  const needsScroll = containerW > 0 && containerW < MIN_CHART_WIDTH
-  const totalW = needsScroll || containerW === 0 ? MIN_CHART_WIDTH : containerW
-  const chartW = Math.max(totalW - Y_AXIS_WIDTH, 120)
+  const { isPhone } = useBreakpoints()
 
   const pointCount = Math.max(categories.length, ...series.map((item) => item.data.length), 0)
+
+  const { totalWidth: totalW, needsScroll } = chartCanvasWidth({
+    containerWidth: containerW,
+    pointCount,
+    pointWidth: isPhone ? PHONE_POINT_WIDTH : DESKTOP_POINT_WIDTH,
+    minWidth: isPhone ? 320 : MIN_CHART_WIDTH,
+  })
+  const chartW = Math.max(totalW - Y_AXIS_WIDTH, 120)
   const spacing = (chartW - SIDE_GUTTER * 2) / Math.max(pointCount - 1, 1)
 
   const dataSet = useMemo(() => {
@@ -105,6 +115,18 @@ export function SimpleAreaChart({
         hideYAxisText
         initialSpacing={SIDE_GUTTER}
         isAnimated={false}
+        pointerConfig={{
+          pointerStripColor: colors.grid,
+          pointerStripWidth: 1,
+          pointerColor: series[0]?.color,
+          radius: 4,
+          pointerLabelWidth: 120,
+          pointerLabelHeight: 48,
+          autoAdjustPointerLabelPosition: true,
+          pointerLabelComponent: (items: Array<{ value?: number }>) => (
+            <ChartPointerLabel items={items} />
+          ),
+        }}
         noOfSections={4}
         rulesColor={colors.grid}
         rulesType="solid"
@@ -132,7 +154,7 @@ export function SimpleAreaChart({
         ))}
       </XStack>
       {containerW === 0 ? null : needsScroll ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={isPhone}>
           {chart}
         </ScrollView>
       ) : (

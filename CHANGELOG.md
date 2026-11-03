@@ -3,6 +3,74 @@
 ## [Unreleased]
 
 ### Added
+- Android 图标：用 `assets/images/logo.png` 重新生成启动图标 —— 传统方形 / 圆形 / 自适应前景 / 单色 / Expo 配置图标（五档密度），由 `scripts/generate-android-icons.py` 生成；替换掉原来的占位图。
+- 手机端（第八批）：角色编辑接入吸底操作栏（`FormActions` 共 5 页）；营账设备列表空态支持「重新加载」；设备监控之外的页面硬编码色清理为主题 token，剩余硬编码色确认只出现在大屏、摄像头占位与 AntD 语义色等刻意固定场景。
+- 手机端（第八批）：`ErrorState` 再覆盖 3 个列表（营账设备、用电量确认单、电费账单等，共 7 处）；`maxFontSizeMultiplier` 覆盖页面标题、指标栅格、列表卡片标签（共 6 处）。
+- 手机端（第八批）：「加载更多」再接入巡检记录、组串健康两页，累计 **33 个列表页**；其余 16 页为前端内存分页（数据已全量加载），无需追加加载。
+- 手机端（第八批）：统一错误态 `components/kit/ErrorState.tsx`（错误卡片 + 重试按钮），设备列表、电站列表（运维/营账）、电费账单、工单列表已替换；空态 `DataTable` 支持 `emptyAction`，设备/工单列表空态可一键「重新加载」。
+- 手机端（第八批）：字体缩放上限 —— 按钮与底部导航文字加 `maxFontSizeMultiplier`，系统字体放大时不再撑破卡片；顶栏图标与 Lucide 默认色改为主题 token，暗色下不再用写死的深灰。
+- 手机端（第八批）：工单编辑接入吸底操作栏（`FormActions`），长表单不用滚到底保存。
+- 手机端（第七批）：图表全屏 —— `ChartCard` 在图表卡右上角增加「全屏」按钮，全屏层重新渲染同一份图表（按新宽度重绘，点按取值可用）。
+- 手机端（第七批）：会话级筛选保持 —— 新增 `lib/useSessionState.ts`，设备列表 / 工单列表切页返回后筛选条件仍在（滚动位置此前已按路由记忆）。
+- 手机端（第七批）：「加载更多」推广到 31 个列表页（剩余 18 个为 `setPage`+effect 或二次分页逻辑的页面，处理方式已写入 `docs/mobile.md`）。
+- 手机端（第六批）：「加载更多」推广到电站列表（运维/营账）、电费账单、角色管理，累计 6 个列表页；均支持追加加载并显示「已显示 x/y」。
+- 手机端（第五批）：列表「加载更多」—— `TablePager` 新增 `onLoadMore` / `loadedCount`，手机端改为追加加载并显示「已显示 x/y」，设备列表与工单列表已接入（桌面端仍是页码分页）。
+- 手机端（第四批）：`DateField` 的 `date` 模式在手机上改用**系统日期选择器**（iOS 底部弹层滚轮 / Android 系统对话框），`month` / `datetime` 与桌面端保持原自绘面板；依赖 `@react-native-community/datetimepicker@9.1.0`。
+- 手机端（第四批）：未保存拦截推广到**电站编辑**（与设备编辑一致：改动未保存返回时弹确认，保存成功不拦）。
+- 手机端（第三批）：图片上传支持**拍照 / 相册 / 文件**三种来源 —— 新增 `components/kit/ImageSourceSheet.tsx` 与 `lib/imagePicker.ts`（`expo-image-picker`，拍照压缩到 0.7），设备页组串图纸上传接入；Android 清单声明 `CAMERA` 权限，`app.config.js` 补 iOS 权限文案。
+- 手机端（第三批）：筛选 chips 可点击清除 —— 点 chip 上的 × 直接清空该筛选项（调用控件自身的 onChange）。
+- 手机端（第三批）：看板页补下拉刷新 —— 国内首页、电站看板、实时监测接入 `usePageRefresh`。
+- 手机端（第二批）：接入 `expo-haptics` 触感 —— 主按钮 / 危险按钮 / 切换 tab 轻震，Web 自动跳过（`lib/haptics.ts`）。
+- 手机端（第二批）：数值格式化工具 `lib/format.ts`（`formatNumber` / `formatPercent` / `formatUnit` / `formatCapacity`），分页器等位置已接入千分位。
+- 手机端（第二批）：`EmptyState` 升级为统一空态（`title` / `icon` / `action`），「更多」页无结果时可一键清空搜索。
+- 手机端（第二批）：侧栏图标按钮补 `aria-label`，配合顶栏暗色适配。
+- 手机端（第二批）：长表单吸底操作条 —— 新增 `FormActions` + `layout/PageActionsBar`，设备编辑 / 电站编辑 / 账号编辑的「取消 / 保存」固定在底部导航之上，不用滚到底。
+- 手机端（第二批）：页面骨架屏 —— 8 处「整页转圈」换成 `CardsSkeleton`（首页看板、组串列表、电站分析、发电曲线、账号编辑）。
+- 手机端（第二批）：筛选折叠时显示**已生效条件 chips**（`FilterGrid` 自动从筛选行读取值），不用展开也知道列表为什么被过滤。
+- 手机端（第二批）：未保存离开拦截 —— `useUnsavedGuard`，设备编辑页改动未保存时返回会弹确认；保存成功后主动跳转不拦截。
+- 手机端（第二批）：图表点按取值 —— 4 个图表组件接入 `pointerConfig`，点按显示数值气泡（`ChartPointerLabel`）。
+- 手机端（第二批）：滚动位置恢复 —— 外壳按路由记住滚动位置，从详情返回列表回到原处。
+- 手机端（第二批）：更多页加搜索框与「最近访问」（本地记录 6 条）。
+- 手机端（第二批）：顶栏图标颜色跟随明暗主题，暗色下不再用写死的深灰。
+- 手机端：统一其余页面形态 —— `PageBreadcrumb` 在手机上同样渲染标题 H1（设备详情 / 巡检详情 / 角色编辑 / 清洗分析）；`CardBox` 新增 `flatOnPhone`，把工单时间线、电站看板、实时监测（运维/营账）、设备监测、异常组串列表、运维目标看板的列表与空态从卡片里放出来；`oam/device-detail` 隐藏页内「返回」按钮（顶栏已有）。
+- 手机端：列表不再套外层卡片 —— `TableCard` 在手机上只输出页签 / 工具栏 / 列表，不再渲染 CardBox；看板次级页的 `ChartCard` 用 `plain` 模式去掉外框，页面 → 列表缩到一层（桌面端保持原样）。
+- 手机端：全站移除面包屑 —— `PageShell` 在手机上直接用页面标题当 H1（20/600），桌面/平板仍是「分组 / 页面」面包屑；国内首页同时去掉「光伏大屏」按钮（该入口只保留在桌面）。
+- 手机端：顶栏左上角在**非 tab 根页面**改为返回键（`router.back()`，无历史时回落首页 tab），tab 根页面仍是菜单；路由定义抽到 `navigation/tabRoutes.ts`，与底部导航共用一份。
+- 手机端：国内首页两块看板改为「入口卡 + 次级页」—— 新增路由 `/oam/boards?tab=province|manager`，筛选与列表都在次级页，省份下钻与经理跳转保持不变；PC Web 仍是原来的并排看板，不受影响。
+- 手机端：次级页去掉面包屑与「返回首页」按钮，改为「省份达成明细 / 经理达成明细」直接作为页面根标题（`PageShell hideBreadcrumb`），卡片头同步去掉（`ChartCard hideHeader`），减少一层 UI 层级。
+- 手机端：国内首页指标卡改为紧凑布局 —— 「达成率」进度条单独占一行（`达成 98.47%`），2 列卡片在窄屏不再把百分比挤掉。
+- 手机端：全国省市发电看板改造 —— 筛选控件从卡片右上角移到内容区整行铺满（44px 触控）；手机上取消 5 秒自动翻页、左右箭头与页码圆点，省份卡单列铺满并展示全部省份。
+- 手机端：新增底部导航（首页 / 电站 / 工单 / 我的 / 更多）与「全部功能」九宫格页（`app/(dashboard)/menu.tsx`），50+ 个路由不再只靠侧边抽屉翻找。
+- 手机端：新增底部弹层 `components/kit/AppSheet.tsx`，`AppModal` / `AppDrawer` / `ConfigPanel` 在手机上自动切换为底部弹层。
+- 手机端：`DataTable` 新增手机列优先级（`mobile: 'primary' | 'secondary' | 'status' | 'hidden'`、`mobileTitle`）、整卡点击 `onRowPress`、卡片骨架屏与「正在刷新…」提示。
+- 手机端：新增骨架屏组件（`components/kit/Skeleton.tsx`）与页面级下拉刷新（`context/PageRefreshContext.tsx`，`TableToolbar` 自动注册）。
+- 手机端：新增统一断点上下文（`context/BreakpointsContext.tsx`，三档 sm/md/lg）与触控令牌（`theme/layout.ts`，44px 最小触控区）。
+- 手机端：新增回归守卫 `npm run audit:mobile`（安全区、弹层形态、列优先级、筛选折叠、写死宽度、`useWindowDimensions` 预算），已挂进 `npm run audit` 与 CI。
+- 手机端：新增 `scripts/mobile-shot.cjs` 手机视口截图工具（CDP 真实移动视口 + 横向溢出检测）。
+- 手机端：接口层新增 15 秒超时与 GET 自动重试（上传/下载 60 秒），区分超时、取消、断网文案。
+- 手机端：`docs/mobile.md` 记录断点、触控、列表、筛选、弹层、图表、网络与自检方式。
+
+### Changed
+- 节能电费账单详情：与用电量确认单详情共用 `components/charging/ConfirmationSheet.tsx`，按线上 `/Charge/billing/look/:id` 改为「电站名 + 元信息卡（待确认 / 已确认 / 已驳回印章）+ 账单原件 PDF + 用电量确认单跳转」；原来自绘的账单信息 / 电费明细 / 费用汇总区块与 CSV 导出移除（线上这些内容只在 PDF 里）。
+- 用电量确认单详情：按线上 `/Charge/energy/look/:id` 重做为「电站名标题 + 元信息卡（右上角核对章：等待核对 / 核对无误）+ 确认单原件」，原件改用 pdfjs 渲染（翻页 / 缩放 / 适合宽度 / 下载 / 新窗口打开）；补齐核对流程（确认弹窗 → `checkingEnergy/{id}`，成功后刷新为「核对无误」）与「前往生成电费账单」入口（未生成账单时）。
+- 用电量确认单：补全参考页的筛选字段 —— 结算组织 / 电站 / 核对日期 / 告警状态 / 差异比例，加上原有的月份、核对状态共 7 项，全部随「查询」一起提交（`organUuid` / `siteUuid` / `checkStartTime` `checkEndTime` / `alarm` / `diff`，与参考页 `buildEnergyQuery` 一致）；手机端默认只露月份与核对状态，其余收进「展开更多筛选（5）」。
+- 筛选栅格：桌面窗口实测宽度不足 768 时回落两列 —— 1024 宽窗口里筛选卡被右侧「重置 / 查询」让位后只剩 ~440px，硬排三列会把下拉压成只剩一个箭头。
+- 品牌：站点名称按登录平台区分 —— 营账平台显示「电睿营账平台」，运维平台显示「电睿运维平台」。登录页切换「登录平台」即时改名，侧栏品牌、登录页 / 404 页脚与浏览器标签页（`expo-router/head`）同步；Expo 应用名改为母品牌「电睿」。
+- 手机端：根布局接入 `SafeAreaProvider`，顶栏/抽屉/底部导航/登录页按安全区留白，刘海与 Home Indicator 不再压内容。
+- 手机端：顶栏在手机上只保留菜单/主题/通知/头像，外观设置收进头像菜单；控件统一 44px。
+- 手机端：`AppButton` / `AppInput` / `AppSelect` / `DateField` 在手机上高度抬到 44px；Web 输入框 16px（修复 iOS Safari 聚焦自动放大）。
+- 手机端：`FilterGrid` 在手机上默认折叠为 2 行筛选，其余收进「展开更多筛选（n）」，15 个列表页零改动生效。
+- 手机端：`TablePager` 在手机上收敛为「上一页 / 当前页 / 下一页」，不再挤 8 个按钮。
+- 手机端：抽屉改为原生驱动滑入动画 + 遮罩淡入 + 右上角关闭 + 安卓返回键关闭 + 路由变化自动收起。
+- 手机端：页面外壳支持 iOS `automaticallyAdjustKeyboardInsets`（键盘弹出自动滚动到焦点输入框）。
+- 手机端：图表按「点位数 × 最小槽宽」抬高画布（手机 30px/点），超出容器横向滚动，刻度不再叠字。
+- 手机端：`+html` 补 `viewport-fit=cover`、`100dvh`、点击高亮与 overscroll 处理。
+- 手机端：登录页表单在窄屏上不再横向溢出（滚动容器强制 100% 宽度）。
+
+### Fixed
+- 桌面端抽屉（违约金设置 / 外观设置）：`Sheet` 的 `zIndex` 不再取低于遮罩固定层级 99999 的值。此前遮罩盖在抽屉面板之上，导致抽屉一打开整屏置灰、抽屉内容点不动，且点击任意位置都被遮罩接住并关闭抽屉。
+
+### Added
 - 电睿品牌：侧栏与登录页改用 `assets/images/logo.png`，站点名称统一为「电睿智能平台」，同步 Expo 配置、404 页脚与品牌守卫。
 - 组串信息：新增「疑似配置异常组串」预判弹窗（运维经理/电站/SN/电流阈值筛选、xlsx 导出、勾选生成工单）。
 - 组串信息：新增「批量同步组串配置」与设备行多选，行为与源站一致（后台限流异步同步）。
@@ -17,6 +85,10 @@
 - 设备列表 · 组串配置：每个组串支持上传 JPG/PNG 图纸（≤10MB）、缩略图预览与删除，保存时回写 `attachmentIdList`。
 - 新增 `components/oam/StringConfigErrorModal.tsx`、`components/oam/StringHistoryModal.tsx`。
 - 新增附件上传 / 下载客户端（`uploadImageFile`、`downloadFile`）。
+- 新增「系统管理 → 告警策略」：按设备 SN 配置告警白名单、最低告警级别（全部 / 重要及以上 / 仅紧急）与不可抗力原因，策略保存在本机 AsyncStorage。
+- 告警派单列表按告警策略过滤：白名单设备、低于最低级别的告警不再展示，并提示已隐藏条数；设备列表 / 设备监测显示「免告警」标签。
+- 新增 `context/AlarmPolicyContext.tsx`，提供 `useAlarmPolicy`（白名单、级别阈值、策略读写）。
+- 修复 `Checkbox` 点击文字标签不切换的问题（标签不再拦截点击，整行可点）。
 
 ### Changed
 - 设备监测按设备 `title` 归一化类型（OAM 接口只返回「计量表 / 逆变器 / 摄像头」等中文标题，没有 `deviceType`），修复整页误落「待接入」空态的问题。
@@ -81,10 +153,12 @@
 - 新增 `components/charts/BarLineChart.tsx`（柱+折线）与 `components/charts/RingProgress.tsx`（圆环进度）。
 
 ### Fixed
+- 用电量确认单：卡片正文写成 `flex: 1`（`flex-basis: 0`）后被压成 0 高，7 个字段、状态标签和「总发电量」整段被卡片裁掉；改为 `grow` + `flex-basis: auto`，并让总量贴卡片底部。卡片栅格与卡内字段改按实测宽度分列（手机字段单列、卡片至少 420px），「自发自用电量 / 生成时间 / 核对时间 / 核对人」不再被省略号截断；月份筛选占两列，占位符不再显示成「开…」。
 - Password inputs on web rendered as plain text because Tamagui ignores `secureTextEntry`; `AppInput` now sets `type="password"` so the 显示/隐藏 toggle works.
 - 运维经理看板 funnel: each layer's percentage was drawn on the layer's bottom edge (`centerY + 11`); it now uses the original chart's baseline (`centerY + 3`) and cone geometry, so the values sit in the vertical center of every layer.
 - 移动端国内首页：运维经理卡纵向堆叠时信息块被 `flex: 1` 压成 0 高度，漏斗盖住文字；图卡头部操作区（含「导出」）在窄屏溢出被裁掉。
 - 移动端运维目标看板：概览指标、省份汇总、电站三项目标在窄屏横向溢出。
+- 侧边栏：运维管理下「告警消缺工单 / 巡检工单 / 组串维护工单」共用 `/oam/work-orders`，原来只按路径匹配导致三条子菜单同时高亮；现在由 `navigation/activeNav.ts` 结合查询参数（`?type=`）与路由归属只点亮一条，点击工单子菜单、进入工单详情 / 派单 / 巡检记录页时高亮都正确。
 
 ## [1.0.0] — 2026-10-31
 

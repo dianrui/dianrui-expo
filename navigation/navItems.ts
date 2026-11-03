@@ -1,6 +1,11 @@
 export type NavSubItem = {
   name: string
   href: string
+  /**
+   * 与该子项同属一个业务、但路径独立的页面（详情页 / 派单页等）。
+   * 只影响侧边栏高亮与分组展开，不影响点击跳转（跳转仍用 `href` + `params`）。
+   */
+  match?: string[]
   /** Extra query params for routes that reuse a shared page (e.g. work-order tabs). */
   params?: Record<string, string>
 }
@@ -54,10 +59,34 @@ export const mainNav: NavItem[] = [
     name: '运维管理',
     icon: 'list',
     platform: 'oam',
+    /**
+     * 三张工单列表共用 `/oam/work-orders`，靠 `?type=` 区分：点击时按 `params`
+     * 跳转，高亮时也只认参数一致的子项（见 `navigation/activeNav.ts`），
+     * 避免三个子菜单同时被点亮。`match` 声明各自的详情 / 派单页归属。
+     */
     subItems: [
-      { name: '告警消缺工单', href: '/oam/work-orders', params: { type: 'ALARM_LOSS_ORDER' } },
-      { name: '巡检工单', href: '/oam/work-orders', params: { type: 'INSPECTION_ORDER' } },
-      { name: '组串维护工单', href: '/oam/work-orders', params: { type: 'STRING_UPHOLD_ORDER' } },
+      {
+        name: '告警消缺工单',
+        href: '/oam/work-orders',
+        params: { type: 'ALARM_LOSS_ORDER' },
+        match: ['/oam/work-orders/alarm-detail', '/oam/work-orders/dispatch'],
+      },
+      {
+        name: '巡检工单',
+        href: '/oam/work-orders',
+        params: { type: 'INSPECTION_ORDER' },
+        match: [
+          '/oam/work-orders/inspection',
+          '/oam/work-orders/inspection-detail',
+          '/oam/work-orders/maintenance',
+        ],
+      },
+      {
+        name: '组串维护工单',
+        href: '/oam/work-orders',
+        params: { type: 'STRING_UPHOLD_ORDER' },
+        match: ['/oam/work-orders/string-order'],
+      },
       { name: '工单时间线', href: '/oam/work-orders/timeline' },
     ],
   },
@@ -90,6 +119,7 @@ export const mainNav: NavItem[] = [
       { name: '结算组织', href: '/oam/system/settlement-organ' },
       { name: '账号管理', href: '/oam/system/account' },
       { name: '角色管理', href: '/oam/system/role' },
+      { name: '告警策略', href: '/oam/system/alarm-policy' },
     ],
   },
 ]

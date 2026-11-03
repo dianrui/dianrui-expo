@@ -446,7 +446,7 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
       nextPage: number,
       nextSize: number,
       nextFilters: Filters
-    ) => {
+    , options?: { append?: boolean }) => {
       const seq = requestSeq.current + 1
       requestSeq.current = seq
       setLoading(true)
@@ -470,7 +470,9 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
         })
         // 快速切换类型 / 翻页时丢弃过期响应
         if (seq !== requestSeq.current) return
-        setRows(Array.isArray(body.data) ? body.data : [])
+        const pagedList = Array.isArray(body.data) ? body.data : []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(typeof body.total === 'number' ? body.total : 0)
         setPage(nextPage)
         setPageSize(nextSize)
@@ -1279,6 +1281,8 @@ function InspectionWorkOrderList({ type }: { type: WorkOrderType }) {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(activeType, page + 1, pageSize, filters, { append: true })}
           onPageChange={(next) => void load(activeType, next, pageSize, filters)}
           onPageSizeChange={(size) => void load(activeType, 1, size, filters)}
         />

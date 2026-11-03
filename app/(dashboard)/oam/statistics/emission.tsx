@@ -182,7 +182,7 @@ export default function EmissionStatisticsPage() {
       nextStart: string,
       nextEnd: string,
       nextDistrict: string
-    ) => {
+    , options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -194,7 +194,9 @@ export default function EmissionStatisticsPage() {
           pageSize: nextSize,
           startTime: nextStart,
         })
-        setRows(body.data ?? [])
+        const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(body.total ?? 0)
         setPage(nextPage)
       } catch (err) {

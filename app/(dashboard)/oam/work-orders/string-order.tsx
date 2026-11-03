@@ -704,7 +704,7 @@ export default function StringWorkOrderPage() {
             </CardBox>
           ) : null}
 
-          <CardBox p={CARD_PADDING} gap={16}>
+          <CardBox p={CARD_PADDING} gap={16} flatOnPhone>
             <XStack width="100%" items="center" justify="space-between" gap={12} flexWrap="wrap">
               <SectionTitle>异常组串列表</SectionTitle>
               <Text fontSize={12} color="$gray10">

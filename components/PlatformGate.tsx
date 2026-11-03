@@ -3,6 +3,7 @@ import { Text, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { useAuth } from '@/context/AuthContext'
+import { PLATFORM_LABELS } from '@/lib/brand'
 
 export function PlatformGate({
   children,
@@ -16,7 +17,7 @@ export function PlatformGate({
   const auth = useAuth()
 
   if (auth.platform !== platform) {
-    const label = platform === 'charging' ? '光伏营账平台' : '光伏运维平台'
+    const label = PLATFORM_LABELS[platform]
     return (
       <YStack gap={20} width="100%">
         <PageBreadcrumb pageTitle={title} />
@@ -29,7 +30,7 @@ export function PlatformGate({
           items="center"
         >
           <Text fontSize={14} color="$gray10">
-            当前为{auth.platform === 'charging' ? '营账' : '运维'}平台登录态，请退出后选择“{label}”登录。
+            当前为{PLATFORM_LABELS[auth.platform]}登录态，请退出后选择“{label}”登录。
           </Text>
         </YStack>
       </YStack>

@@ -1118,14 +1118,14 @@ export default function ObjectivesPanelPage() {
             })}
           </YStack>
         ) : (
-          <CardBox p={28}>
+          <CardBox p={28} flatOnPhone>
             <EmptyState text="暂无数据" />
           </CardBox>
         )
       ) : null}
 
       {!loading && !overview && !error ? (
-        <CardBox p={28}>
+        <CardBox p={28} flatOnPhone>
           <EmptyState text="暂无数据" />
         </CardBox>
       ) : null}

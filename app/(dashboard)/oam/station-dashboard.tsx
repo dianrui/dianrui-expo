@@ -20,6 +20,7 @@ import { EnergyFlowCard } from '@/components/dashboard/EnergyFlowCard'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
 import { ChartCard } from '@/components/kit/ChartCard'
+import { usePageRefresh } from '@/context/PageRefreshContext'
 import { DateField } from '@/components/kit/DateField'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { MetricGrid } from '@/components/kit/MetricGrid'
@@ -774,6 +775,7 @@ export default function OamStationDashboardPage() {
   }
 
   const refreshAll = async () => {
+  usePageRefresh(refreshAll)
     // 电站列表重新拉取会改变 stations 引用，核心数据 effect 会自动重跑
     setHistoryNonce((value) => value + 1)
     setPowerNonce((value) => value + 1)
@@ -1185,13 +1187,13 @@ export default function OamStationDashboardPage() {
         {/* 右侧：看板内容 */}
         <YStack flex={1} minW={0} width="100%" gap={16}>
           {!selected ? (
-            <CardBox p={28}>
+            <CardBox p={28} flatOnPhone>
               <EmptyState text={stationsLoading ? '加载中…' : '暂无电站'} />
             </CardBox>
           ) : (
             <>
               {/* 页头：电站信息 + 今日天气 */}
-              <CardBox overflow="hidden">
+              <CardBox overflow="hidden" flatOnPhone>
                 <XStack
                   width="100%"
                   flexDirection={mobile ? 'column' : 'row'}

@@ -63,7 +63,7 @@ export function MetricGrid({
       <XStack width="100%" flexWrap="wrap" gap={gap} onLayout={onLayout}>
         {items.map((item, index) => (
           <YStack key={`${item.label}-${index}`} width={cellWidth} minW={0} gap={0}>
-            <Text fontSize={13} lineHeight={18} color="$gray10" numberOfLines={1}>
+            <Text fontSize={13} lineHeight={18} maxFontSizeMultiplier={1.3} color="$gray10" numberOfLines={1}>
               {item.label}
             </Text>
 
@@ -91,7 +91,7 @@ export function MetricGrid({
                   {item.value}
                 </Text>
                 {item.unit ? (
-                  <Text mt={3} fontSize={13} lineHeight={18} color="$gray9">
+                  <Text mt={3} fontSize={13} lineHeight={18} maxFontSizeMultiplier={1.3} color="$gray9">
                     {item.unit}
                   </Text>
                 ) : null}

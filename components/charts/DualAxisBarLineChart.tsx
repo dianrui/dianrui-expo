@@ -5,14 +5,19 @@ import { Text, XStack, YStack } from 'tamagui'
 
 import {
   barGeometry,
+  chartCanvasWidth,
+  DESKTOP_POINT_WIDTH,
   MIN_CHART_WIDTH,
   niceMax,
+  PHONE_POINT_WIDTH,
   plotHeight,
   useChartColors,
   visibleLabel,
 } from '@/components/charts/chartKit'
 import { ChartAxisLabel } from '@/components/charts/ChartAxisLabel'
+import { ChartPointerLabel } from '@/components/charts/ChartPointerLabel'
 import { useContainerWidth } from '@/components/useContainerWidth'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 
 /** 左右两侧刻度留白，和旧的 SVG 版 `padL` / `padR` 对齐 */
 const Y_AXIS_WIDTH = 46
@@ -57,12 +62,20 @@ export function DualAxisBarLineChart({
 }: DualAxisBarLineChartProps) {
   const { width: containerW, onLayout } = useContainerWidth(0)
   const colors = useChartColors()
-
-  const needsScroll = containerW > 0 && containerW < MIN_CHART_WIDTH
-  const totalW = needsScroll || containerW === 0 ? MIN_CHART_WIDTH : containerW
-  const chartW = Math.max(totalW - Y_AXIS_WIDTH * 2, 120)
+  const { isPhone } = useBreakpoints()
 
   const count = Math.max(categories.length, bar.data.length, line.data.length, 1)
+
+  const { totalWidth: totalW, needsScroll } = chartCanvasWidth({
+    containerWidth: containerW,
+    pointCount: count,
+    pointWidth: isPhone ? PHONE_POINT_WIDTH : DESKTOP_POINT_WIDTH,
+    minWidth: isPhone ? 320 : MIN_CHART_WIDTH,
+  })
+  const chartW = Math.max(totalW - Y_AXIS_WIDTH * 2, 120)
+  const xFontSize = isPhone ? 11 : 10
+  const yFontSize = isPhone ? 10 : 9
+
   const labelStep = Math.max(1, Math.ceil(count / maxCategoryLabels))
 
   const { bars, lineData, barMax, lineMax, barWidth, spacing } = useMemo(() => {
@@ -103,6 +116,18 @@ export function DualAxisBarLineChart({
         height={plotHeight(height)}
         initialSpacing={0}
         isAnimated={false}
+        pointerConfig={{
+          pointerStripColor: colors.grid,
+          pointerStripWidth: 1,
+          pointerColor: bar.color,
+          radius: 4,
+          pointerLabelWidth: 120,
+          pointerLabelHeight: 48,
+          autoAdjustPointerLabelPosition: true,
+          pointerLabelComponent: (items: Array<{ value?: number }>) => (
+            <ChartPointerLabel items={items} format={barFormatter} />
+          ),
+        }}
         lineConfig={{
           color: line.color,
           curved: false,
@@ -121,16 +146,16 @@ export function DualAxisBarLineChart({
           maxValue: lineMax,
           noOfSections: TICK_COUNT,
           yAxisLabelWidth: Y_AXIS_WIDTH,
-          yAxisTextStyle: { color: line.color, fontSize: 9 },
+          yAxisTextStyle: { color: line.color, fontSize: yFontSize },
         }}
         showLine
         showScrollIndicator={false}
         spacing={spacing}
         width={chartW}
-        xAxisLabelTextStyle={{ color: colors.label, fontSize: 10 }}
+        xAxisLabelTextStyle={{ color: colors.label, fontSize: xFontSize }}
         xAxisThickness={0}
         yAxisLabelWidth={Y_AXIS_WIDTH}
-        yAxisTextStyle={{ color: colors.label, fontSize: 9 }}
+        yAxisTextStyle={{ color: colors.label, fontSize: yFontSize }}
         yAxisThickness={0}
       />
     </View>
@@ -153,7 +178,7 @@ export function DualAxisBarLineChart({
         </XStack>
       </XStack>
       {containerW === 0 ? null : needsScroll ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={isPhone}>
           {chart}
         </ScrollView>
       ) : (

@@ -3,14 +3,17 @@ import { Text, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
 import { AppButton } from '@/components/ui/Button'
+import { useIsPhone } from '@/context/BreakpointsContext'
 
 export default function MigrationPlaceholderPage() {
   const router = useRouter()
+  const isPhone = useIsPhone()
   const { source, title } = useLocalSearchParams<{ source?: string; title?: string }>()
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={title ?? '迁移中'} />
+      {/* 手机端不显示面包屑（页面标题在卡片里已经有了） */}
+      {isPhone ? null : <PageBreadcrumb pageTitle={title ?? '迁移中'} />}
 
       <YStack
         rounded={14}

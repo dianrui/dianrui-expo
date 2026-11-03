@@ -16,6 +16,7 @@ import { PageShell } from '@/components/PageShell'
 import { PlatformGate } from '@/components/PlatformGate'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
+import { StationSelectField, type StationChoice } from '@/components/StationSelectModal'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
 import { RadioGroupField } from '@/components/form/Radio'
@@ -33,6 +34,7 @@ import {
   type DeviceTypeOption,
   type HardwareModelOption,
 } from '@/lib/api/device-edit'
+import { getAllSites } from '@/lib/api/sites'
 
 /**
  * 营账 · 设备信息（新增 / 编辑）—— 结构对齐 aofeine-yz
@@ -132,7 +134,10 @@ type EditForm = {
   name: string
   ratio: string
   sn: string
+  /** 所属电站名称（只用于展示） */
   station: string
+  /** 所属电站 uuid（提交用） */
+  stationUuid: string
   status: string
   type: string
   usageStatus: string
@@ -149,12 +154,26 @@ const EMPTY_FORM: EditForm = {
   ratio: '',
   sn: '',
   station: '',
+  stationUuid: '',
   status: '在线',
   type: '计量表',
   usageStatus: '使用中',
 }
 
-type FieldErrors = Partial<Record<'name' | 'ratio' | 'sn' | 'type', string>>
+type FieldErrors = Partial<Record<'name' | 'ratio' | 'sn' | 'station' | 'type', string>>
+
+/** 设备详情里的 `powerstationuuid`：可能是数组，也可能是逗号分隔字符串 */
+function normalizeStationIds(value: unknown): string[] {
+  const list = Array.isArray(value)
+    ? value.map((item) => toText(item).trim())
+    : toText(value).split(',').map((item) => item.trim())
+  return list.filter((item) => item !== '')
+}
+
+/** 单选取第一个：本页「所属电站」只提交一个 uuid */
+function normalizeStationId(value: unknown): string {
+  return normalizeStationIds(value)[0] ?? ''
+}
 
 /** 设备详情里的动态属性（源站 `dynamicValueVOs`，含「变比」） */
 type DetailValue = {
@@ -229,6 +248,10 @@ function DeviceEditView() {
   const [form, setForm] = useState<EditForm>(EMPTY_FORM)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [modelOptions, setModelOptions] = useState<HardwareModelOption[]>([])
+  /** 全部候选电站（与原站同一数据源，顺序一致；弹窗搜索 / 翻页都在本地） */
+  const [sites, setSites] = useState<StationChoice[]>([])
+  const [sitesLoading, setSitesLoading] = useState(false)
+  const [sitesError, setSitesError] = useState<null | string>(null)
   const [loading, setLoading] = useState(true)
   const [hardwareLoading, setHardwareLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -265,6 +288,7 @@ function DeviceEditView() {
         ratio: ratio ? toText(ratio.changevalue ?? ratio.value) : '',
         sn: toText(raw.sn),
         station: toText(raw.powerStationName) || paramStationName,
+        stationUuid: normalizeStationId(raw.powerstationuuid) || paramStationUuid,
         status: ALARM_LABEL[toText(raw.alarmstate)] ?? '在线',
         type: toText(raw.title) || '计量表',
         usageStatus: toText(raw.usagestatus) === 'InUse' ? '使用中' : '已弃用',
@@ -311,6 +335,25 @@ function DeviceEditView() {
       setError(null)
       setNotice(null)
       try {
+        // 电站候选与设备类型并行取：电站列表与原站「所属电站」同源，顺序一致
+        setSitesLoading(true)
+        setSitesError(null)
+        const sitesTask = getAllSites()
+          .then((list) => {
+            if (!cancelled) setSites(list)
+            return list
+          })
+          .catch((err) => {
+            if (!cancelled) {
+              setSites([])
+              setSitesError(`电站列表加载失败：${errorText(err)}`)
+            }
+            return [] as StationChoice[]
+          })
+          .finally(() => {
+            if (!cancelled) setSitesLoading(false)
+          })
+
         let types: DeviceTypeOption[] = []
         try {
           const list = await getDeviceTypes()
@@ -320,6 +363,9 @@ function DeviceEditView() {
         }
         if (cancelled) return
         typesRef.current = types
+
+        const siteList = await sitesTask
+        if (cancelled) return
 
         if (editing) {
           const detail = await getDeviceDetail(routeId)
@@ -337,8 +383,15 @@ function DeviceEditView() {
           return
         }
 
+        // 新增：原站默认带出第一个电站，这里保持一致（路由已指定电站时优先用它）
+        const defaultSite = siteList[0]
         const firstType = TYPE_OPTIONS[0]?.value ?? '计量表'
-        setForm({ ...EMPTY_FORM, station: paramStationName, type: firstType })
+        setForm({
+          ...EMPTY_FORM,
+          station: paramStationName || defaultSite?.name || '',
+          stationUuid: paramStationUuid || defaultSite?.uuid || '',
+          type: firstType,
+        })
         await loadHardware(firstType, types[0]?.name)
       } catch (err) {
         if (!cancelled) setDetailError(`加载设备详情失败：${errorText(err)}`)
@@ -349,7 +402,7 @@ function DeviceEditView() {
     return () => {
       cancelled = true
     }
-  }, [editing, fillForm, loadHardware, paramStationName, reloadToken, routeId])
+  }, [editing, fillForm, loadHardware, paramStationName, paramStationUuid, reloadToken, routeId])
 
   // 详情只有型号名称时，用型号下拉反查 uuid
   useEffect(() => {
@@ -393,7 +446,13 @@ function DeviceEditView() {
       setForm(fillForm(rawRef.current, valuesRef.current))
       return
     }
-    setForm({ ...EMPTY_FORM, station: paramStationName, type: form.type })
+    const defaultSite = sites[0]
+    setForm({
+      ...EMPTY_FORM,
+      station: paramStationName || defaultSite?.name || '',
+      stationUuid: paramStationUuid || defaultSite?.uuid || '',
+      type: form.type,
+    })
   }
 
   const backToList = () => {
@@ -406,6 +465,7 @@ function DeviceEditView() {
     if (!form.name.trim()) next.name = '请输入设备名称'
     if (!form.sn.trim()) next.sn = '请输入设备SN号'
     if (!form.ratio.trim()) next.ratio = '请输入变比'
+    if (!editing && !form.stationUuid) next.station = '请选择所属电站'
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -416,10 +476,6 @@ function DeviceEditView() {
     setNotice(null)
     if (!validate()) {
       setError('请填写完整必填项')
-      return
-    }
-    if (!editing && !form.station) {
-      setError('请先在电站设备页选择电站后新建设备')
       return
     }
 
@@ -441,7 +497,13 @@ function DeviceEditView() {
       if (form.modelName) payload.modelname = form.modelName
       if (form.model) payload.modeluuid = form.model
       if (editing) payload.id = toText(raw.id) || routeId
-      else if (paramStationUuid) payload.powerstationuuid = [paramStationUuid]
+      if (form.stationUuid) {
+        // 编辑时若没换电站，保留详情里的多电站配置；换过就按新选的单个提交
+        const savedStations = normalizeStationIds(raw.powerstationuuid)
+        payload.powerstationuuid = savedStations.includes(form.stationUuid)
+          ? savedStations
+          : [form.stationUuid]
+      }
 
       const result = editing
         ? await updateChargingDevice(payload)
@@ -560,8 +622,30 @@ function DeviceEditView() {
               />
             </FormItem>
 
-            <FormItem label="所属电站" horizontal>
-              <AppInput value={form.station} placeholder="-" disabled />
+            <FormItem
+              label="所属电站"
+              required
+              horizontal
+              error={errors.station}
+              hint={sitesError ?? undefined}
+            >
+              <StationSelectField
+                value={
+                  form.stationUuid
+                    ? { address: '', name: form.station, uuid: form.stationUuid }
+                    : null
+                }
+                ariaLabel="选择所属电站"
+                error={Boolean(errors.station)}
+                loading={sitesLoading}
+                listError={sitesError}
+                placeholder="请选择"
+                stations={sites}
+                onChange={(next) => {
+                  applyBasic({ station: next?.name ?? '', stationUuid: next?.uuid ?? '' })
+                  setErrors((prev) => ({ ...prev, station: undefined }))
+                }}
+              />
             </FormItem>
 
             <FormItem label="设备SN号" required horizontal error={errors.sn}>

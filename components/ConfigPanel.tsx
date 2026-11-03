@@ -2,6 +2,8 @@ import { X } from 'lucide-react-native'
 import { useWindowDimensions } from 'react-native'
 import { ScrollView, Sheet, Text, XStack, YStack } from 'tamagui'
 
+import { AppSheet } from '@/components/kit/AppSheet'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useConfigPanel } from '@/context/ConfigPanelContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode, type ColorMode } from '@/context/ThemeContext'
@@ -52,6 +54,7 @@ function ChoiceChip({
   return (
     <XStack
       px={12}
+      minH={36}
       py={8}
       rounded={8}
       borderWidth={1}
@@ -74,12 +77,14 @@ function ChoiceChip({
 }
 
 /**
- * Appearance drawer built on Tamagui `Sheet` (`Sheet.Overlay` / `Sheet.Frame`)
- * pinned to the right edge — the same primitive `AppDrawer` uses — so it no
- * longer needs an RN `Modal`, `Pressable` overlay or `position: fixed` hack.
+ * Appearance drawer.
+ *
+ * 桌面是右侧 360px 抽屉；手机改成底部弹层（`AppSheet`），
+ * 因为侧边抽屉在窄屏上会占满整屏、还只能从右边缘滑入。
  */
 export function ConfigPanel() {
   const { isOpen, close } = useConfigPanel()
+  const { isPhone } = useBreakpoints()
   const { width } = useWindowDimensions()
   const panelW = Math.min(360, width)
   const {
@@ -93,7 +98,120 @@ export function ConfigPanel() {
   } = useTemplateConfig()
   const { colorMode, setColorMode } = useThemeMode()
 
+  const body = (
+    <YStack gap="$5" pb="$2">
+      <YStack gap="$3">
+        <SectionTitle>主题模式</SectionTitle>
+        <XStack gap="$2" flexWrap="wrap">
+          {(['light', 'dark', 'system'] as ColorMode[]).map((mode) => (
+            <ChoiceChip
+              key={mode}
+              label={MODE_LABELS[mode]}
+              active={colorMode === mode}
+              onPress={() => setColorMode(mode)}
+            />
+          ))}
+        </XStack>
+      </YStack>
+
+      <YStack gap="$3">
+        <SectionTitle>品牌色</SectionTitle>
+        <XStack gap="$2" flexWrap="wrap">
+          {(Object.keys(brandPresets) as BrandPreset[]).map((preset) => (
+            <ChoiceChip
+              key={preset}
+              label={BRAND_LABELS[preset]}
+              color={brandPresets[preset]}
+              active={config.brandPreset === preset}
+              onPress={() => setBrandPreset(preset)}
+            />
+          ))}
+        </XStack>
+        <XStack height={8} rounded={999} bg={brandColor as any} width="100%" />
+      </YStack>
+
+      <YStack gap="$3">
+        <SectionTitle>密度</SectionTitle>
+        <XStack gap="$2" flexWrap="wrap">
+          <ChoiceChip
+            label="舒适"
+            active={config.density === 'comfortable'}
+            onPress={() => setDensity('comfortable')}
+          />
+          <ChoiceChip
+            label="紧凑"
+            active={config.density === 'compact'}
+            onPress={() => setDensity('compact')}
+          />
+        </XStack>
+      </YStack>
+
+      <YStack gap="$3">
+        <SectionTitle>吸顶头部</SectionTitle>
+        <XStack gap="$2" flexWrap="wrap">
+          <ChoiceChip
+            label="开启"
+            active={config.stickyHeader}
+            onPress={() => setStickyHeader(true)}
+          />
+          <ChoiceChip
+            label="关闭"
+            active={!config.stickyHeader}
+            onPress={() => setStickyHeader(false)}
+          />
+        </XStack>
+      </YStack>
+
+      <YStack gap="$3">
+        <SectionTitle>内容最大宽度</SectionTitle>
+        <XStack gap="$2" flexWrap="wrap">
+          {WIDTH_OPTIONS.map((opt) => (
+            <ChoiceChip
+              key={opt.label}
+              label={opt.label}
+              active={config.contentMaxWidth === opt.value}
+              onPress={() => updateConfig({ contentMaxWidth: opt.value })}
+            />
+          ))}
+        </XStack>
+      </YStack>
+
+      <XStack
+        mt="$2"
+        height={44}
+        rounded={8}
+        borderWidth={1}
+        borderColor="$borderColor"
+        items="center"
+        justify="center"
+        cursor="pointer"
+        hoverStyle={{ bg: '$backgroundHover' }}
+        pressStyle={{ opacity: 0.7 }}
+        onPress={resetConfig}
+      >
+        <Text fontSize={14} fontWeight="500" color="$gray11">
+          恢复默认设置
+        </Text>
+      </XStack>
+    </YStack>
+  )
+
+  if (isPhone) {
+    return (
+      <AppSheet
+        open={isOpen}
+        onClose={close}
+        title="外观设置"
+        description="预览品牌色、密度与布局选项"
+      >
+        {body}
+      </AppSheet>
+    )
+  }
+
   return (
+    // 同 AppDrawer：不要传 zIndex，否则 Sheet.Frame（zIndex + 1）会低于
+    // Sheet.Overlay 固定的 99999，遮罩盖住面板导致整屏置灰、点哪都关闭。
     <Sheet
       modal
       open={isOpen}
@@ -102,7 +220,6 @@ export function ConfigPanel() {
       }}
       snapPoints={[100]}
       dismissOnOverlayPress
-      zIndex={10000}
     >
       <Sheet.Overlay bg="rgba(0,0,0,.45)" />
       <Sheet.Frame
@@ -150,98 +267,7 @@ export function ConfigPanel() {
                 </XStack>
               </XStack>
 
-              <YStack gap="$3">
-                <SectionTitle>主题模式</SectionTitle>
-                <XStack gap="$2" flexWrap="wrap">
-                  {(['light', 'dark', 'system'] as ColorMode[]).map((mode) => (
-                    <ChoiceChip
-                      key={mode}
-                      label={MODE_LABELS[mode]}
-                      active={colorMode === mode}
-                      onPress={() => setColorMode(mode)}
-                    />
-                  ))}
-                </XStack>
-              </YStack>
-
-              <YStack gap="$3">
-                <SectionTitle>品牌色</SectionTitle>
-                <XStack gap="$2" flexWrap="wrap">
-                  {(Object.keys(brandPresets) as BrandPreset[]).map((preset) => (
-                    <ChoiceChip
-                      key={preset}
-                      label={BRAND_LABELS[preset]}
-                      color={brandPresets[preset]}
-                      active={config.brandPreset === preset}
-                      onPress={() => setBrandPreset(preset)}
-                    />
-                  ))}
-                </XStack>
-                <XStack height={8} rounded={999} bg={brandColor as any} width="100%" />
-              </YStack>
-
-              <YStack gap="$3">
-                <SectionTitle>密度</SectionTitle>
-                <XStack gap="$2" flexWrap="wrap">
-                  <ChoiceChip
-                    label="舒适"
-                    active={config.density === 'comfortable'}
-                    onPress={() => setDensity('comfortable')}
-                  />
-                  <ChoiceChip
-                    label="紧凑"
-                    active={config.density === 'compact'}
-                    onPress={() => setDensity('compact')}
-                  />
-                </XStack>
-              </YStack>
-
-              <YStack gap="$3">
-                <SectionTitle>吸顶头部</SectionTitle>
-                <XStack gap="$2" flexWrap="wrap">
-                  <ChoiceChip
-                    label="开启"
-                    active={config.stickyHeader}
-                    onPress={() => setStickyHeader(true)}
-                  />
-                  <ChoiceChip
-                    label="关闭"
-                    active={!config.stickyHeader}
-                    onPress={() => setStickyHeader(false)}
-                  />
-                </XStack>
-              </YStack>
-
-              <YStack gap="$3">
-                <SectionTitle>内容最大宽度</SectionTitle>
-                <XStack gap="$2" flexWrap="wrap">
-                  {WIDTH_OPTIONS.map((opt) => (
-                    <ChoiceChip
-                      key={opt.label}
-                      label={opt.label}
-                      active={config.contentMaxWidth === opt.value}
-                      onPress={() => updateConfig({ contentMaxWidth: opt.value })}
-                    />
-                  ))}
-                </XStack>
-              </YStack>
-
-              <XStack
-                mt="$2"
-                height={44}
-                rounded={8}
-                borderWidth={1}
-                borderColor="$borderColor"
-                items="center"
-                justify="center"
-                cursor="pointer"
-                hoverStyle={{ bg: '$backgroundHover' }}
-                onPress={resetConfig}
-              >
-                <Text fontSize={14} fontWeight="500" color="$gray11">
-                  恢复默认设置
-                </Text>
-              </XStack>
+              {body}
             </YStack>
           </ScrollView>
         </YStack>

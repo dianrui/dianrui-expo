@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Text, XStack, YStack } from 'tamagui'
 
 import { PageBreadcrumb } from '@/components/PageBreadcrumb'
+import { FormActions } from '@/components/kit/FormActions'
 import { AppInput } from '@/components/form/Input'
 import { AppTextArea } from '@/components/form/TextArea'
 import { AppButton } from '@/components/ui/Button'
@@ -718,7 +719,7 @@ export default function RoleEditPage() {
 
   return (
     <YStack gap={20} width="100%">
-      <PageBreadcrumb pageTitle={title}  hideTitle />
+      <PageBreadcrumb pageTitle={title} />
 
       <XStack
         justify="space-between"
@@ -728,23 +729,20 @@ export default function RoleEditPage() {
         width="100%"
       >
         <YStack gap={4}>
-          <Text fontSize={24} fontWeight="700" color="$color" letterSpacing={-0.4}>
-            {title}
-          </Text>
           <Text fontSize={13} color="$gray10">
             {editing
               ? `ID ${roleId} · 菜单权限按源站分组配置`
               : '填写角色信息，并按分组分配菜单权限'}
           </Text>
         </YStack>
-        <XStack gap={8}>
+        <FormActions>
           <AppButton size="sm" variant="outline" onPress={goList}>
             返回
           </AppButton>
           <AppButton size="sm" disabled={!canSave} onPress={() => void handleSave()}>
             {saving ? '保存中…' : '保存'}
           </AppButton>
-        </XStack>
+        </FormActions>
       </XStack>
 
       {error && loadState !== 'error' ? (

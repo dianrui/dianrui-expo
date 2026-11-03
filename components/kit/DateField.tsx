@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { Platform, useWindowDimensions } from 'react-native'
+import DateTimePicker from '@react-native-community/datetimepicker'
 import {
   ChevronDown,
   ChevronLeft,
@@ -9,9 +11,14 @@ import {
 } from 'lucide-react-native'
 import { Input as TInput, Popover, Text, XStack, YStack } from 'tamagui'
 
+import { AppSheet } from '@/components/kit/AppSheet'
+import { AppButton } from '@/components/ui/Button'
 import { webFieldOutlineReset } from '@/components/form/fieldStyle'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
+import { useThemeMode } from '@/context/ThemeContext'
 import { gray } from '@/theme/colors'
+import { TOUCH_HIT_SLOP, touchHeight } from '@/theme/layout'
 
 export type DateFieldMode = 'date' | 'month' | 'datetime'
 export type DateFieldSize = 'sm' | 'md'
@@ -245,6 +252,9 @@ export function DateField({
   size = 'md',
 }: DateFieldProps) {
   const { brandColor } = useTemplateConfig()
+  const { isPhone } = useBreakpoints()
+  const { resolvedTheme } = useThemeMode()
+  const { width: windowWidth } = useWindowDimensions()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<CalendarView>(mode === 'month' ? 'month' : 'day')
 
@@ -259,8 +269,17 @@ export function DateField({
     minute: parsed.minute,
     second: parsed.second,
   })
+  /** 原生日期选择器（仅手机 + date 模式）：iOS 走底部弹层，Android 走系统对话框 */
+  const [nativeOpen, setNativeOpen] = useState(false)
+  const [nativeValue, setNativeValue] = useState<Date>(parsed.date ?? today)
+  const useNativePicker = isPhone && Platform.OS !== 'web' && mode === 'date'
 
   const dims = fieldSizing[size]
+  // 手机：控件 44px 高，日历面板按屏宽收窄（320 上限），日期格子加高到 44。
+  const controlHeight = touchHeight(dims.height, isPhone)
+  const panelWidth = isPhone ? Math.min(320, Math.max(260, windowWidth - 32)) : PANEL_WIDTH
+  const dayCellHeight = isPhone ? 44 : DAY_CELL_HEIGHT
+  const dayChipSize = isPhone ? 32 : DAY_CHIP_SIZE
   const trimmed = value ? value.trim() : ''
   const filled = trimmed.length > 0
   const text = filled ? trimmed : placeholder ?? DEFAULT_PLACEHOLDER[mode]
@@ -447,12 +466,126 @@ export function DateField({
     )
   })()
 
+  // 手机端 date 模式改用系统日期选择器：比自绘日历更快，也符合平台习惯
+  if (useNativePicker) {
+    const openNative = () => {
+      if (disabled) return
+      setNativeValue(parsed.date ?? new Date())
+      setNativeOpen(true)
+    }
+
+    const commitNative = (date: Date) => {
+      const next = isoDay(date)
+      setNativeOpen(false)
+      if (next !== trimmed) onChange(next)
+    }
+
+    return (
+      <YStack width="100%" position="relative">
+        <XStack
+          width="100%"
+          height={controlHeight}
+          rounded={6}
+          borderWidth={1}
+          borderColor={((nativeOpen && !disabled) ? brandColor : '$borderColor') as any}
+          bg={(disabled ? '$gray3' : '$backgroundStrong') as any}
+          pl={dims.padX}
+          pr={dims.padX}
+          flexDirection="row"
+          items="center"
+          justify="space-between"
+          gap={6}
+          cursor={disabled ? 'not-allowed' : 'pointer'}
+          opacity={disabled ? 0.55 : 1}
+          onPress={openNative}
+          pressStyle={{ opacity: 0.7 }}
+          aria-label={text}
+        >
+          <Text
+            flex={1}
+            minW={0}
+            numberOfLines={1}
+            fontSize={isPhone ? 15 : 14}
+            color={(filled ? '$color' : '$placeholderColor') as any}
+          >
+            {text}
+          </Text>
+          <ChevronDown
+            size={12}
+            color={gray[600]}
+            strokeWidth={1.75}
+            opacity={showClear ? 0 : 1}
+          />
+        </XStack>
+
+        {showClear ? (
+          <XStack
+            position="absolute"
+            r={Math.max(dims.padX - 6, 2)}
+            t={0}
+            b={0}
+            width={isPhone ? 36 : 24}
+            items="center"
+            justify="center"
+            rounded={4}
+            cursor="pointer"
+            hitSlop={TOUCH_HIT_SLOP}
+            aria-label="清除日期"
+            onPress={() => onChange('')}
+            pressStyle={{ opacity: 0.6 }}
+          >
+            <X size={13} color={gray[500]} strokeWidth={2} />
+          </XStack>
+        ) : null}
+
+        {Platform.OS === 'android' && nativeOpen ? (
+          <DateTimePicker
+            value={nativeValue}
+            mode="date"
+            onChange={(event, date) => {
+              setNativeOpen(false)
+              if (event.type === 'set' && date) commitNative(date)
+            }}
+          />
+        ) : null}
+
+        {Platform.OS === 'ios' ? (
+          <AppSheet
+            open={nativeOpen}
+            onClose={() => setNativeOpen(false)}
+            title="选择日期"
+            footer={
+              <>
+                <AppButton variant="default" onPress={() => setNativeOpen(false)}>
+                  取消
+                </AppButton>
+                <AppButton variant="primary" onPress={() => commitNative(nativeValue)}>
+                  确定
+                </AppButton>
+              </>
+            }
+          >
+            <DateTimePicker
+              value={nativeValue}
+              mode="date"
+              display="spinner"
+              themeVariant={resolvedTheme === 'dark' ? 'dark' : 'light'}
+              onChange={(_event, date) => {
+                if (date) setNativeValue(date)
+              }}
+            />
+          </AppSheet>
+        ) : null}
+      </YStack>
+    )
+  }
+
   return (
     <YStack width="100%" position="relative">
       <Popover open={open} onOpenChange={handleOpenChange} placement="bottom-start">
         <Popover.Trigger
           width="100%"
-          height={dims.height}
+          height={controlHeight}
           rounded={6}
           borderWidth={1}
           borderColor={((open && !disabled) ? brandColor : '$borderColor') as any}
@@ -476,7 +609,7 @@ export function DateField({
             flex={1}
             minW={0}
             numberOfLines={1}
-            fontSize={14}
+            fontSize={isPhone ? 15 : 14}
             color={(filled ? '$color' : '$placeholderColor') as any}
           >
             {text}
@@ -490,7 +623,7 @@ export function DateField({
         </Popover.Trigger>
 
         <Popover.Content
-          width={PANEL_WIDTH}
+          width={panelWidth}
           items="stretch"
           p={0}
           rounded={10}
@@ -530,7 +663,7 @@ export function DateField({
                       <YStack
                         key={day.getTime()}
                         flex={1}
-                        height={DAY_CELL_HEIGHT}
+                        height={dayCellHeight}
                         items="center"
                         justify="center"
                         cursor="pointer"
@@ -539,9 +672,9 @@ export function DateField({
                         pressStyle={{ opacity: 0.7 }}
                       >
                         <YStack
-                          width={DAY_CHIP_SIZE}
-                          height={DAY_CHIP_SIZE}
-                          rounded={5}
+                          width={dayChipSize}
+                          height={dayChipSize}
+                          rounded={isPhone ? 8 : 5}
                           items="center"
                           justify="center"
                           borderWidth={isToday && !selected ? 1 : 0}
@@ -552,7 +685,7 @@ export function DateField({
                           }}
                         >
                           <Text
-                            fontSize={14}
+                            fontSize={isPhone ? 15 : 14}
                             color={
                               (selected
                                 ? ON_BRAND
@@ -610,7 +743,7 @@ export function DateField({
                       <YStack
                         key={month}
                         flex={1}
-                        height={PICKER_CELL_HEIGHT}
+                        height={isPhone ? 48 : PICKER_CELL_HEIGHT}
                         mx={2}
                         my={2}
                         items="center"
@@ -653,7 +786,7 @@ export function DateField({
                       <YStack
                         key={year}
                         flex={1}
-                        height={PICKER_CELL_HEIGHT}
+                        height={isPhone ? 48 : PICKER_CELL_HEIGHT}
                         mx={2}
                         my={2}
                         items="center"
@@ -722,11 +855,12 @@ export function DateField({
           r={Math.max(dims.padX - 6, 2)}
           t={0}
           b={0}
-          width={24}
+          width={isPhone ? 36 : 24}
           items="center"
           justify="center"
           rounded={4}
           cursor="pointer"
+          hitSlop={TOUCH_HIT_SLOP}
           aria-label="清除日期"
           onPress={() => {
             onChange('')

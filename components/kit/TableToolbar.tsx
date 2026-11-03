@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { useWindowDimensions } from 'react-native'
 import { Text, XStack } from 'tamagui'
 
 import { AppButton, type ButtonVariant } from '@/components/ui/Button'
 import { ToolbarIcons } from '@/components/kit/ToolbarIcons'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { usePageRefresh } from '@/context/PageRefreshContext'
 
 /**
  * Table toolbar: batch actions on the left, icon group on the right —
@@ -58,8 +59,12 @@ export function TableToolbar({
   selectedCount,
   selectedText,
 }: TableToolbarProps) {
-  const { width } = useWindowDimensions()
-  const mobile = width < MOBILE_BREAKPOINT
+  const { isPhone } = useBreakpoints()
+  const mobile = isPhone
+
+  // 工具栏自带「刷新」，顺手把它注册成页面下拉刷新：40 多个列表页
+  // 不用逐页改代码就获得了下拉刷新能力。
+  usePageRefresh(onRefresh)
 
   const showExportIcon = showExport && Boolean(onExport)
   const showDensityIcon = showDensity && Boolean(onToggleDensity)

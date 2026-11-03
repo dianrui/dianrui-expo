@@ -64,7 +64,7 @@ Page(title, extra=周期切换)
 
 | 参考实现 | 本项目 kit | 说明 |
 |---|---|---|
-| `<Page title description>` + `#extra` | `PageShell` | 标题 24/600，右侧面包屑为「菜单分组 / 页面标题」（分组见 `navigation/breadcrumb`），`extra` 放页头按钮 |
+| `<Page title description>` + `#extra` | `PageShell` | 页头不再渲染大标题：左侧为「菜单分组 / 页面标题」面包屑（分组见 `navigation/breadcrumb`），描述在其下，`extra` 放右侧页头按钮 |
 | `<Card :bordered="false" rounded-xl shadow-sm>` | `CardBox` | 白底、圆角 12、1px 边框、轻阴影 |
 | `a-form layout="horizontal"` | `FilterCard` + `FilterRow` | 标签 92px、控件 flex、移动端标签 84px |
 | `a-input` | `AppInput`（Tamagui `Input`） | 高 32(中)/28(small)，清空按钮 |
@@ -97,7 +97,7 @@ Page(title, extra=周期切换)
 
 - 卡片间距 24；卡片内边距 24（移动 16）；表格卡 body `8 / 16 / 16`。
 - 表单栅格：1 列（<768）、2 列（≥768）、3 列（≥1280），`gap-x: 24`、`gap-y: 20`。
-- 数值/表格字号 14；次要说明 12；卡片标题 16/600；页标题 24/600。
+- 数值/表格字号 14；次要说明 12；卡片标题 16/600；页面标题走页头面包屑（末级加深），页面内不再单独渲染 24/600 大标题。
 - 断点：移动 <768，宽屏表格 ≥900。
 
 ## 4. 表格契约（DataTable）
@@ -106,6 +106,7 @@ Page(title, extra=周期切换)
 - 行：上下 padding 12、左右 8，底部分隔线，`hover` 背景 `$backgroundHover`。
 - 列：`title / key / width / align / render`；最后一列为「操作」，**内容靠左对齐**（`align` 固定为 `left`），**横向滚动时固定在表格右边缘**（`fixed: 'right'` 由 kit 默认开启，无需页面传递），链接式按钮（`variant="link"`），危险操作用红色。
 - 固定列：`fixed: 'right'` 的列钉在右边缘，滚动时始终可见；只有排在最后的连续固定列生效（操作列默认固定）。
+- 铺满：`<DataTable fill />` 把卡片可用宽度按列宽比例分给每一列——容器变宽时整体拉开（右侧不留空），变窄时先从各列余量里扣（`minWidth`，不写按 72% 兜底），连最小宽度都放不下才退回横向滚动。窄表格（列宽合计小于容器）应当加 `fill`，表头此时最多折两行。
 - 空态：居中「暂无数据」，保持表头。
 - 密度：`small`（默认）/ `middle`，影响行 padding。
 - 窄屏（<900）：退化为标签-值卡片列表（保持现有实现），不横向滚动。

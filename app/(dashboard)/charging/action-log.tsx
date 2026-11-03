@@ -102,7 +102,7 @@ function ActionLogContent() {
 
   const [detailRow, setDetailRow] = useState<ActionLogRow | null>(null)
 
-  const load = useCallback(async (query: ActionLogQuery) => {
+  const load = useCallback(async (query: ActionLogQuery, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -113,7 +113,9 @@ function ActionLogContent() {
         status: query.status || undefined,
         title: query.title.trim() || undefined,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
       setPageSize(query.pageSize)
@@ -370,6 +372,8 @@ function ActionLogContent() {
           pageSizeOptions={PAGE_SIZE_OPTIONS}
           onPrev={() => reload(Math.max(1, page - 1))}
           onNext={() => reload(Math.min(pages, page + 1))}
+          loadedCount={rows.length}
+          onLoadMore={() => void load({ ...applied, page: page + 1, pageSize }, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => reload(1, size)}
         />

@@ -17,9 +17,12 @@ import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { PortalProvider, TamaguiProvider, Theme } from 'tamagui'
 
+import { AlarmPolicyProvider } from '@/context/AlarmPolicyContext'
 import { AuthProvider } from '@/context/AuthContext'
+import { BreakpointsProvider } from '@/context/BreakpointsContext'
 import { TemplateConfigProvider } from '@/context/TemplateConfigContext'
 import { ThemeModeProvider, useThemeMode } from '@/context/ThemeContext'
 import { tamaguiConfig } from '@/tamagui.config'
@@ -98,13 +101,19 @@ export default function RootLayout() {
   if (!loaded) return null
 
   return (
-    <ThemeModeProvider>
-      <AuthProvider>
-        <TemplateConfigProvider>
-          <RootProviders />
-        </TemplateConfigProvider>
-      </AuthProvider>
-    </ThemeModeProvider>
+    <SafeAreaProvider>
+      <ThemeModeProvider>
+        <AuthProvider>
+          <TemplateConfigProvider>
+            <BreakpointsProvider>
+              <AlarmPolicyProvider>
+                <RootProviders />
+              </AlarmPolicyProvider>
+            </BreakpointsProvider>
+          </TemplateConfigProvider>
+        </AuthProvider>
+      </ThemeModeProvider>
+    </SafeAreaProvider>
   )
 }
 

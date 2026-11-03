@@ -48,3 +48,7 @@ app-example
 build-android/
 .verify/
 .tmp-verify*/
+
+# 本地勘察/截图脚本产物
+.recon/
+

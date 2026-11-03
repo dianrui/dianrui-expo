@@ -2,8 +2,11 @@ import type { ReactNode } from 'react'
 import { Package } from 'lucide-react-native'
 import { Button as TButton, Spinner, Text } from 'tamagui'
 
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { useThemeMode } from '@/context/ThemeContext'
+import { tapFeedback } from '@/lib/haptics'
+import { touchHeight } from '@/theme/layout'
 import { error, gray } from '@/theme/colors'
 
 export type ButtonSize = 'xs' | 'sm' | 'md'
@@ -142,22 +145,33 @@ export function AppButton({
 }: AppButtonProps) {
   const sizing = sizeStyles[size]
   const { resolvedTheme } = useThemeMode()
+  const { isPhone } = useBreakpoints()
   const { brandColor } = useTemplateConfig()
   const dark = resolvedTheme === 'dark'
   const palette = resolvePalette(variant, danger, dark, brandColor)
   const isDisabled = disabled || loading
   // `sm` / `md` carry the site-wide 32px control height; `height` overrides it
   // for rows built from smaller fields (e.g. 28px `size="sm"` inputs).
-  const controlHeight = height ?? sizing.height
+  // 手机上统一抬到 44px：32px 的按钮低于 iOS HIG / Material 的触控下限。
+  const controlHeight = touchHeight(height ?? sizing.height, isPhone)
+  // 手机上小号按钮的字号也抬一档，避免 44px 高、12px 字的“空壳按钮”。
+  const labelFontSize = isPhone && sizing.fontSize < 13 ? 13 : sizing.fontSize
   // `default` / `outline` have a light background, so a muted foreground is fine;
   // every other variant carries its own text color.
   const foreground = palette.text
+  // 主操作 / 危险操作用轻触感反馈，普通按钮不震（避免整页按钮都在抖）
+  const withHaptics = variant === 'primary' || variant === 'danger' || danger
+  const handlePress = () => {
+    if (!onPress) return
+    if (withHaptics) tapFeedback()
+    onPress()
+  }
 
   return (
     <TButton
       unstyled
       disabled={isDisabled}
-      onPress={isDisabled ? undefined : onPress}
+      onPress={isDisabled ? undefined : handlePress}
       width={block ? '100%' : undefined}
       height={controlHeight}
       minH={controlHeight}
@@ -182,9 +196,10 @@ export function AppButton({
         startIcon
       )}
       <Text
-        fontSize={sizing.fontSize}
+        maxFontSizeMultiplier={1.3}
+        fontSize={labelFontSize}
         fontWeight="500"
-        lineHeight={sizing.fontSize + 6}
+        lineHeight={labelFontSize + 6}
         color={foreground as never}
         numberOfLines={1}
       >

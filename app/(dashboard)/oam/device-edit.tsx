@@ -14,28 +14,28 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Spinner, Text, XStack, YStack } from 'tamagui'
 
 import { PageShell } from '@/components/PageShell'
+import { FormActions } from '@/components/kit/FormActions'
+import { useUnsavedGuard } from '@/components/kit/useUnsavedGuard'
 import { CardBox } from '@/components/kit/TableShell'
 import { FormItem } from '@/components/kit/FormItem'
 import { EmptyState } from '@/components/kit/EmptyState'
-import { AppModal } from '@/components/kit/Modal'
+import { StationSelectField, type StationChoice } from '@/components/StationSelectModal'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect } from '@/components/form/Select'
-import { Checkbox } from '@/components/form/Checkbox'
 import { AppButton } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
 import { request } from '@/lib/api/client'
+import { getAllSites } from '@/lib/api/sites'
 import {
   addDevice,
   addDeviceValues,
   getDeviceDetail,
   getDeviceTypes,
   getHardwareModel,
-  getPowerstationList,
   updateDevice,
   updateDeviceValues,
   type DeviceDynamicField,
   type DevicePayload,
-  type DeviceStationOption,
   type DeviceTypeOption,
   type HardwareModelOption,
 } from '@/lib/api/device-edit'
@@ -196,85 +196,6 @@ function FormGrid({ children }: { children: ReactNode }) {
   )
 }
 
-/** 所属电站多选（AntD `Select mode="tags"` 的 kit 替代：弹窗 + Checkbox 列表） */
-function StationPickerModal({
-  onClose,
-  onConfirm,
-  open,
-  options,
-  selected,
-}: {
-  onClose: () => void
-  onConfirm: (uuids: string[]) => void
-  open: boolean
-  options: DeviceStationOption[]
-  selected: string[]
-}) {
-  const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState<string[]>(selected)
-
-  useEffect(() => {
-    if (open) {
-      setDraft(selected)
-      setQuery('')
-    }
-  }, [open, selected])
-
-  const keyword = query.trim().toLowerCase()
-  const filtered = keyword
-    ? options.filter((option) => {
-        const name = option.name.toLowerCase()
-        const province = (option.province ?? '').toLowerCase()
-        return name.includes(keyword) || province.includes(keyword)
-      })
-    : options
-
-  const toggle = (uuid: string) =>
-    setDraft((prev) =>
-      prev.includes(uuid) ? prev.filter((item) => item !== uuid) : [...prev, uuid]
-    )
-
-  return (
-    <AppModal
-      open={open}
-      onClose={onClose}
-      title="选择所属电站"
-      width={520}
-      footer={
-        <>
-          <AppButton variant="default" onPress={onClose}>
-            取消
-          </AppButton>
-          <AppButton variant="primary" onPress={() => onConfirm(draft)}>
-            确定
-          </AppButton>
-        </>
-      }
-    >
-      <AppInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="搜索电站名称或省份"
-        allowClear
-      />
-      <YStack gap={10} maxH={360} overflow="scroll" width="100%">
-        {filtered.length === 0 ? (
-          <EmptyState text="没有匹配的电站" compact />
-        ) : (
-          filtered.map((option) => (
-            <Checkbox
-              key={option.uuid}
-              label={option.province ? `${option.name}（${option.province}）` : option.name}
-              checked={draft.includes(option.uuid)}
-              onChange={() => toggle(option.uuid)}
-            />
-          ))
-        )}
-      </YStack>
-    </AppModal>
-  )
-}
-
 export default function DeviceEditPage() {
   const router = useRouter()
   const params = useLocalSearchParams<{ id?: string }>()
@@ -283,24 +204,44 @@ export default function DeviceEditPage() {
 
   const [basic, setBasic] = useState<BasicForm>(DEFAULT_BASIC)
   const [deviceTypes, setDeviceTypes] = useState<DeviceTypeOption[]>([])
-  const [stations, setStations] = useState<DeviceStationOption[]>([])
+  /** 弹窗里本次选中的电站（未选过则为 null，编辑时回落到详情里的电站名称） */
+  const [station, setStation] = useState<StationChoice | null>(null)
+  /** 全部候选电站（与原站同一数据源，顺序一致；弹窗搜索 / 翻页都在本地） */
+  const [sites, setSites] = useState<StationChoice[]>([])
+  const [sitesLoading, setSitesLoading] = useState(false)
+  const [sitesError, setSitesError] = useState<null | string>(null)
   const [modelOptions, setModelOptions] = useState<HardwareModelOption[]>([])
   const [dynamicFields, setDynamicFields] = useState<DeviceDynamicField[]>([])
   const [paramValues, setParamValues] = useState<Record<string, string>>({})
   const [existingValues, setExistingValues] = useState<Record<string, { id: string }>>({})
-  const [stationName, setStationName] = useState('')
   const [loading, setLoading] = useState(true)
   const [hardwareLoading, setHardwareLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [typesError, setTypesError] = useState<null | string>(null)
-  const [stationsError, setStationsError] = useState<null | string>(null)
   const [detailError, setDetailError] = useState<null | string>(null)
   const [hardwareError, setHardwareError] = useState<null | string>(null)
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
   const [reloadToken, setReloadToken] = useState(0)
-  const [stationPickerOpen, setStationPickerOpen] = useState(false)
   const hardwareSeq = useRef(0)
+  /** 保存成功后的主动跳转不触发「未保存」拦截 */
+  const bypassLeaveRef = useRef(false)
+  const snapshotRef = useRef('')
+
+  // 首屏数据加载完成后记录一次快照，用来判断「有没有未保存的改动」
+  useEffect(() => {
+    if (snapshotRef.current || loading || hardwareLoading) return
+    snapshotRef.current = JSON.stringify({ basic, paramValues, station })
+  }, [basic, hardwareLoading, loading, paramValues, station])
+
+  const dirty = useMemo(
+    () =>
+      !bypassLeaveRef.current &&
+      snapshotRef.current !== '' &&
+      JSON.stringify({ basic, paramValues, station }) !== snapshotRef.current,
+    [basic, paramValues, station]
+  )
+  const { dialog: unsavedDialog } = useUnsavedGuard(dirty, bypassLeaveRef)
 
   const loadHardware = useCallback(async (type: string) => {
     const seq = hardwareSeq.current + 1
@@ -327,34 +268,37 @@ export default function DeviceEditPage() {
     ;(async () => {
       setLoading(true)
       setTypesError(null)
-      setStationsError(null)
       setDetailError(null)
       setError(null)
       setNotice(null)
       try {
-        const [typesResult, stationsResult] = await Promise.allSettled([
-          getDeviceTypes(),
-          getPowerstationList(),
-        ])
-        if (cancelled) return
+        // 电站候选与设备类型一起取：电站列表与原站「所属电站」同源，顺序一致
+        setSitesLoading(true)
+        setSitesError(null)
+        void getAllSites()
+          .then((list) => {
+            if (!cancelled) setSites(list)
+          })
+          .catch((err) => {
+            if (!cancelled) {
+              setSites([])
+              setSitesError(`电站列表加载失败：${errorText(err)}`)
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setSitesLoading(false)
+          })
 
         let types: DeviceTypeOption[] = []
-        if (typesResult.status === 'fulfilled') {
-          types = Array.isArray(typesResult.value) ? typesResult.value : []
+        try {
+          const list = await getDeviceTypes()
+          types = Array.isArray(list) ? list : []
           setDeviceTypes(types)
           if (types.length === 0) setTypesError('设备类型列表为空，暂时无法新增设备。')
-        } else {
-          setTypesError(`设备类型加载失败：${errorText(typesResult.reason)}`)
+        } catch (err) {
+          if (!cancelled) setTypesError(`设备类型加载失败：${errorText(err)}`)
         }
-
-        if (stationsResult.status === 'fulfilled') {
-          const list = Array.isArray(stationsResult.value) ? stationsResult.value : []
-          setStations(list)
-          if (list.length === 0) setStationsError('电站列表为空，暂时无法选择所属电站。')
-        } else {
-          setStations([])
-          setStationsError(`电站列表加载失败：${errorText(stationsResult.reason)}`)
-        }
+        if (cancelled) return
 
         if (editing) {
           try {
@@ -365,6 +309,8 @@ export default function DeviceEditPage() {
               setDetailError('未找到该设备，无法编辑。')
               return
             }
+            const savedStations = normalizeStationIds(device.powerstationuuid)
+            const savedStationName = toText(device.powerStationName)
             setBasic({
               acquisitionfrequency: toText(device.acquisitionfrequency),
               alarmstate: toText(device.alarmstate),
@@ -377,11 +323,19 @@ export default function DeviceEditPage() {
               modeluuid: toText(device.modeluuid),
               name: toText(device.name),
               photovoltaicdevicetype: toText(device.photovoltaicdevicetype),
-              powerstationuuids: normalizeStationIds(device.powerstationuuid),
+              powerstationuuids: savedStations,
               sn: toText(device.sn),
               usagestatus: toText(device.usagestatus),
             })
-            setStationName(toText(device.powerStationName))
+            setStation(
+              savedStations.length > 0 || savedStationName
+                ? {
+                    address: '',
+                    name: savedStationName,
+                    uuid: savedStations[0] ?? '',
+                  }
+                : null
+            )
 
             const savedIds: Record<string, { id: string }> = {}
             const savedParams: Record<string, string> = {}
@@ -405,6 +359,7 @@ export default function DeviceEditPage() {
         } else {
           const firstType = types[0]?.name ?? ''
           setBasic({ ...DEFAULT_BASIC, dynamictype: firstType })
+          setStation(null)
           if (!firstType) {
             setDetailError('未获取到设备类型，无法新增设备。')
             return
@@ -444,20 +399,13 @@ export default function DeviceEditPage() {
     [modelOptions]
   )
 
-  const selectedStationNames = useMemo(
-    () =>
-      stations
-        .filter((station) => basic.powerstationuuids.includes(station.uuid))
-        .map((station) => station.name),
-    [basic.powerstationuuids, stations]
-  )
-
   /** 源站 `pageTitle`：编辑时优先展示设备名称，新增为「新建设备」 */
   const pageTitle = editing ? basic.name || '基本信息' : '新建设备'
 
   const handleTypeChange = (type: string) => {
     if (editing || type === basic.dynamictype) return
     setBasic({ ...DEFAULT_BASIC, dynamictype: type })
+    setStation(null)
     setModelOptions([])
     setDynamicFields([])
     setParamValues({})
@@ -569,6 +517,7 @@ export default function DeviceEditPage() {
       }
 
       setNotice('保存成功！')
+      bypassLeaveRef.current = true
       if (editing) {
         if (Platform.OS === 'web') router.push('/oam/device' as any)
         else router.back()
@@ -577,7 +526,7 @@ export default function DeviceEditPage() {
       setBasic((prev) => ({ ...DEFAULT_BASIC, dynamictype: prev.dynamictype }))
       setParamValues({})
       setExistingValues({})
-      setStationName('')
+      setStation(null)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -609,17 +558,10 @@ export default function DeviceEditPage() {
         ? (hardwareError ?? '该设备类型暂无可选型号')
         : undefined
 
-  const stationLabel =
-    selectedStationNames.length > 0
-      ? selectedStationNames.join('、')
-      : editing && stationName
-        ? stationName
-        : ''
-
   return (
     <PageShell title={pageTitle}>
+      {unsavedDialog}
       {typesError ? <Alert variant="warning" title="设备类型" message={typesError} /> : null}
-      {stationsError ? <Alert variant="warning" title="电站列表" message={stationsError} /> : null}
       {error ? <Alert variant="error" title="操作失败" message={error} /> : null}
       {notice ? <Alert variant="success" title="提示" message={notice} /> : null}
 
@@ -668,35 +610,19 @@ export default function DeviceEditPage() {
                 />
               </FormItem>
 
-              <FormItem label="所属电站" horizontal>
-                <XStack
-                  height={32}
-                  minH={32}
-                  width="100%"
-                  items="center"
-                  gap={8}
-                  px={11}
-                  rounded={6}
-                  borderWidth={1}
-                  borderColor="$borderColor"
-                  bg="$backgroundStrong"
-                  cursor="pointer"
-                  onPress={() => setStationPickerOpen(true)}
-                  hoverStyle={{ borderColor: '$borderColorHover' }}
-                >
-                  <Text
-                    flex={1}
-                    minW={0}
-                    fontSize={14}
-                    color={stationLabel ? '$color' : '$gray9'}
-                    numberOfLines={1}
-                  >
-                    {stationLabel || '所属电站'}
-                  </Text>
-                  <Text fontSize={10} color="$gray10">
-                    ▾
-                  </Text>
-                </XStack>
+              <FormItem label="所属电站" horizontal hint={sitesError ?? undefined}>
+                <StationSelectField
+                  value={station}
+                  ariaLabel="选择所属电站"
+                  loading={sitesLoading}
+                  listError={sitesError}
+                  placeholder="请选择"
+                  stations={sites}
+                  onChange={(next) => {
+                    setStation(next)
+                    updateBasic({ powerstationuuids: next ? [next.uuid] : [] })
+                  }}
+                />
               </FormItem>
 
               <FormItem label="设备SN号" required horizontal>
@@ -841,8 +767,8 @@ export default function DeviceEditPage() {
             )}
           </CardBox>
 
-          {/* 底部操作条 */}
-          <XStack width="100%" justify="flex-end" gap={8}>
+          {/* 底部操作条：手机上吸底，桌面保持行内右对齐 */}
+          <FormActions>
             <AppButton variant="default" onPress={backToList}>
               取消
             </AppButton>
@@ -854,20 +780,9 @@ export default function DeviceEditPage() {
             >
               保存
             </AppButton>
-          </XStack>
+          </FormActions>
         </>
       )}
-
-      <StationPickerModal
-        open={stationPickerOpen}
-        options={stations}
-        selected={basic.powerstationuuids}
-        onClose={() => setStationPickerOpen(false)}
-        onConfirm={(uuids) => {
-          updateBasic({ powerstationuuids: uuids })
-          setStationPickerOpen(false)
-        }}
-      />
     </PageShell>
   )
 }

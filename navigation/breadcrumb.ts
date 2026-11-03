@@ -14,6 +14,7 @@ function rulesFromNav(items: NavItem[]): BreadcrumbGroupRule[] {
  * 上开放的分析与统计页。它们归到所属菜单分组，避免面包屑只剩页面标题。
  */
 const HIDDEN_RULES: BreadcrumbGroupRule[] = [
+  { group: '电站管理', prefix: '/oam/boards' },
   { group: '电站管理', prefix: '/oam/station' },
   { group: '电站管理', prefix: '/oam/device' },
   { group: '电站管理', prefix: '/oam/string' },

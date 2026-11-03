@@ -43,6 +43,8 @@ type AuthContextValue = {
   clearError: () => void
   error: null | string
   platform: AppPlatform
+  /** 登录页切换「登录平台」：站点名称、请求平台头随选中项即时切换。 */
+  selectPlatform: (platform: AppPlatform) => void
   signIn: (input: {
     password: string
     platform: AppPlatform
@@ -142,6 +144,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession])
 
+  /**
+   * 登录页只选平台、还没提交账号密码时也要生效：站点名称（电睿营账平台 /
+   * 电睿运维平台）与请求平台头立刻跟随选择，并记住，下次打开仍是这个平台。
+   */
+  const selectPlatform = useCallback((next: AppPlatform) => {
+    setPlatform(next)
+    setApiPlatform(next)
+    void AsyncStorage.setItem(PLATFORM_KEY, next).catch(() => null)
+  }, [])
+
   const signIn = useCallback(
     async (input: { password: string; platform: AppPlatform; username: string }) => {
       setError(null)
@@ -184,12 +196,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError: () => setError(null),
       error,
       platform,
+      selectPlatform,
       signIn,
       signOut,
       status,
       user,
     }),
-    [error, platform, signIn, signOut, status, user]
+    [error, platform, selectPlatform, signIn, signOut, status, user]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

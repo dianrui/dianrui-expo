@@ -9,8 +9,10 @@ import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { useSessionState } from '@/lib/useSessionState'
 import { TableTabs } from '@/components/kit/TableTabs'
 import { TableToolbar } from '@/components/kit/TableToolbar'
+import { ImageSourceSheet, type ImageSource } from '@/components/kit/ImageSourceSheet'
 import { AppModal, ConfirmModal } from '@/components/kit/Modal'
 import { Tag } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
@@ -18,7 +20,10 @@ import { AppSelect } from '@/components/form/Select'
 import { AppTextArea } from '@/components/form/TextArea'
 import { AppButton } from '@/components/ui/Button'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
+import { useAlarmPolicy } from '@/context/AlarmPolicyContext'
+import { pickFromCamera, pickFromLibrary } from '@/lib/imagePicker'
 import {
   deleteDevice,
   getDevicePage,
@@ -289,6 +294,8 @@ function StringConfigModal({
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
   const [uploadingKey, setUploadingKey] = useState<null | string>(null)
+  /** 待选择来源的上传目标行 */
+  const [uploadTarget, setUploadTarget] = useState<null | StringRow>(null)
   const [previewUrl, setPreviewUrl] = useState('')
 
   // 批量配置
@@ -431,29 +438,56 @@ function StringConfigModal({
     setRemarkKey(null)
   }
 
-  /** 组串图纸上传：jpg/png，≤10MB，上传后把附件 id + 地址写回当前行。 */
-  const handleUploadDrawing = async (row: StringRow) => {
+  /** 组串图纸上传：先在「拍照 / 相册 / 文件」里选来源，再上传并写回当前行。 */
+  const handleUploadDrawing = (row: StringRow) => {
     if (uploadingKey) return
     setError(null)
     setNotice(null)
+    setUploadTarget(row)
+  }
+
+  const runUpload = async (source: ImageSource) => {
+    const row = uploadTarget
+    setUploadTarget(null)
+    if (!row) return
+    setError(null)
+    setNotice(null)
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png'],
-        multiple: false,
-        copyToCacheDirectory: true,
-        base64: false,
-      })
-      if (result.canceled) return
-      const asset = result.assets?.[0]
-      if (!asset) return
-      if (asset.size && asset.size > 10 * 1024 * 1024) {
+      let picked: { uri: string; name: string; mimeType: string; size?: number; file?: File } | null =
+        null
+
+      if (source === 'camera') {
+        picked = await pickFromCamera()
+      } else if (source === 'library') {
+        picked = await pickFromLibrary()
+      } else {
+        const result = await DocumentPicker.getDocumentAsync({
+          type: ['image/jpeg', 'image/png'],
+          multiple: false,
+          copyToCacheDirectory: true,
+          base64: false,
+        })
+        if (result.canceled) return
+        const asset = result.assets?.[0]
+        if (!asset) return
+        picked = {
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType ?? 'image/jpeg',
+          size: asset.size,
+          file: asset.file,
+        }
+      }
+      if (!picked) return
+
+      if (picked.size && picked.size > 10 * 1024 * 1024) {
         setError('图纸大小不能超过 10 兆')
         return
       }
-      const mimeType = asset.mimeType ?? 'image/jpeg'
+      const mimeType = picked.mimeType ?? 'image/jpeg'
       if (
         !['image/jpeg', 'image/png'].includes(mimeType) &&
-        !/\.(jpe?g|png)$/i.test(asset.name)
+        !/\.(jpe?g|png)$/i.test(picked.name)
       ) {
         setError('仅支持 JPG / PNG 格式的图纸')
         return
@@ -461,10 +495,10 @@ function StringConfigModal({
 
       setUploadingKey(row.key)
       const data = await uploadStringDrawing({
-        file: asset.file,
+        file: picked.file,
         mimeType,
-        name: asset.name,
-        uri: asset.uri,
+        name: picked.name,
+        uri: picked.uri,
       })
       const id = Object.keys(data ?? {})[0]
       if (!id) throw new Error('上传接口未返回附件 id')
@@ -795,6 +829,13 @@ function StringConfigModal({
 
   return (
     <>
+      <ImageSourceSheet
+        open={uploadTarget !== null}
+        onClose={() => setUploadTarget(null)}
+        onSelect={(source) => void runUpload(source)}
+        title="上传组串图纸"
+      />
+
       <AppModal
       open={open}
       onClose={onClose}
@@ -987,6 +1028,7 @@ function StringConfigModal({
 
 export default function DeviceListPage() {
   const router = useRouter()
+  const { getPolicy, isWhitelisted } = useAlarmPolicy()
 
   const [types, setTypes] = useState<DeviceType[]>(FALLBACK_TYPES)
   const [activeType, setActiveType] = useState('Inverter')
@@ -1000,7 +1042,7 @@ export default function DeviceListPage() {
   const [error, setError] = useState<null | string>(null)
   const [notice, setNotice] = useState<null | string>(null)
 
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useSessionState<Filters>('oam.device.filters', EMPTY_FILTERS)
   const [checked, setChecked] = useState<string[]>([])
   const [tableSize, setTableSize] = useState<'middle' | 'small'>('middle')
 
@@ -1029,7 +1071,13 @@ export default function DeviceListPage() {
   )
 
   const load = useCallback(
-    async (current: number, size: number, next: Filters, title: string) => {
+    async (
+      current: number,
+      size: number,
+      next: Filters,
+      title: string,
+      options?: { append?: boolean }
+    ) => {
       setLoading(true)
       setError(null)
       try {
@@ -1046,7 +1094,10 @@ export default function DeviceListPage() {
           // 源站按设备类型的中文标题过滤（Inverter -> 逆变器）
           title,
         })
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        // 手机「加载更多」：追加到已有列表，不跳回顶部
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(current)
       } catch (err) {
@@ -1072,7 +1123,7 @@ export default function DeviceListPage() {
       } catch (err) {
         if (!cancelled) setError(errorMessage(err))
       }
-      if (!cancelled) await load(1, DEFAULT_PAGE_SIZE, EMPTY_FILTERS, '逆变器')
+      if (!cancelled) await load(1, DEFAULT_PAGE_SIZE, filters, '逆变器')
     })()
     return () => {
       cancelled = true
@@ -1268,12 +1319,27 @@ export default function DeviceListPage() {
       {
         key: 'alarmstate',
         title: '状态',
-        width: 80,
-        render: (row) => (
-          <Tag variant={ALARM_TAGS[row.alarmstate] ?? 'default'}>
-            {ALARM_LABELS[row.alarmstate] ?? display(row.alarmstate)}
-          </Tag>
-        ),
+        width: 140,
+        render: (row) => {
+          const whitelisted = isWhitelisted(row.sn)
+          const policy = getPolicy(row.sn)
+          return (
+            <XStack items="center" gap={6} flexWrap="wrap">
+              {!whitelisted || row.alarmstate !== 'Alarm' ? (
+                <Tag variant={ALARM_TAGS[row.alarmstate] ?? 'default'}>
+                  {ALARM_LABELS[row.alarmstate] ?? display(row.alarmstate)}
+                </Tag>
+              ) : null}
+              {whitelisted ? (
+                <Tag variant="processing">免告警</Tag>
+              ) : policy?.minLevel && policy.minLevel !== '全部' ? (
+                <Tag size="sm" variant="warning">
+                  {policy.minLevel === '紧急' ? '仅紧急' : '重要及以上'}
+                </Tag>
+              ) : null}
+            </XStack>
+          )
+        },
       },
       {
         key: 'usagestatus',
@@ -1478,7 +1544,7 @@ export default function DeviceListPage() {
         ) : null}
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState message={error} onRetry={() => void load(page, pageSize, filters, activeTitle)} />
           </YStack>
         ) : null}
 
@@ -1501,6 +1567,10 @@ export default function DeviceListPage() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() =>
+            void load(page + 1, pageSize, filters, activeTitle, { append: true })
+          }
           onPageChange={(next) => void load(next, pageSize, filters, activeTitle)}
           onPageSizeChange={(size) => {
             setPageSize(size)

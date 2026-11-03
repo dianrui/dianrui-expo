@@ -119,7 +119,7 @@ function LoginLogView() {
   const [columnOpen, setColumnOpen] = useState(false)
   const [draftKeys, setDraftKeys] = useState<string[]>([])
 
-  const load = useCallback(async (query: Query) => {
+  const load = useCallback(async (query: Query, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -128,7 +128,9 @@ function LoginLogView() {
         loginUsername: query.loginUsername.trim() || undefined,
         pageSize: query.pageSize,
       })
-      setRows(body.data ?? [])
+      const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(query.page)
     } catch (err) {
@@ -396,6 +398,8 @@ function LoginLogView() {
           pages={pages}
           total={total}
           loading={loading}
+          loadedCount={rows.length}
+          onLoadMore={() => void load({ ...applied, page: page + 1, pageSize }, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => {
             setPageSize(size)

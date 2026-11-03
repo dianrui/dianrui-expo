@@ -156,7 +156,7 @@ function StringInfoView() {
 
   const requestSeq = useRef(0)
 
-  const load = useCallback(async (current: number, size: number, next: Filters) => {
+  const load = useCallback(async (current: number, size: number, next: Filters, options?: { append?: boolean }) => {
     const seq = ++requestSeq.current
     setLoading(true)
     setError(null)
@@ -168,7 +168,9 @@ function StringInfoView() {
         ...(next.station ? { uuid: next.station } : {}),
       })
       if (seq !== requestSeq.current) return
-      setRows((body.data ?? []).map(mapRow))
+      const pagedList = (body.data ?? []).map(mapRow)
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(body.total ?? 0)
       setPage(current)
       setSelectedKeys([])
@@ -424,6 +426,8 @@ function StringInfoView() {
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
           showSizeChanger
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, filters, { append: true })}
           onPageChange={(next) => void load(next, pageSize, filters)}
           onPageSizeChange={(size) => {
             setPageSize(size)

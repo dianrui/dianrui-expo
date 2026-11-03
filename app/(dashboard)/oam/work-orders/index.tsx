@@ -6,12 +6,14 @@ import { DataTable, type DataTableColumn } from '@/components/DataTable'
 import { TablePager } from '@/components/TablePager'
 import { PageShell } from '@/components/PageShell'
 import { FilterCard, FilterGrid, FilterRow, TableCard } from '@/components/kit/TableShell'
+import { useSessionState } from '@/lib/useSessionState'
 import { TableToolbar } from '@/components/kit/TableToolbar'
 import { AppModal } from '@/components/kit/Modal'
 import { Tag, type TagVariant } from '@/components/kit/Tag'
 import { AppInput } from '@/components/form/Input'
 import { AppSelect, type SelectOption } from '@/components/form/Select'
 import { Checkbox } from '@/components/form/Checkbox'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { ApiError, requestBody } from '@/lib/api/client'
@@ -203,7 +205,7 @@ const ALARM_TYPE: WorkOrderType = 'ALARM_LOSS_ORDER'
 function AlarmWorkOrderList() {
   const router = useRouter()
 
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useSessionState<Filters>('oam.workOrders.filters', EMPTY_FILTERS)
   const [rows, setRows] = useState<WorkOrderRow[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -227,7 +229,12 @@ function AlarmWorkOrderList() {
   const requestSeq = useRef(0)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextFilters: Filters) => {
+    async (
+      nextPage: number,
+      nextSize: number,
+      nextFilters: Filters,
+      options?: { append?: boolean }
+    ) => {
       const seq = requestSeq.current + 1
       requestSeq.current = seq
       setLoading(true)
@@ -246,7 +253,10 @@ function AlarmWorkOrderList() {
         })
         // 快速翻页时丢弃过期响应
         if (seq !== requestSeq.current) return
-        setRows(Array.isArray(body.data) ? body.data : [])
+        const list = Array.isArray(body.data) ? body.data : []
+        // 手机「加载更多」：追加到已有列表
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(typeof body.total === 'number' ? body.total : 0)
         setPage(nextPage)
         setPageSize(nextSize)
@@ -264,7 +274,7 @@ function AlarmWorkOrderList() {
   )
 
   useEffect(() => {
-    void load(1, DEFAULT_PAGE_SIZE, EMPTY_FILTERS)
+    void load(1, DEFAULT_PAGE_SIZE, filters)
   }, [load])
 
   const pages = Math.max(1, Math.ceil(total / pageSize))
@@ -595,7 +605,7 @@ function AlarmWorkOrderList() {
         ) : null}
         {error ? (
           <YStack mb={12}>
-            <Alert variant="error" title="加载失败" message={error} />
+            <ErrorState message={error} onRetry={() => void load(page, pageSize, filters)} />
           </YStack>
         ) : null}
 
@@ -605,6 +615,11 @@ function AlarmWorkOrderList() {
           size={tableSize}
           loading={loading}
           emptyText="暂无数据"
+          emptyAction={
+            <AppButton size="sm" variant="default" onPress={() => void load(page, pageSize, filters)}>
+              重新加载
+            </AppButton>
+          }
           rowKey={(row) => String(row.id)}
         />
 
@@ -615,6 +630,8 @@ function AlarmWorkOrderList() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, filters, { append: true })}
           onPageChange={(next) => void load(next, pageSize, filters)}
           onPageSizeChange={(size) => void load(1, size, filters)}
         />

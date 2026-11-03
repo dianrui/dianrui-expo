@@ -1,0 +1,88 @@
+{
+	"data": [{
+		"name": "Song Poo Hok - 454 East Coast",
+		"installcapacity": "17.4"
+	},
+	{
+		"name": "Song Poo Hok - 53 St Patrick",
+		"installcapacity": "51.04"
+	},
+	{
+		"name": "Lubritrade Trading Pte Ltd - 36 Tuas Ave 8 S639250",
+		"installcapacity": "168.2"
+	},
+	{
+		"name": "Lubritrade Trading Pte Ltd - 5 Kallang Way 2A S347494",
+		"installcapacity": "121.8"
+	},
+	{
+		"name": "P'art 1 Design Pte Ltd - 3 Chin Bee Avenue S619928",
+		"installcapacity": "80"
+	},
+	{
+		"name": "25A Jalan Selamat S418549",
+		"installcapacity": "45"
+	},
+	{
+		"name": "43 Lor N Tk Kurau S425168",
+		"installcapacity": "29.38"
+	},
+	{
+		"name": "10E East Coast Road S428712",
+		"installcapacity": "15.63"
+	},
+	{
+		"name": "11 Jalan Naga Sari S288842",
+		"installcapacity": "23.13"
+	},
+	{
+		"name": "TSTAP Residence Pte Ltd - 1A Short Street S188210",
+		"installcapacity": "50"
+	},
+	{
+		"name": "SP Jain School - 10 Hyderabad Road, Hortpark, S119579",
+		"installcapacity": "357.54"
+	},
+	{
+		"name": "59A PASIR PANJANG HILL S118875",
+		"installcapacity": "20"
+	},
+	{
+		"name": "28 Taman Siglap S455686",
+		"installcapacity": "20"
+	},
+	{
+		"name": "26 Jalan Selamat S418550",
+		"installcapacity": "15.63"
+	},
+	{
+		"name": "43B Goodman Road S436576",
+		"installcapacity": "33.75"
+	},
+	{
+		"name": "53 Riverina View S184402",
+		"installcapacity": "15"
+	},
+	{
+		"name": "TSTAP Residence Pte Ltd - 107 Circuit Road S379481",
+		"installcapacity": "331.11"
+	},
+	{
+		"name": "TSTAP Residence Pte Ltd - 36 & 38 Teck Whye Crescent S688945",
+		"installcapacity": "322.58"
+	},
+	{
+		"name": "Star Furniture - 21 Sungei Kadut Street 2 S729238",
+		"installcapacity": "234.38"
+	},
+	{
+		"name": "8 Upper Bukit Timah View S588141",
+		"installcapacity": "15.24"
+	},
+	{
+		"name": "Meizhuan Builders Pte Ltd - 73 Tuas Ave 1 S639512",
+		"installcapacity": "199.04"
+	}
+	],
+	"total": "2165.83KWp"
+}

@@ -716,7 +716,7 @@ export default function StringHealthPage() {
       batch: string,
       levelFilter: HealthLevel[],
       size: number
-    ) => {
+    , options?: { append?: boolean }) => {
       const requestId = requestRef.current + 1
       requestRef.current = requestId
       setLoading(true)
@@ -734,7 +734,9 @@ export default function StringHealthPage() {
         })
         if (requestRef.current !== requestId) return
         const data = body.data ?? null
-        setRows(data?.list ?? [])
+        const pagedList = data?.list ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setSummary(data)
         setTotal(Number(body.total ?? data?.totalCount ?? 0))
         setPage(nextPage)
@@ -809,11 +811,11 @@ export default function StringHealthPage() {
     void load(page, stationUuid, batchId, appliedLevels, pageSize)
   }
 
-  const goPage = (next: number) => {
+  const goPage = (next: number, append = false) => {
     if (!stationUuid || !batchId) return
     const pages = Math.max(1, Math.ceil(total / pageSize))
     if (next < 1 || next > pages || loading) return
-    void load(next, stationUuid, batchId, appliedLevels, pageSize)
+    void load(next, stationUuid, batchId, appliedLevels, pageSize, { append })
   }
 
   const dispatchSelected = () => {
@@ -1189,7 +1191,9 @@ export default function StringHealthPage() {
               total={total}
               loading={loading}
               pageSizeOptions={[10, 20, 50, 100]}
-              onPageChange={goPage}
+              loadedCount={rows.length}
+                onLoadMore={() => goPage(page + 1, true)}
+                onPageChange={goPage}
               onPageSizeChange={setPageSize}
             />
           </TableCard>

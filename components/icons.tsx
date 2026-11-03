@@ -25,6 +25,7 @@ import {
 import type { ColorValue } from 'react-native'
 
 import type { NavIconName } from '@/navigation/navItems'
+import { gray } from '@/theme/colors'
 
 /**
  * App glyphs are Lucide icons (`lucide-react-native`), not hand-drawn SVG paths:
@@ -51,7 +52,7 @@ const NAV_GLYPHS: Record<NavIconName, LucideIcon> = {
   chevron: ChevronDown,
 }
 
-export function NavIcon({ name, color = '#667085', size = 24 }: IconProps) {
+export function NavIcon({ name, color = gray[600], size = 24 }: IconProps) {
   const Glyph = NAV_GLYPHS[name]
   if (!Glyph) return null
   return <Glyph color={String(color)} size={size} strokeWidth={1.75} />
@@ -74,7 +75,7 @@ const UI_GLYPHS: Record<UiGlyphName, LucideIcon> = {
 
 export function UiGlyph({
   name,
-  color = '#667085',
+  color = gray[600],
   size = 18,
 }: {
   name: UiGlyphName
@@ -86,18 +87,18 @@ export function UiGlyph({
   return <Glyph color={String(color)} size={size} strokeWidth={1.75} />
 }
 
-export function SunIcon({ color = '#667085', size = 20 }: { color?: ColorValue; size?: number }) {
+export function SunIcon({ color = gray[600], size = 20 }: { color?: ColorValue; size?: number }) {
   return <Sun color={String(color)} size={size} strokeWidth={1.75} />
 }
 
-export function MoonIcon({ color = '#667085', size = 20 }: { color?: ColorValue; size?: number }) {
+export function MoonIcon({ color = gray[600], size = 20 }: { color?: ColorValue; size?: number }) {
   return <Moon color={String(color)} size={size} strokeWidth={1.75} />
 }
 
-export function MenuIcon({ color = '#667085', size = 16 }: { color?: ColorValue; size?: number }) {
+export function MenuIcon({ color = gray[600], size = 16 }: { color?: ColorValue; size?: number }) {
   return <Menu color={String(color)} size={size} strokeWidth={1.75} />
 }
 
-export function CloseIcon({ color = '#667085', size = 24 }: { color?: ColorValue; size?: number }) {
+export function CloseIcon({ color = gray[600], size = 24 }: { color?: ColorValue; size?: number }) {
   return <X color={String(color)} size={size} strokeWidth={1.75} />
 }

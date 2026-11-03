@@ -185,7 +185,7 @@ export function statisticErrorMessage(
 }
 
 /**
- * 单电站发电量历史（营账「发电量统计」用）。
+ * 单电站发电量历史。
  *
  * 对照 aofeine-yz `src/api/charging/index.ts` 的
  * `powerGenerationGetPowerGenerationHistory`：
@@ -193,6 +193,10 @@ export function statisticErrorMessage(
  * 参数 `powerstationuuid`（单个电站）+ `granularity` + `dateTime`
  *（年视图 YYYY、月视图 YYYY-MM、日视图 YYYY-MM-DD）。
  * 返回体的 `itemList` 每项是「一个时段」，时段电量在 `powerGeneration`。
+ *
+ * ⚠️ 后端只在 `granularity=month|year` 时返回数据：`granularity=day` 一律回
+ * `{"code":200,"msg":"ok","data":null}`（2026-11-02 实测，多个电站 / 多个日期均如此），
+ * 所以「日」视图不能用本接口，见下面的 `getStationGeneration`。
  */
 export type PowerGenerationHistoryItem = {
   /** 日视图为 yyyy-MM-dd */
@@ -213,4 +217,90 @@ export function getPowerGenerationHistory(params: {
     `${STATISTIC_BASE}/PowerGeneration/getPowerGenerationHistory`,
     { params }
   )
+}
+
+/** 各单位的时段列数：日视图 0-23 时、月视图 1-31 日、年视图 1-12 月 */
+const BUCKET_COUNTS: Record<GenerationGranularity, number> = {
+  day: 24,
+  month: 31,
+  year: 12,
+}
+
+/** 单电站一个统计周期的发电量（营账「发电量统计」的表格行） */
+export type StationGenerationPeriod = {
+  /** 后端返回的时段个数（实测日 24 / 月 31 / 年 12），决定表格显示几列 */
+  bucketCount: number
+  /** 统计周期：日视图 yyyy-MM-dd，月视图 yyyy-M，年视图 yyyy（后端原样返回） */
+  period: string
+  /** 电站名称 */
+  station: string
+  /** 周期合计(kWh) */
+  total: number
+  /** 分时段电量，下标固定（日 0-23 时 / 月 1-31 日 / 年 1-12 月），缺的时段补 0 */
+  values: number[]
+}
+
+export type StationGenerationResult = {
+  /** 后端说明；无数据时用来解释原因（例如「所选电站无逆变器，统计失败」） */
+  message: string
+  /** 一个统计周期一行：日视图选多天会有多行，月 / 年视图只有一行 */
+  periods: StationGenerationPeriod[]
+}
+
+/**
+ * 单电站发电量（「发电量统计」的日 / 月 / 年统一取数口）。
+ *
+ * 用的是统计报表同款接口 `getPowerGeneration`（原站 `Statistical/powerGeneration`
+ * 就是它）：`granularity` + `startTime` + `endTime` + `powerstationuuidlist`，
+ * 单电站就是一个 uuid。之所以不用 `getPowerGenerationHistory`：后端对
+ * `granularity=day` 只回 `data:null`，日视图会永远空表。
+ *
+ * 月 / 年视图两个接口口径一致（月视图逐日电量与 `itemList` 完全相同），所以
+ * 三种单位统一走本函数，避免两套结构。
+ */
+export async function getStationGeneration(params: {
+  /** 结束日期 yyyy-MM-dd（后端只接受完整日期） */
+  endTime: string
+  granularity: GenerationGranularity
+  /** 开始日期 yyyy-MM-dd */
+  startTime: string
+  /** 电站 uuid（单电站） */
+  uuid: string
+}): Promise<StationGenerationResult> {
+  const envelope = await getPowerGenerationEnvelope({
+    endTime: params.endTime,
+    granularity: params.granularity,
+    powerstationuuidlist: params.uuid,
+    startTime: params.startTime,
+  })
+  const message = typeof envelope.msg === 'string' ? envelope.msg.trim() : ''
+  const groups = Array.isArray(envelope.data) ? envelope.data : []
+  const size = BUCKET_COUNTS[params.granularity] ?? 0
+
+  const periods = groups
+    .map((group): null | StationGenerationPeriod => {
+      const buckets = Array.isArray(group?.dphVo) ? group.dphVo : []
+      if (buckets.length === 0) return null
+      const values = new Array<number>(size).fill(0)
+      for (const bucket of buckets) {
+        const time = Number(String(bucket?.time ?? '').trim())
+        if (!Number.isFinite(time)) continue
+        // 日视图 time 是 0-23 时，月 / 年视图从 1 开始（1-31 日 / 1-12 月）
+        const index = params.granularity === 'day' ? time : time - 1
+        if (!Number.isInteger(index) || index < 0 || index >= size) continue
+        const value = Number(bucket?.dph ?? 0)
+        values[index] = Number.isFinite(value) ? value : 0
+      }
+      const total = Number(group?.dph)
+      return {
+        bucketCount: buckets.length,
+        period: String(buckets[0]?.date ?? '').trim() || params.startTime,
+        station: String(buckets[0]?.powerstationname ?? '').trim(),
+        total: Number.isFinite(total) ? total : values.reduce((sum, value) => sum + value, 0),
+        values,
+      }
+    })
+    .filter((period): period is StationGenerationPeriod => period !== null)
+
+  return { message, periods }
 }

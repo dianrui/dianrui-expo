@@ -196,7 +196,7 @@ function GridConnectionContent() {
   const [deleteTarget, setDeleteTarget] = useState<GridConnectionRow | null>(null)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, nextSiteUuid: string) => {
+    async (nextPage: number, nextSize: number, nextSiteUuid: string, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -205,7 +205,9 @@ function GridConnectionContent() {
           pageSize: nextSize,
           siteUuid: nextSiteUuid || undefined,
         })
-        setRows(body.data ?? [])
+        const pagedList = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
         setTotal(body.total ?? 0)
         setPage(nextPage)
         setPageSize(nextSize)
@@ -617,6 +619,8 @@ function GridConnectionContent() {
           pageSizeOptions={PAGE_SIZE_OPTIONS}
           onPrev={() => reload(Math.max(1, page - 1))}
           onNext={() => reload(Math.min(pages, page + 1))}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, appliedSiteUuid, { append: true })}
           onPageChange={(next) => reload(next)}
           onPageSizeChange={(size) => reload(1, size)}
         />

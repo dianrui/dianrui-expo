@@ -8,10 +8,11 @@ import { TablePager } from '@/components/TablePager'
 import { AppInput } from '@/components/form/Input'
 import { Descriptions, type DescriptionItem } from '@/components/kit/Descriptions'
 import { EmptyState } from '@/components/kit/EmptyState'
-import { AppModal, ConfirmModal } from '@/components/kit/Modal'
+import { ConfirmModal } from '@/components/kit/Modal'
 import { CardBox, FilterCard, FilterRow } from '@/components/kit/TableShell'
 import { Tooltip } from '@/components/kit/Tooltip'
 import { UiGlyph, type UiGlyphName } from '@/components/icons'
+import { ErrorState } from '@/components/kit/ErrorState'
 import { Alert } from '@/components/ui/Alert'
 import { AppButton } from '@/components/ui/Button'
 import { error as errorPalette, gray } from '@/theme/colors'
@@ -31,8 +32,10 @@ import {
  * → Row gutter=16 的卡片栅格（xs/sm=24、md=12、xl=8 → 1/2/3 列），每张卡 =
  *   Card(title=电站名) + Descriptions(column=2)：负责人、手机号码、建站时间、
  *   装机容量、并网点电压、详细地址 + Card actions：查看/编辑/同步设备名称与SN号/删除
- * → 右对齐 Pagination（9/18/27 条每页，show-size-changer、show-total）
- * → 查看弹窗（基本信息 Descriptions，bordered，2 列）。
+ * → 右对齐 Pagination（9/18/27 条每页，show-size-changer、show-total）。
+ *
+ * 与参考页的差异：查看不再弹「基本信息」弹窗，与编辑一致跳转电站编辑页，
+ * 只读态走 `mode=look`（字段只读、隐藏保存，同运维平台电站列表的查看入口）。
  *
  * 参考页没有页签 / 表格 / 工具栏 / 批量操作 / 指标卡，因此这里不引入
  * DataTable、TableTabs、TableToolbar。
@@ -43,25 +46,6 @@ const DEFAULT_PAGE_SIZE = 9
 const PAGE_SIZE_OPTIONS = [9, 18, 27]
 /** 参考页 Row :gutter="[16, 16]" */
 const GRID_GAP = 16
-
-/** 参考页发电模式枚举 → 中文（`list/api.ts` 的映射表） */
-const GENERATION_MODE_LABELS: Record<string, string> = {
-  AllInternet: '全额上网',
-  SelfUse: '自发自用',
-  UserInternet: '自发自用&余电上网',
-  // 本项目既有电站编辑页使用的枚举别名
-  Internet: '全额上网',
-  Use: '自用',
-}
-
-/** 参考页电站类型枚举 → 中文（`list/api.ts` 的映射表） */
-const STATION_TYPE_LABELS: Record<string, string> = {
-  Centralization: '集中式',
-  Centralized: '集中式',
-  Distributed: '分布式',
-  分布式光伏: '分布式',
-  集中式光伏: '集中式',
-}
 
 function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : '请求失败，请稍后重试'
@@ -83,58 +67,46 @@ function normalizeVoltage(value: unknown) {
   return text.replace(/^_+/, '')
 }
 
-/** 参考页所在地区 `region.split('/').join(' / ')` */
-function regionText(value: unknown) {
-  const text = display(value, '')
-  return text ? text.split('/').join(' / ') : '-'
-}
-
-function stationTypeText(value: unknown) {
-  const text = display(value, '')
-  if (!text) return '-'
-  return STATION_TYPE_LABELS[text] ?? text
-}
-
-function generationModeText(value: unknown) {
-  const text = display(value, '')
-  if (!text) return '-'
-  return GENERATION_MODE_LABELS[text] ?? text
-}
-
-/** 参考页 Card actions：等宽图标按钮 + 左侧分隔线 + Tooltip */
+/**
+ * 参考页 Card actions：等宽图标按钮 + 左侧分隔线。
+ * 仅「同步设备名称与SN号」保留 Tooltip（文案较长、图标表意不明确），
+ * 查看 / 编辑 / 删除 不再显示悬浮提示，aria-label 仍保留给读屏。
+ */
 function CardAction({
   color,
   first,
   icon,
   label,
   onPress,
+  tooltip,
 }: {
   color: string
   first?: boolean
   icon: UiGlyphName
   label: string
   onPress: () => void
+  tooltip?: boolean
 }) {
-  return (
-    <Tooltip label={label}>
-      <Button
-        unstyled
-        flex={1}
-        height={42}
-        items="center"
-        justify="center"
-        cursor="pointer"
-        aria-label={label}
-        borderLeftWidth={first ? 0 : 1}
-        borderColor="$borderColor"
-        hoverStyle={{ bg: '$backgroundHover' }}
-        pressStyle={{ opacity: 0.6 }}
-        onPress={onPress}
-      >
-        <UiGlyph name={icon} color={color} size={17} />
-      </Button>
-    </Tooltip>
+  const button = (
+    <Button
+      unstyled
+      flex={1}
+      height={42}
+      items="center"
+      justify="center"
+      cursor="pointer"
+      aria-label={label}
+      borderLeftWidth={first ? 0 : 1}
+      borderColor="$borderColor"
+      hoverStyle={{ bg: '$backgroundHover' }}
+      pressStyle={{ opacity: 0.6 }}
+      onPress={onPress}
+    >
+      <UiGlyph name={icon} color={color} size={17} />
+    </Button>
   )
+
+  return tooltip ? <Tooltip label={label}>{button}</Tooltip> : button
 }
 
 /** 参考页 `station-tile.vue`：Card 标题 + 两列 Descriptions + 底部 action 条 */
@@ -206,6 +178,7 @@ function StationTile({
           icon="refresh"
           label="同步设备名称与SN号"
           onPress={onSync}
+          tooltip
         />
         <CardAction color={dangerColor} icon="trash" label="删除" onPress={onDelete} />
       </XStack>
@@ -229,8 +202,6 @@ function ChargingStationListView() {
   const [error, setError] = useState<null | { message: string; title: string }>(null)
   const [notice, setNotice] = useState<null | string>(null)
 
-  /** 查看弹窗（参考页 detailOpen / detailStation） */
-  const [detailRow, setDetailRow] = useState<null | StationRow>(null)
   /** 同步 / 删除二次确认（参考页 Popconfirm） */
   const [syncTarget, setSyncTarget] = useState<null | StationRow>(null)
   const [deleteTarget, setDeleteTarget] = useState<null | StationRow>(null)
@@ -238,7 +209,7 @@ function ChargingStationListView() {
   /** 栅格容器实测宽度：参考页 Col span=8 → 3 列，md=12 → 2 列，xs/sm → 1 列 */
   const [gridWidth, setGridWidth] = useState(0)
 
-  const load = useCallback(async (nextPage: number, nextSize: number, name: string) => {
+  const load = useCallback(async (nextPage: number, nextSize: number, name: string, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -247,7 +218,9 @@ function ChargingStationListView() {
         name: name.trim() || undefined,
         pageSize: nextSize,
       })
-      setRows(body.data ?? [])
+      const list = body.data ?? []
+    if (options?.append) setRows((prev) => [...prev, ...list])
+    else setRows(list)
       setTotal(body.total ?? 0)
       setPage(nextPage)
     } catch (err) {
@@ -288,6 +261,11 @@ function ChargingStationListView() {
     router.push(`/oam/station-edit?id=${row.id}` as never)
   }
 
+  /** 查看与编辑同页：只读态带 mode=look，编辑页隐藏保存（不再弹窗） */
+  const handleView = (row: StationRow) => {
+    router.push(`/oam/station-edit?id=${row.id}&mode=look` as never)
+  }
+
   const handleSync = async () => {
     const target = syncTarget
     setSyncTarget(null)
@@ -326,29 +304,6 @@ function ChargingStationListView() {
     }
   }
 
-  const detailItems: DescriptionItem[] = detailRow
-    ? [
-        { label: '能源公司', value: display(detailRow.settlementorganizationname), span: 2 },
-        { label: '电站编号', value: display(detailRow.siteno) },
-        { label: '电站类型', value: stationTypeText(detailRow.powerstationtype) },
-        { label: '所在地区', value: regionText(detailRow.provincecitydistrict), span: 2 },
-        { label: '负责人', value: display(detailRow.chargeperson) },
-        { label: '手机号码', value: display(detailRow.phone) },
-        { label: '装机容量', value: capacityText(detailRow.installcapacity) },
-        { label: '投资总额', value: `${display(detailRow.investmentTotal, '0')} 元` },
-        { label: '建站时间', value: display(detailRow.builddate) },
-        { label: '发电模式', value: generationModeText(detailRow.powergenerationmode) },
-        {
-          label: '电站类别',
-          value: display(detailRow.powerStationCategoryName ?? detailRow.powerstationcategory),
-        },
-        { label: '并网点电压', value: display(normalizeVoltage(detailRow.gridsupplypointvoltage)) },
-        { label: '详细地址', value: display(detailRow.address), span: 2 },
-        { label: '经度', value: display(detailRow.longitude) },
-        { label: '纬度', value: display(detailRow.latitude) },
-      ]
-    : []
-
   return (
     <PageShell
       title="电站列表"
@@ -382,7 +337,7 @@ function ChargingStationListView() {
       </FilterCard>
 
       <YStack width="100%" gap={16}>
-        {error ? <Alert variant="error" title={error.title} message={error.message} /> : null}
+        {error ? <ErrorState title={error.title} message={error.message} onRetry={() => void load(page, pageSize, appliedKeyword)} /> : null}
 
         {notice ? (
           <Text fontSize={12} color="$green10">
@@ -413,7 +368,7 @@ function ChargingStationListView() {
                   dangerColor={dangerColor}
                   onView={() => {
                     setNotice(null)
-                    setDetailRow(row)
+                    handleView(row)
                   }}
                   onEdit={() => handleEdit(row)}
                   onSync={() => {
@@ -437,6 +392,11 @@ function ChargingStationListView() {
           total={total}
           loading={loading}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
+          loadedCount={rows.length}
+          onLoadMore={() => {
+            setNotice(null)
+            void load(page + 1, pageSize, appliedKeyword, { append: true })
+          }}
           onPageChange={(next) => {
             setNotice(null)
             void load(next, pageSize, appliedKeyword)
@@ -448,19 +408,6 @@ function ChargingStationListView() {
           }}
         />
       </YStack>
-
-      {/* 查看（参考页 detailOpen 弹窗：基本信息 · 两列 bordered Descriptions） */}
-      <AppModal
-        open={detailRow !== null}
-        onClose={() => setDetailRow(null)}
-        title={detailRow?.name || '电站信息'}
-        width={720}
-      >
-        <Text fontSize={14} fontWeight="600" color="$color">
-          基本信息
-        </Text>
-        <Descriptions bordered columns={2} size="sm" items={detailItems} />
-      </AppModal>
 
       {/* 同步设备名称与SN号（参考页 Popconfirm：提示 / 请确认是否提交！） */}
       <ConfirmModal

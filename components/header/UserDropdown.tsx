@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import { ChevronDown } from 'lucide-react-native'
-import { useWindowDimensions } from 'react-native'
 import { Popover, Text, XStack, YStack } from 'tamagui'
 
 import { useAuth } from '@/context/AuthContext'
+import { useBreakpoints } from '@/context/BreakpointsContext'
+import { useConfigPanel } from '@/context/ConfigPanelContext'
 import { useTemplateConfig } from '@/context/TemplateConfigContext'
 import { gray } from '@/theme/colors'
 
@@ -19,11 +20,12 @@ const LINKS = [{ label: '个人资料', href: '/profile' as const }]
  */
 export function UserDropdown() {
   const [open, setOpen] = useState(false)
-  const { width } = useWindowDimensions()
+  const { isPhone } = useBreakpoints()
   const { brandColor } = useTemplateConfig()
   const { signOut, user } = useAuth()
+  const { toggle: toggleConfig } = useConfigPanel()
   const router = useRouter()
-  const showName = width >= 640
+  const showName = !isPhone
 
   return (
     <Popover open={open} onOpenChange={setOpen} placement="bottom-end" allowFlip>
@@ -82,11 +84,12 @@ export function UserDropdown() {
                 key={item.label}
                 width="100%"
                 px={12}
-                py={10}
+                minH={44}
                 rounded={8}
                 items="center"
                 cursor="pointer"
                 hoverStyle={{ bg: '$backgroundHover' }}
+                pressStyle={{ opacity: 0.7 }}
                 onPress={() => {
                   setOpen(false)
                   router.push(item.href)
@@ -97,13 +100,34 @@ export function UserDropdown() {
                 </Text>
               </XStack>
             ))}
+
+            {isPhone ? (
+              <XStack
+                width="100%"
+                px={12}
+                minH={44}
+                rounded={8}
+                items="center"
+                cursor="pointer"
+                hoverStyle={{ bg: '$backgroundHover' }}
+                pressStyle={{ opacity: 0.7 }}
+                onPress={() => {
+                  setOpen(false)
+                  toggleConfig()
+                }}
+              >
+                <Text fontSize={14} fontWeight="500" color="$color" lineHeight={20}>
+                  外观设置
+                </Text>
+              </XStack>
+            ) : null}
           </YStack>
 
           <XStack
             width="100%"
             mt={4}
             px={12}
-            py={10}
+            minH={44}
             rounded={8}
             borderWidth={1}
             borderColor="$borderColor"
@@ -111,6 +135,7 @@ export function UserDropdown() {
             justify="center"
             cursor="pointer"
             hoverStyle={{ bg: '$backgroundHover' }}
+            pressStyle={{ opacity: 0.7 }}
             onPress={() => {
               setOpen(false)
               void signOut()

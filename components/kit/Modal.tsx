@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react-native'
-import { useWindowDimensions } from 'react-native'
+import { Platform, useWindowDimensions } from 'react-native'
 import { Dialog, ScrollView, Text, XStack, YStack } from 'tamagui'
 
+import { AppSheet } from '@/components/kit/AppSheet'
 import { AppButton } from '@/components/ui/Button'
+import { useBreakpoints } from '@/context/BreakpointsContext'
 import { gray } from '@/theme/colors'
+import { TOUCH_HIT_SLOP } from '@/theme/layout'
 
 export type AppModalProps = {
   open: boolean
@@ -13,6 +16,16 @@ export type AppModalProps = {
   description?: string
   footer?: ReactNode
   width?: number
+  /**
+   * 弹窗面板最多占窗口高度的比例（默认 0.92）。内容更高的弹窗（例如带表格和
+   * 分页的「选择电站」）可以调大，避免正文被压得只剩一条缝。
+   */
+  maxHeightRatio?: number
+  /**
+   * 弹窗正文最多占窗口高度的比例（默认 0.62）。内容更高的弹窗（例如带表格和
+   * 分页的「选择电站」）可以调大，避免先出现一条正文滚动条、表格里再套一条。
+   */
+  maxBodyHeightRatio?: number
   children: ReactNode
 }
 
@@ -32,11 +45,29 @@ export function AppModal({
   description,
   footer,
   width = 520,
+  maxHeightRatio = 0.92,
+  maxBodyHeightRatio = 0.62,
   children,
 }: AppModalProps) {
   const { height } = useWindowDimensions()
+  const { isPhone } = useBreakpoints()
   // keep the body scrollable so tall forms never push the footer off-screen
-  const maxBodyHeight = Math.max(240, Math.round(height * 0.62))
+  const maxBodyHeight = Math.max(240, Math.round(height * maxBodyHeightRatio))
+
+  // 手机走底部弹层：居中 520px 卡片在窄屏上既浪费空间又会被键盘顶掉。
+  if (isPhone) {
+    return (
+      <AppSheet
+        open={open}
+        onClose={onClose}
+        title={title}
+        description={description}
+        footer={footer}
+      >
+        {children}
+      </AppSheet>
+    )
+  }
 
   return (
     <Dialog modal open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -45,7 +76,7 @@ export function AppModal({
         <Dialog.Content
           width={width}
           maxW="92%"
-          maxH="92%"
+          maxH={`${Math.round(maxHeightRatio * 100)}%`}
           bg="$backgroundStrong"
           rounded={8}
           borderWidth={1}
@@ -69,11 +100,13 @@ export function AppModal({
               <XStack
                 items="center"
                 justify="center"
-                width={28}
-                height={28}
+                width={36}
+                height={36}
                 rounded={6}
                 cursor="pointer"
+                hitSlop={TOUCH_HIT_SLOP}
                 hoverStyle={{ bg: '$backgroundHover' }}
+                pressStyle={{ opacity: 0.6 }}
                 aria-label="关闭"
               >
                 <X size={16} color={gray[500]} strokeWidth={1.75} />
@@ -81,7 +114,12 @@ export function AppModal({
             </Dialog.Close>
           </XStack>
 
-          <ScrollView maxH={maxBodyHeight} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            maxH={maxBodyHeight}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          >
             <YStack gap={16} pb={4}>
               {children}
             </YStack>

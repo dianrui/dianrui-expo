@@ -1956,7 +1956,7 @@ export default function CleaningAnalysisPage() {
   /* ------------------------------------------------------------ 渲染 */
   return (
     <YStack width="100%" gap={16}>
-      <PageBreadcrumb pageTitle="电站清洗分析" hideTitle />
+      <PageBreadcrumb pageTitle="电站清洗分析" />
 
       {error ? <Alert variant="error" title="加载失败" message={error} /> : null}
       {notice ? (

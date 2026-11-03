@@ -7,6 +7,35 @@ import { gray } from '@/theme/colors'
  */
 export const MIN_CHART_WIDTH = 560
 
+/** 手机端每个数据点的最小槽宽：低于 30px 时 `10-11`、`08:00` 这类刻度会叠字。 */
+export const PHONE_POINT_WIDTH = 30
+/** 桌面端槽宽：点位多时允许更密，靠横向滚动补足。 */
+export const DESKTOP_POINT_WIDTH = 22
+
+/**
+ * 算出图表画布宽度与是否需要横向滚动。
+ *
+ * 旧逻辑只用固定的 `MIN_CHART_WIDTH = 560`：31 个点位挤在 560px 里每格 17px，
+ * 手机上刻度全部叠在一起。现在按「点位数 × 每点最小宽度」抬高画布，
+ * 手机端再额外抬高槽宽到 30px。
+ */
+export function chartCanvasWidth({
+  containerWidth,
+  pointCount,
+  pointWidth,
+  minWidth,
+}: {
+  containerWidth: number
+  pointCount: number
+  pointWidth: number
+  minWidth: number
+}) {
+  const needed = Math.max(minWidth, Math.round(Math.max(pointCount, 1) * pointWidth))
+  if (containerWidth <= 0) return { totalWidth: needed, needsScroll: false }
+  const needsScroll = containerWidth < needed
+  return { totalWidth: needsScroll ? needed : containerWidth, needsScroll }
+}
+
 /**
  * gifted-charts 的 `height` 只表示绘图区高度，坐标轴标签会额外把组件撑高
  * （实测约 `1.05 × height + 13`）。这里反算绘图区高度，

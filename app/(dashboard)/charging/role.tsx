@@ -140,7 +140,7 @@ function RoleListView() {
   const [deleteTarget, setDeleteTarget] = useState<null | RoleRow>(null)
   const [deleteError, setDeleteError] = useState<null | string>(null)
 
-  const load = useCallback(async (nextPage: number, nextSize: number, keyword: string) => {
+  const load = useCallback(async (nextPage: number, nextSize: number, keyword: string, options?: { append?: boolean }) => {
     setLoading(true)
     setError(null)
     try {
@@ -149,7 +149,9 @@ function RoleListView() {
         name: keyword.trim() || undefined,
         pageSize: nextSize,
       })
-      setRows(body.data ?? [])
+      const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
       setTotal(body.total ?? 0)
       setPage(nextPage)
     } catch (err) {
@@ -470,6 +472,8 @@ function RoleListView() {
           pages={pages}
           total={total}
           loading={loading}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, appliedName, { append: true })}
           onPageChange={(next) => void load(next, pageSize, appliedName)}
           onPageSizeChange={(size) => {
             setPageSize(size)

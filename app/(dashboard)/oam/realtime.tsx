@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/form/Checkbox'
 import { AppInput } from '@/components/form/Input'
 import { DateField } from '@/components/kit/DateField'
 import { ChartCard } from '@/components/kit/ChartCard'
+import { usePageRefresh } from '@/context/PageRefreshContext'
 import { Descriptions } from '@/components/kit/Descriptions'
 import { EmptyState } from '@/components/kit/EmptyState'
 import { AppModal } from '@/components/kit/Modal'
@@ -522,6 +523,7 @@ function InverterRealtimeView({ data, sn }: { data: InverterRealtime | null; sn:
           gap={16}
         >
           <CardBox
+            flatOnPhone
             flex={stacked ? undefined : 1}
             width={stacked ? '100%' : undefined}
             minW={200}
@@ -1196,6 +1198,8 @@ export default function RealtimeMonitorPage() {
     setGroups({})
     void loadTreeAndSelect(keyword.trim())
   }
+
+  usePageRefresh(handleRefresh)
 
   const descItems = leaf
     ? [

@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native'
 import { Spinner, Text, YStack } from 'tamagui'
 
 import { DataTable, type DataTableColumn } from '@/components/DataTable'
+import { CardsSkeleton } from '@/components/kit/Skeleton'
 import { TablePager } from '@/components/TablePager'
 import { SimpleAreaChart } from '@/components/charts/SimpleAreaChart'
 import { RadioGroupField } from '@/components/form/Radio'
@@ -202,7 +203,7 @@ export default function StationAnalysisPage() {
 
   const requestRef = useRef(0)
 
-  const load = useCallback(async (nextPage: number, size: number, filters: Filters) => {
+  const load = useCallback(async (nextPage: number, size: number, filters: Filters, options?: { append?: boolean }) => {
     const id = requestRef.current + 1
     requestRef.current = id
     setLoading(true)
@@ -215,7 +216,9 @@ export default function StationAnalysisPage() {
         siteName: filters.siteName,
       })
       if (requestRef.current !== id) return
-      setRows(Array.isArray(body.data) ? body.data : [])
+      const pagedList = Array.isArray(body.data) ? body.data : []
+        if (options?.append) setRows((prev) => [...prev, ...pagedList])
+        else setRows(pagedList)
       setTotal(Number(body.total ?? 0))
       setPage(nextPage)
       setApplied(filters)
@@ -519,7 +522,9 @@ export default function StationAnalysisPage() {
               total={total}
               loading={loading}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageChange={(next) => void load(next, pageSize, applied)}
+              loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, applied, { append: true })}
+          onPageChange={(next) => void load(next, pageSize, applied)}
               onPageSizeChange={(size) => {
                 setPageSize(size)
                 void load(1, size, applied)
@@ -529,9 +534,7 @@ export default function StationAnalysisPage() {
         ) : (
           <ChartCard title="逆变器发电曲线">
             {chartLoading ? (
-              <YStack width="100%" items="center" py={40}>
-                <Spinner size="large" color="$gray9" />
-              </YStack>
+              <CardsSkeleton rows={2} />
             ) : chartPoints.length ? (
               <SimpleAreaChart
                 categories={chartPoints.map((point) => point.label)}

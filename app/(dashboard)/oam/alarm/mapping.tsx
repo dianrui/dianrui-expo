@@ -85,7 +85,7 @@ export default function AlarmMappingPage() {
   const [columnError, setColumnError] = useState<null | string>(null)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, keyword: string, model: string) => {
+    async (nextPage: number, nextSize: number, keyword: string, model: string, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -95,7 +95,9 @@ export default function AlarmMappingPage() {
           name: keyword.trim() || undefined,
           pageSize: nextSize,
         })
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(nextPage)
       } catch (err) {
@@ -310,6 +312,8 @@ export default function AlarmMappingPage() {
           pages={pages}
           total={total}
           loading={loading}
+          loadedCount={rows.length}
+          onLoadMore={() => void load(page + 1, pageSize, appliedName, appliedModel, { append: true })}
           onPageChange={(next) => void load(next, pageSize, appliedName, appliedModel)}
           onPageSizeChange={(size) => {
             setPageSize(size)

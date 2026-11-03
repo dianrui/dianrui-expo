@@ -1,9 +1,14 @@
-import { request, requestBody } from '@/lib/api/client'
+import { downloadFile, request, requestBody } from '@/lib/api/client'
+
+/** 账单接口根路径（列表 / 生成 / PDF / 提醒 / 重签 / 删除共用） */
+const BILLING_API = '/api/aofei-energy-benefits/billing'
 
 export type BillRow = {
   actualCharge?: number
   billStatus: string
   billingName: string
+  /** 客户确认时间：列表接口的真实字段（`confirmTime` / `checkTime` 不一定有） */
+  confirmationtime?: null | string
   createTime: string
   customerconfirmername?: null | string
   discountChargeFlat?: number
@@ -17,6 +22,8 @@ export type BillRow = {
   electricityChargeTip?: number
   electricityChargeValley?: number
   energyId?: string
+  /** 合同约定 7 日确认是否已超时（接口可能返回 bool / 0|1 / 字符串） */
+  hasStipulation7DayConfirmation?: boolean | number | string
   id: string
   reasonsForRejection?: null | string
   saveElectricityFlat?: number
@@ -24,6 +31,7 @@ export type BillRow = {
   saveElectricitySum?: number
   saveElectricityTip?: number
   saveElectricityValley?: number
+  siteName?: null | string
   siteUuid?: string
   statisticalTime: string
   [key: string]: unknown
@@ -43,14 +51,25 @@ export type BillDetail = {
   [key: string]: unknown
 }
 
-export function getBillPage(params: {
+/**
+ * 账单列表查询条件 —— 与 Vue 参考页 `buildBillQuery` 一一对应：
+ * `organUuid`（结算组织）/ `siteUuid`（电站，数组）/ `startTime` `endTime`
+ * （统计月份 YYYY-MM）/ `billingState`（状态枚举）/
+ * `hasStipulation7DayConfirmation`（合同约定 7 日确认是否超时）。
+ */
+export type BillPageParams = {
   billingState?: string
   current: number
   endTime?: string
+  hasStipulation7DayConfirmation?: boolean
+  organUuid?: string
   pageSize: number
+  siteUuid?: string[]
   startTime?: string
-}) {
-  return requestBody<BillRow[]>('/api/aofei-energy-benefits/billing/selectBilling', {
+}
+
+export function getBillPage(params: BillPageParams) {
+  return requestBody<BillRow[]>(`${BILLING_API}/selectBilling`, {
     method: 'POST',
     body: params,
   })
@@ -58,7 +77,192 @@ export function getBillPage(params: {
 
 export function getBillDetail(id: string) {
   return request<BillDetail>(
-    `/api/aofei-energy-benefits/billing/selectBillingById/${encodeURIComponent(id)}`
+    `${BILLING_API}/selectBillingById/${encodeURIComponent(id)}`
+  )
+}
+
+/** 命中当前筛选条件的全部账单（「一键下载」一次取满，与参考页 pageSize 9999 一致） */
+export async function queryAllBills(
+  params: Omit<BillPageParams, 'current' | 'pageSize'>
+): Promise<BillRow[]> {
+  const body = await getBillPage({ ...params, current: 1, pageSize: 9999 })
+  return body.data ?? []
+}
+
+/** 官方账单 PDF 文件流（`billing/getBillsPdf/{id}`） */
+export function getBillPdf(id: string) {
+  return downloadFile(`${BILLING_API}/getBillsPdf/${encodeURIComponent(id)}`)
+}
+
+export type BillEnergySaving = {
+  energyId?: null | string
+  siteName?: string
+  siteUuid?: string
+  /** `Errorless` = 确认单已核对无误，其它值（`Await`）不能生成账单 */
+  statue?: null | string
+  [key: string]: unknown
+}
+
+/** 节能量确认（生成向导步骤 2）：所选电站当月用电量确认单状态 */
+export async function queryEnergySavingList(input: {
+  siteUuid: string[]
+  statisticalTime: string
+}): Promise<BillEnergySaving[]> {
+  const data = await request<BillEnergySaving[]>(`${BILLING_API}/energySaving`, {
+    method: 'POST',
+    body: input,
+  })
+  return Array.isArray(data) ? data : []
+}
+
+/** 生成用电量确认单（步骤 2「快速生成」） */
+export function generateEnergyConfirmation(input: {
+  siteUuid: string
+  statisticalMonth: string
+}) {
+  return request<unknown>(
+    '/api/aofei-energy-benefits/energyConfirmation/generatingEnergy',
+    {
+      method: 'POST',
+      body: {
+        ifinsert: true,
+        siteUuid: input.siteUuid,
+        statisticalMonth: input.statisticalMonth,
+      },
+    }
+  )
+}
+
+export type BillSiteOption = {
+  siteName?: string
+  siteUuid?: string
+  [key: string]: unknown
+}
+
+/**
+ * 可生成账单的电站（向导步骤 1）：按统计月份查询，**已生成当月账单的电站不在
+ * 列表里**（实测 2026-10 返回 181 项，比全部电站少 1 个）。
+ */
+export async function queryBillGenerateSites(
+  statisticsMonth: string
+): Promise<BillSiteOption[]> {
+  const data = await request<BillSiteOption[]>(`${BILLING_API}/selectSite`, {
+    params: { statisticsMonth },
+  })
+  return Array.isArray(data) ? data : []
+}
+
+export type BillPriceConfigRow = {
+  billServiceCharge?: null | number
+  /** 优惠折扣，接口可能返回空字符串 */
+  disCount?: null | number | string
+  discountMethod?: null | string
+  /** 优惠方式：TouPrice / UnifiedPrice / UNIQUE_TIME_DIVISION */
+  electricityPriceChargeMode?: null | string
+  hasAdditionalSubsidies?: null | number
+  price?: null | number
+  siteName?: string
+  siteUuid?: string
+  whetherToExecute?: boolean | null
+  [key: string]: unknown
+}
+
+/** 参数确认（向导步骤 3）：所选电站当月的账单电价配置 */
+export async function queryBillPriceConfiguration(input: {
+  siteUuid: string[]
+  statisticalTime: string
+}): Promise<BillPriceConfigRow[]> {
+  const data = await request<BillPriceConfigRow[]>(
+    `${BILLING_API}/getPriceConfiguration`,
+    { method: 'POST', body: input }
+  )
+  return Array.isArray(data) ? data : []
+}
+
+export type GeneratedBillRow = {
+  createBy?: string
+  name?: string
+  statisticalPeriod?: string
+  [key: string]: unknown
+}
+
+/** 生成账单（向导步骤 4）：接口返回新建的账单列表 */
+export async function generateBills(input: {
+  siteUuid: string[]
+  statisticalTime: string
+}): Promise<GeneratedBillRow[]> {
+  const data = await request<GeneratedBillRow[]>(`${BILLING_API}/generateBills`, {
+    method: 'POST',
+    body: input,
+  })
+  return Array.isArray(data) ? data : []
+}
+
+export type GenerateBillOutcome = {
+  /** 账单前置的用电量确认单状态（未生成时为 null） */
+  energy: BillEnergySaving | null
+  ok: boolean
+}
+
+/**
+ * 单站生成电费账单（列表页「生成电费账单」弹窗）。
+ *
+ * 线上向导第 2 步先查 `billing/energySaving`：没有确认单不能生成，确认单
+ * 未核对（`statue !== 'Errorless'`）也不能生成；满足条件后调
+ * `billing/generateBills`。`ok=false` 时把确认单状态回传给页面选提示文案。
+ */
+export async function generateBillForSite(
+  siteUuid: string,
+  statisticalTime: string
+): Promise<GenerateBillOutcome> {
+  const rows = await queryEnergySavingList({ siteUuid: [siteUuid], statisticalTime })
+  const energy =
+    rows.find((row) => String(row.siteUuid ?? '') === String(siteUuid)) ?? rows[0] ?? null
+  if (!energy?.energyId || energy.statue !== 'Errorless') {
+    return { energy, ok: false }
+  }
+  await generateBills({ siteUuid: [siteUuid], statisticalTime })
+  return { energy, ok: true }
+}
+
+/** 提醒客户确认账单 */
+export function pushBill(id: string) {
+  return request<unknown>(`${BILLING_API}/billPush`, {
+    method: 'POST',
+    body: { id: String(id) },
+  })
+}
+
+/** 重新发起客户签字（接口按 电站 + 统计月份 定位账单） */
+export function reSignBill(input: { siteUuid?: string; statisticalTime: string }) {
+  return request<unknown>(`${BILLING_API}/billReSign`, {
+    method: 'POST',
+    body: {
+      siteUuid: input.siteUuid ? [input.siteUuid] : [],
+      statisticalTime: input.statisticalTime,
+    },
+  })
+}
+
+/** 合同约定确认超时后由系统确认账单 */
+export function systemConfirmBill(input: {
+  siteUuid?: string
+  statisticalTime: string
+}) {
+  return request<unknown>(`${BILLING_API}/systemConfirmBill`, {
+    method: 'POST',
+    body: {
+      siteUuid: input.siteUuid ? [input.siteUuid] : [],
+      statisticalTime: input.statisticalTime,
+    },
+  })
+}
+
+/** 删除账单（不可恢复） */
+export function deleteBill(id: string) {
+  return request<unknown>(
+    `${BILLING_API}/deleteBillsById/${encodeURIComponent(id)}`,
+    { method: 'POST', body: {} }
   )
 }
 
@@ -80,11 +284,25 @@ export type EnergyRow = {
   [key: string]: unknown
 }
 
+/**
+ * 电量确认单分页查询。
+ *
+ * 筛选参数与 Vue 参考页 `buildEnergyQuery` 一致：
+ * `organUuid` / `siteUuid`（数组）/ `startTime` `endTime`（统计月份 YYYY-MM）/
+ * `checkStartTime` `checkEndTime`（核对日期 YYYY-MM-DD）/
+ * `alarm`（0 正常 · 1 异常）/ `diff`（0 = 0%-3% · 2 = 小于0% · 3 = 大于3%）。
+ */
 export function getEnergyPage(params: {
+  alarm?: 0 | 1
+  checkEndTime?: string
+  checkStartTime?: string
   checkStatus?: string
   current: number
+  diff?: number
   endTime?: string
+  organUuid?: string
   pageSize: number
+  siteUuid?: string[]
   startTime?: string
 }) {
   return requestBody<EnergyRow[]>(
@@ -106,6 +324,50 @@ export function getEnergyGauge(id: string) {
   return request<EnergyGauge>(
     '/api/aofei-energy-benefits/energyConfirmation/showGaugeEnergy',
     { params: { id } }
+  )
+}
+
+/**
+ * 用电量确认单详情（原站 `/Charge/energy/look/:id`）。
+ *
+ * 对照线上 `energyConfirmation/selectEnergyById/{id}?id={id}`：
+ * 只返回确认单本身的信息，确认单正文是 PDF 附件（`energyFileUrl`），
+ * 由 `getEnergyConfirmationPdf` 取回原件。
+ */
+export type EnergyConfirmationDetail = {
+  billSetId?: null | string
+  checkStatus?: string
+  checkTime?: null | string
+  checkUsername?: null | string
+  createTime?: string
+  energyFileUrl?: string
+  /** 统计月份 YYYY-MM，生成账单时需要 */
+  selectMonth?: string
+  siteName?: string
+  siteUuid?: string
+  /** 已格式化的统计时段，如「2026年09月01日-2026年09月30日」 */
+  statisticalTime?: string
+}
+
+export function getEnergyConfirmation(id: string) {
+  return request<EnergyConfirmationDetail>(
+    `/api/aofei-energy-benefits/energyConfirmation/selectEnergyById/${encodeURIComponent(id)}`,
+    { params: { id } }
+  )
+}
+
+/** 确认单原件（PDF blob）。原站 `responseType: 'blob'`。 */
+export function getEnergyConfirmationPdf(id: string) {
+  return downloadFile(
+    `/api/aofei-energy-benefits/energyConfirmation/getBillsPdf/${encodeURIComponent(id)}`
+  )
+}
+
+/** 核对确认单：`checkingEnergy/{id}`，成功后 `checkStatus` 变为 `Errorless`。 */
+export function checkEnergyConfirmation(id: string) {
+  return request<unknown>(
+    `/api/aofei-energy-benefits/energyConfirmation/checkingEnergy/${encodeURIComponent(id)}`,
+    { method: 'POST', body: {} }
   )
 }
 
@@ -394,7 +656,7 @@ export async function resetChargingAccountPassword(id: string): Promise<string> 
 const LIQUIDATED_BASE = '/api/aofei-energy-benefits/energyBenefits/liquidated'
 const LIQUIDATED_SETTING_BASE =
   '/api/aofei-energy-benefits/energyBenefits/liquidatedSetting'
-const BILLING_BASE = '/api/aofei-energy-benefits/billing'
+const BILLING_BASE = BILLING_API
 
 /** 缴费状态：原站枚举 <-> 页面文案 */
 const LIQUIDATED_PAYMENT_LABEL: Record<string, string> = {
@@ -650,6 +912,8 @@ export type ChargeAbsorptionDiscount = {
 export type ChargePriceConfig = {
   additionalFees?: number
   flatConfig?: number
+  /** 已保存的配置主键；新建时为 undefined */
+  id?: string
   month?: string
   peakConfig?: number
   tipConfig?: number
@@ -827,6 +1091,102 @@ export async function saveChargeSetting(payload: Record<string, any>) {
     method: 'POST',
     body: payload,
   })
+}
+
+/* -------------------------- 计费设置页：下拉选项 -------------------------- */
+
+const CHANNEL_BASE = '/api/aofei-system-setting/PowerStationChannel'
+const UNIQUE_PRICE_BASE = '/api/aofei-system-setting/electricityPrice'
+
+export type ChargeOption = { label: string; value: string }
+
+/** 开发渠道（`/PowerStationChannel/listQuery`，值取渠道 uuid） */
+export async function fetchChargeChannels(): Promise<ChargeOption[]> {
+  const envelope = await requestBody<Record<string, any>[]>(
+    `${CHANNEL_BASE}/listQuery`,
+    { params: { current: 1, pageSize: 999 } }
+  )
+  const rows = Array.isArray(envelope.data) ? envelope.data : []
+  return rows
+    .map((item) => ({
+      label: chargingText(item?.name),
+      value: chargingText(item?.uuid),
+    }))
+    .filter((option) => option.label !== '' && option.value !== '')
+}
+
+/** 电价类型（分时计价时选择，值取电价类型 uuid） */
+export async function fetchElectricityTypeOptions(): Promise<ChargeOption[]> {
+  const rows = await fetchPriceTypes()
+  return rows
+    .map((row) => ({ label: row.name, value: row.uuid }))
+    .filter((option) => option.label !== '' && option.value !== '')
+}
+
+/* ---------------------- 计费设置页：独立分时电价配置 ---------------------- */
+
+/**
+ * 独立分时电价配置（原站 `/Charge/setting/edit/:id` 弹窗）。
+ *
+ * - 查询：GET queryElectricityPriceUniqueBySiteUuidAndMonth?siteUuid=&month=
+ * - 新增：POST insertElectricityPriceUnique
+ * - 修改：POST updateElectricityPriceUniqueById
+ *
+ * 电价类型固定为 `UNIQUE_TIME_DIVISION_ELECTRICITY_PRICE`，按电站 + 月份唯一。
+ */
+export async function fetchUniquePriceConfig(
+  siteUuid: string,
+  month: string
+): Promise<ChargePriceConfig | null> {
+  if (!siteUuid) return null
+  const data = await request<null | Record<string, any>>(
+    `${UNIQUE_PRICE_BASE}/queryElectricityPriceUniqueBySiteUuidAndMonth`,
+    { params: { month, siteUuid } }
+  )
+  if (!data || typeof data !== 'object') return null
+  return {
+    additionalFees: optionalNumber(data.additionalFees),
+    flatConfig: optionalNumber(data.flatConfig),
+    id: chargingText(data.id) || undefined,
+    month: chargingText(data.month),
+    peakConfig: optionalNumber(data.peakConfig),
+    tipConfig: optionalNumber(data.tipConfig),
+    valleyConfig: optionalNumber(data.valleyConfig),
+    whetherToExecute:
+      data.whetherToExecute === false ||
+      data.whetherToExecute === 0 ||
+      data.whetherToExecute === '0' ||
+      data.whetherToExecute === 'false'
+        ? '否'
+        : '是',
+  }
+}
+
+/** 保存独立分时电价配置（有 id 走修改，否则新增） */
+export async function saveUniquePriceConfig(input: {
+  config: ChargePriceConfig
+  siteUuid: string
+}) {
+  const { config, siteUuid } = input
+  const body: Record<string, any> = {
+    additionalFees: config.additionalFees,
+    electricityType: 'UNIQUE_TIME_DIVISION_ELECTRICITY_PRICE',
+    flatConfig: config.flatConfig,
+    month: config.month,
+    peakConfig: config.peakConfig,
+    siteUuid,
+    tipConfig: config.tipConfig,
+    valleyConfig: config.valleyConfig,
+    whetherToExecute: config.whetherToExecute === '是',
+  }
+  const update = Boolean(config.id)
+  if (update) body.id = config.id
+  return request<unknown>(
+    `${UNIQUE_PRICE_BASE}/${
+      update ? 'updateElectricityPriceUniqueById' : 'insertElectricityPriceUnique'
+    }`,
+    { method: 'POST', body }
+  )
 }
 
 /* -------------------------------------------------------------------------- */

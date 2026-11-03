@@ -642,7 +642,7 @@ function InverterPanel({ data }: { data: InverterRealtime | null }) {
       >
         <YStack width={stacked ? '100%' : 300} minW={0}>
           <ScrollView maxH={260} showsVerticalScrollIndicator width="100%" onLayout={onDcLayout}>
-            <CardBox overflow="hidden" width="100%">
+            <CardBox overflow="hidden" width="100%" flatOnPhone>
               <DataTable columns={dcColumns} emptyText="暂无数据" rowKey={(row) => row.key} rows={dcRows} size="small" />
             </CardBox>
           </ScrollView>

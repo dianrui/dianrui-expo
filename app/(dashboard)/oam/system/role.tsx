@@ -140,7 +140,7 @@ export default function RoleListPage() {
   const [deleteError, setDeleteError] = useState<null | string>(null)
 
   const load = useCallback(
-    async (nextPage: number, nextSize: number, keyword: string) => {
+    async (nextPage: number, nextSize: number, keyword: string, options?: { append?: boolean }) => {
       setLoading(true)
       setError(null)
       try {
@@ -149,7 +149,9 @@ export default function RoleListPage() {
           name: keyword.trim() || undefined,
           pageSize: nextSize,
         })
-        setRows(body.data ?? [])
+        const list = body.data ?? []
+        if (options?.append) setRows((prev) => [...prev, ...list])
+        else setRows(list)
         setTotal(body.total ?? 0)
         setPage(nextPage)
       } catch (err) {
@@ -437,6 +439,8 @@ export default function RoleListPage() {
           loading={loading}
           onPrev={() => void load(Math.max(1, page - 1), pageSize, appliedName)}
           onNext={() => void load(Math.min(pages, page + 1), pageSize, appliedName)}
+          onLoadMore={() => void load(page + 1, pageSize, appliedName, { append: true })}
+          loadedCount={rows.length}
           onPageChange={(next) => void load(next, pageSize, appliedName)}
           onPageSizeChange={(size) => {
             setPageSize(size)
